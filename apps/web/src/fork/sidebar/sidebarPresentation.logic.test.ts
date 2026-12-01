@@ -14,7 +14,6 @@ import {
   resolveStatusLaneKind,
   resolveThreadRowEnvironmentLabel,
   shouldDimReadTitle,
-  shouldRenderSecondMetaRow,
 } from "./sidebarPresentation.logic";
 
 const localGroup: ProjectHostInput = {
@@ -364,57 +363,6 @@ describe("removed provider visuals", () => {
     expect(visual.inferredDriverKind).toBeNull();
     expect(visual.fallbackInitials).toBe(expected);
   });
-});
-
-describe("adaptive metadata row", () => {
-  const empty = {
-    compactSingleLine: false,
-    showBranch: true,
-    branch: null,
-    showModeBadge: true,
-    modeBadgesCount: 0,
-    showModel: true,
-    modelLabel: null,
-    environmentLabel: null,
-    hasPr: false,
-    hasIssue: false,
-    hasDiff: false,
-    runningTerminalCount: 0,
-  } as const;
-
-  it("collapses when all optional metadata is absent or hidden", () => {
-    expect(shouldRenderSecondMetaRow(empty)).toBe(false);
-    expect(
-      shouldRenderSecondMetaRow({
-        ...empty,
-        showBranch: false,
-        branch: "feature/branch",
-        showModeBadge: false,
-        modeBadgesCount: 2,
-        showModel: false,
-        modelLabel: "opus-4.6",
-      }),
-    ).toBe(false);
-  });
-
-  it.each([
-    ["branch", { branch: "feature/branch" }],
-    ["mode", { modeBadgesCount: 1 }],
-    ["model", { modelLabel: "opus-4.6" }],
-    ["host", { environmentLabel: "T101" }],
-    ["PR", { hasPr: true }],
-    ["issue", { hasIssue: true }],
-    ["diff", { hasDiff: true }],
-    ["terminal", { runningTerminalCount: 1 }],
-  ] as const)(
-    "shows the second row for visible %s metadata unless compact mode overrides it",
-    (_, metadata) => {
-      expect(shouldRenderSecondMetaRow({ ...empty, ...metadata })).toBe(true);
-      expect(shouldRenderSecondMetaRow({ ...empty, ...metadata, compactSingleLine: true })).toBe(
-        false,
-      );
-    },
-  );
 });
 
 describe("collapse-all action", () => {

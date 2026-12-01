@@ -30,7 +30,6 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { parseCliArgs } from "@t3tools/shared/cliArgs";
 import { isBareGitConfig, parseOriginUrlFromGitConfig } from "@t3tools/shared/git";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -519,13 +518,22 @@ function claudeTitle(title: string | undefined): string | undefined {
 // envelope; title them after the prompt inside it.
 const WAKE_ENVELOPE = /^\s*<wake(?:\s[^>]*)?>([\s\S]*?)(?:<\/wake>|$)/;
 
+const titleGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function deriveTitle(source: AgentSessionSource, text: string): string | undefined {
   const request = (source === "codex" ? text.replace(CODEX_TITLE_PREAMBLE, "") : text).replace(
     WAKE_ENVELOPE,
     "$1",
   );
   const line = request.trim().split("\n")[0] ?? "";
-  return line.slice(0, splitsSurrogatePair(line, 100) ? 99 : 100).trim() || undefined;
+  if (line.length <= 100) return line.trim() || undefined;
+  // Cut between grapheme clusters so a flag or joined emoji is never left half drawn.
+  let title = "";
+  for (const { segment } of titleGraphemes.segment(line)) {
+    if (title.length + segment.length > 100) break;
+    title += segment;
+  }
+  return title.trim() || undefined;
 }
 
 // Pi and omp keep abandoned branches in the file; the active branch runs from the leaf to the root.

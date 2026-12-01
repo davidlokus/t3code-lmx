@@ -427,8 +427,9 @@ function wireUsageMocks(options?: {
       input.projectFilter === undefined
         ? currentSummary
         : { ...currentSummary, projectFilter: input.projectFilter };
+    const selectedEnvironments = [envStatus(summaryForInput)];
     const { eligible, excludedLegacy } = filterUsageEnvironmentsForScope(
-      [envStatus(summaryForInput)],
+      selectedEnvironments,
       hiddenProviders,
       input.projectFilter,
     );
@@ -445,8 +446,8 @@ function wireUsageMocks(options?: {
     const hasEligibleAnswer = eligible.some((entry) => entry.summary !== null);
     return {
       merged,
-      environments: [envStatus(summaryForInput)],
-      selectedEnvironments: [envStatus(summaryForInput)],
+      environments: selectedEnvironments,
+      selectedEnvironments,
       excludedLegacyEnvironments: excludedLegacy,
       answeredEnvironmentIds: hasEligibleAnswer ? new Set([ENV_ID]) : new Set(),
       hasEligibleAnswer,
@@ -454,7 +455,9 @@ function wireUsageMocks(options?: {
       detectedLegacyEnvironmentIds: isLegacy ? new Set([ENV_ID]) : new Set(),
       isStaleScope: false,
       isPending: false,
-      shown: hasEligibleAnswer ? { window: input, merged } : null,
+      shown: hasEligibleAnswer
+        ? { window: input, merged, environments: selectedEnvironments }
+        : null,
       isPartial: false,
       refresh: vi.fn().mockResolvedValue(undefined),
     };
@@ -808,32 +811,21 @@ describe("UsageDashboard", () => {
       [{ environmentId: ENV_ID, label: "Workstation", summary: staleSummary }],
       USAGE_CONTRACT_VERSION,
     );
+    const shownEnvironment: EnvironmentUsageStatus = {
+      environmentId: ENV_ID,
+      label: "Workstation",
+      isPending: false,
+      canReadDiagnostics: true,
+      accessRequests: [],
+      isConnected: true,
+      error: null,
+      summary: staleSummary,
+    };
+    const pendingEnvironments = [{ ...shownEnvironment, isPending: true, summary: null }];
     vi.mocked(useUsage).mockReturnValue({
       merged: staleMerged,
-      environments: [
-        {
-          environmentId: ENV_ID,
-          label: "Workstation",
-          isPending: true,
-          canReadDiagnostics: true,
-          accessRequests: [],
-          isConnected: true,
-          error: null,
-          summary: null,
-        },
-      ],
-      selectedEnvironments: [
-        {
-          environmentId: ENV_ID,
-          label: "Workstation",
-          isPending: true,
-          canReadDiagnostics: true,
-          accessRequests: [],
-          isConnected: true,
-          error: null,
-          summary: null,
-        },
-      ],
+      environments: pendingEnvironments,
+      selectedEnvironments: pendingEnvironments,
       excludedLegacyEnvironments: [],
       answeredEnvironmentIds: new Set(),
       hasEligibleAnswer: false,
@@ -849,6 +841,7 @@ describe("UsageDashboard", () => {
           resolution: "day",
         },
         merged: staleMerged,
+        environments: [shownEnvironment],
       },
       isPartial: false,
       refresh: vi.fn().mockResolvedValue(undefined),
@@ -969,7 +962,7 @@ describe("UsageDashboard", () => {
       detectedLegacyEnvironmentIds: new Set(),
       isStaleScope: false,
       isPending: false,
-      shown: { window: input, merged },
+      shown: { window: input, merged, environments: [offlineEnv] },
       isPartial: false,
       refresh: vi.fn().mockResolvedValue(undefined),
     }));
@@ -1141,7 +1134,7 @@ describe("UsageDashboard", () => {
           detectedLegacyEnvironmentIds: detectedLegacyIds,
           isStaleScope: false,
           isPending: false,
-          shown: { window: input, merged: cachedModernMerged },
+          shown: { window: input, merged: cachedModernMerged, environments: selectedEnvs },
           isPartial: false,
           refresh: mockRefresh,
         };

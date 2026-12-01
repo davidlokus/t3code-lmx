@@ -17,7 +17,7 @@ rules:
     - "仅在跨包/跨端改动、新增依赖、涉及打包/安全/性能边界或存在非平凡技术权衡时编写；否则说明跳过原因即可。"
     - "凡消费 Provider 运行时数据（usage、cost、model options、tools、transcripts、limits），编写设计前必须抽样核对 omp 与至少 1 个上游 Provider 的真实载荷，并在设计中记录字段真值矩阵，禁止靠猜造 fixture。"
     - "凡涉及可选协议扩展、外部探测、多账号/多实例聚合或持久化缓存，必须在设计中填写四象限防御矩阵（旧服缺可选字段 / 失败态保留旧值防震荡 / 多实例隔离防双计 / 缓存版本升级与全局旧引用清理）。"
-    - "若涉及跨 Agent 交接（agy × omp），必须坚持写审模型异构（Author ≠ Reviewer）与全新只读 Reviewer 会话，在契约中明确区分对外消费导出与模块内部 helper（避免触发 knip:check:exports），并将新 UI 槽位与逻辑收口到 apps/web/src/fork/<area>/。"
+    - "若涉及跨 Agent 交接（agy × omp），必须坚持写审模型异构（Author ≠ Reviewer）与全新只读 Reviewer 会话，在契约中明确区分对外消费导出与模块内部 helper（通过 vp run knip:check 核对），并将新 UI 槽位与逻辑收口到 apps/web/src/fork/<area>/。"
     - "若涉及 apps/desktop 独立打包入口（boot.ts、compileCache.ts、serverCompileCache.ts、preload.ts），必须显式核对 deps.alwaysBundle 与工作区包内联。"
   tasks:
     - "每个实现任务组必须自带对应单测或回归守卫，每条 checkbox 都要写明具体验证命令或可观测验收标准。"

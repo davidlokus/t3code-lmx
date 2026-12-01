@@ -38,6 +38,7 @@ import { AdvancedSettings } from "./AdvancedSettings";
 import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
+import { SidebarRowLayoutRow } from "./SidebarRowLayoutRow";
 // fork: expose toggle for T3 Lab composer telemetry ring
 import { useHudOptionsStore } from "~/fork/hud/hudOptionsStore";
 
@@ -349,6 +350,7 @@ export function AppearanceSettingsPanel() {
           }
         />
         <ThreadDetailsItemsRow />
+        <SidebarRowLayoutRow />
         <SettingsRow
           {...searchableSetting("effort-display")}
           description={gt(

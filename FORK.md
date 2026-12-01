@@ -125,6 +125,7 @@
 | 2026-11-27 | `e70368d582` | 同步上游至 `upstream/main`（95 个提交，合并 1 处 `Sidebar.tsx` 冲突，保留 `activityOnly` 关注过滤与跨机 `environmentPresence` 并吸收上游项目折叠 Show more / Show less）                                                                          |
 | 2026-11-28 | `a212307c92` | 同步上游至 `upstream/main`（383 个提交，合并 33 处冲突：20 个翻译文件 + 13 个代码文件，接入 `#43948` 用量授权门禁、`#41726` `limitsOnly` 刷新、`#44311` Claude 恢复模型账本、`#29705` Agent tasks 与波兰语 `pl.json` 504 条 Fork 翻译）           |
 | 2026-11-28 | `e5e6ac0e2c` | 同步上游至 `v0.1.14-nightly.20261128.5413`（98 个提交，合并 2 处冲突：`V2LifecycleRow.tsx` 与 `apps/mobile/src/lib/threadActivity.ts`，保留原生子代理标题与 `translateForkNotice` 并接入 `#45104` 远程子代理 tooltip 与 `#45108` 中断文案多语言） |
+| 2026-12-01 | `eca5cb0c0f` | 同步上游至 `v0.1.14-nightly.20261201.5550`（693 个提交，合并 51 个冲突文件；接入 Grok Build SDK，保留 CLIProxyAPI Grok 套餐、OMP、默认关闭遥测及侧栏、HUD、用量扩展）                                                                             |
 
 ## 分叉改动台账
 

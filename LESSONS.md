@@ -99,7 +99,8 @@
 - **原因**：`apps/server` 配置 `fileParallelism: false`（服务端测试逐个串行），大跨度上游同步会拉起 500+ Vitest 文件，在单机 4 核 `ubuntu-latest` 上既会触发 `check:changed` 默认 `900s` 超时，也会因 CPU 争抢拖死 Chromium 浏览器测试；同时 `check:changed` 只跑变更文件同目录测试，会漏检此前增量 PR 留下的跨目录与跨包断言漂移。
 - **铁证**：① PR #15（`e745f9705e`，同步 512 个上游提交）在单机 `Fork CI` Run `45556033883` 第 15 分钟因 596 文件超时被杀、Run `45558482027` 跑满 35m11s；改为分片双模式后 Run `45565260782` 11 分钟内揪出 PR #12 遗留的 `UsageProviderChart.test.ts`（缺 `omp`）与 `pi_output.ts`（缺 `cost`/`reasoningOutputTokens`）以及上游新增的 `McpAppFrame.browser.test.tsx`（硬编码 `"T3 Code"`）；② PR #35（`73c12e6611`，同步 627 个上游提交）全量分片 CI Run `45984371300` 再次揪出两处此前增量 CI 漏网的跨文件回归：PR #21 新增 `planTier` 后 `packages/provider-muse/src/server/driver.ts` 的 `withLatestUsage` 未传全量 `report` 给 `makeUsageLimits` 导致 `driver.test.ts:212` 失败，以及 PR #30 在 `makeOmpRpcConnection` 的 `ready` 阶段新增 `set_subagent_subscription` / `set_ask_dialog` 握手但未同步更新 `apps/server` 下 4 个 `omp_transcript.ndjson` 导致 `OmpReplayFixtures.integration.test.ts` 全部 `PiReplayMismatchError`。已按 ≥ 2 次规则升级写入 `FORK.md` 硬条款。
 - **代码守卫**：`.github/workflows/fork-ci.yml`、`packages/shared/src/forkIdentity.guard.test.ts`、`packages/provider-muse/src/server/driver.test.ts`、`apps/server/src/orchestration-v2/testkit/OmpReplayFixtures.integration.test.ts`、`apps/web/src/components/chat/McpAppFrame.browser.test.tsx`、`apps/web/src/components/usage/UsageProviderChart.test.ts`、`apps/server/src/orchestration-v2/testkit/fixtures/simple/pi_output.ts`。
-- **Seen**：2（2026-11-25 PR #15；2026-11-27 PR #35）
+- **Seen**：3（2026-11-25 PR #15；2026-11-27 PR #35；2026-12-01 PR #44）
+  - PR #44 的 `Static & Typecheck` 只显示 43/44 成功，直接在 `apps/server` 执行 `vp exec effect-tsgo tsrs --noEmit --pretty false` 才看清 `UsageLimitSources.test.ts` 缺少新增的 `updateProjectMcpServer`。合并上游可配置侧栏时，也须让布局解析器和设置编辑器共用默认值；渲染层不能把显式设为 Hidden 的项加回来。
 
 ## 12. `Fork Release` 不可用局部 `--filter` 安装配根级 `vp test run`，macOS 打包须用 `macos-26` 且在 Shell 内 `unset GITHUB_REPOSITORY`
 

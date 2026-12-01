@@ -200,7 +200,11 @@ export interface UsageView {
   readonly detectedLegacyEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly isStaleScope: boolean;
   readonly isPending: boolean;
-  readonly shown: { readonly window: UsageSummaryInput; readonly merged: MergedUsage } | null;
+  readonly shown: {
+    readonly window: UsageSummaryInput;
+    readonly merged: MergedUsage;
+    readonly environments: readonly EnvironmentUsageStatus[];
+  } | null;
   readonly isPartial: boolean;
   readonly refresh: (input?: UsageSummaryInput) => Promise<void>;
 }
@@ -434,6 +438,7 @@ export function useUsage(
       window: input,
       windowKey,
       merged,
+      environments: selectedEnvironments,
       selection: selectedEnvironmentIds,
       hidden: hiddenProviders,
     });
@@ -445,7 +450,9 @@ export function useUsage(
       ? lastAnswered
       : null;
   // Never synthesize a fake $0 current answer when every selected environment failed, was excluded, or is incompatible.
-  const shown = hasEligibleAnswer ? { window: input, merged } : kept;
+  const shown = hasEligibleAnswer
+    ? { window: input, merged, environments: selectedEnvironments }
+    : kept;
   const isStaleScope = shown !== null && usageWindowKey(shown.window) !== windowKey;
 
   return {

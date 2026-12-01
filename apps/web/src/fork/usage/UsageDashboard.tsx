@@ -2,7 +2,7 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
+import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import { usageLoadingState } from "@t3tools/client-runtime/state/usage-progress";
 import {
   type EnvironmentId,
@@ -18,7 +18,6 @@ import {
   formatCount,
   formatDateTimeShort,
   formatDayShort,
-  formatHourShort,
   formatPercent,
   formatTokens,
   formatUsd,
@@ -43,6 +42,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { UsageAccessQuestion, type UsageAccessPrompt } from "~/components/usage/UsageAccessDialog";
 import { UsageModelDialog } from "~/components/usage/UsageModelDialog";
 import { UsagePriceOverrides } from "~/components/usage/UsagePriceOverrides";
+import { breakdownHourLabel } from "~/components/usage/usageBreakdown";
 import {
   readUsagePagePreferences,
   saveUsagePagePreferences,
@@ -623,16 +623,17 @@ export function UsageDashboard() {
     return () => globalThis.window.removeEventListener("keydown", onUsageKeyDown, true);
   }, []);
 
-  const connectedLimitsEnvironments = [...presentations]
-    .filter(
-      ([environmentId, presentation]) =>
-        presentation.connection.phase === "connected" &&
-        presentation.serverConfig !== null &&
-        (selectedEnvironmentIds === null || selectedEnvironmentIds.has(environmentId)),
-    )
-    .map(([environmentId]) => environmentId)
-    .sort()
-    .join(",");
+  const connectedLimitsIds: EnvironmentId[] = [];
+  for (const [environmentId, presentation] of presentations) {
+    if (
+      presentation.connection.phase === "connected" &&
+      presentation.serverConfig !== null &&
+      isSelectedEnvironment(environmentId)
+    ) {
+      connectedLimitsIds.push(environmentId);
+    }
+  }
+  const connectedLimitsEnvironments = environmentIdsKey(connectedLimitsIds);
 
   const autoRefreshLimits = useEffectEvent(() => {
     void refreshLimits(true);
@@ -693,7 +694,7 @@ export function UsageDashboard() {
     lockedPeriod === null
       ? null
       : shownHourly
-        ? formatHourShort(lockedPeriod, shownWindow.timeZone, hour12, locale)
+        ? breakdownHourLabel(lockedPeriod, hours, shownWindow.timeZone, hour12, locale)
         : formatDayShort(lockedPeriod, locale);
 
   const activeProjectEntry =
@@ -811,7 +812,7 @@ export function UsageDashboard() {
   );
 
   const modelDialogEnvironments = filterUsageEnvironmentsForScope(
-    selectedEnvironments,
+    shown?.environments ?? selectedEnvironments,
     effectiveHiddenProviders,
     projectFilter,
   ).eligible;
@@ -1206,6 +1207,7 @@ export function UsageDashboard() {
                       loadingPartial={loadingPartial}
                       metric={metric}
                       shownHourly={shownHourly}
+                      hours={hours}
                       timeZone={shownWindow.timeZone}
                       hour12={hour12}
                       breakdownTab={breakdownTab}

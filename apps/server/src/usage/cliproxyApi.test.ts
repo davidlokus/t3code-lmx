@@ -612,6 +612,7 @@ describe("CLIProxyAPI built-in management API", () => {
         upstream: () => ({
           status: 200,
           body: {
+            subscription_tier_display: "  SuperGrok ",
             config: {
               creditUsagePercent: 40,
               currentPeriod: { type: "USAGE_PERIOD_TYPE_WEEKLY", end: "2099-01-01T00:00:00Z" },
@@ -623,8 +624,9 @@ describe("CLIProxyAPI built-in management API", () => {
         accounts: [account],
       } = yield* (yield* test.api).readAccounts(config);
       expect(account).toMatchObject({ driver: "grok", email: "x@example.com" });
+      expect(account?.usageLimits.planTier).toBe("SuperGrok");
       expect(account?.usageLimits.windows).toMatchObject([
-        { id: "subscription", kind: "weekly", usedPercent: 40 },
+        { id: "subscription", kind: "weekly", category: "plan", usedPercent: 40 },
       ]);
       const call = test.requests.find((request) => request.body?.url)?.body;
       expect(call?.method).toBe("GET");
@@ -634,6 +636,24 @@ describe("CLIProxyAPI built-in management API", () => {
         "x-grok-client-version": expect.any(String),
         "User-Agent": expect.stringMatching(/^grok-cli\//),
       });
+    }),
+  );
+
+  it.effect.each([
+    { tier: "SuperGrok", expected: "SuperGrok" },
+    { tier: " ", expected: undefined },
+    { tier: null, expected: undefined },
+  ])("keeps the xAI plan $tier without inventing a quota", ({ tier, expected }) =>
+    Effect.gen(function* () {
+      const test = fixture({
+        accounts: [{ id: "xai.json", auth_index: "x", provider: "xai" }],
+        upstream: () => ({ status: 200, body: { subscription_tier_display: tier } }),
+      });
+      const {
+        accounts: [account],
+      } = yield* (yield* test.api).readAccounts(config);
+      expect(account?.usageLimits.windows).toEqual([]);
+      expect(account?.usageLimits.planTier).toBe(expected);
     }),
   );
 

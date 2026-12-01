@@ -259,33 +259,6 @@ export function resolveFallbackProviderVisual(input: {
   };
 }
 
-export function shouldRenderSecondMetaRow(input: {
-  readonly compactSingleLine: boolean;
-  readonly showBranch: boolean;
-  readonly branch: string | null;
-  readonly showModeBadge: boolean;
-  readonly modeBadgesCount: number;
-  readonly showModel: boolean;
-  readonly modelLabel: string | null;
-  readonly environmentLabel: string | null;
-  readonly hasPr: boolean;
-  readonly hasIssue: boolean;
-  readonly hasDiff: boolean;
-  readonly runningTerminalCount: number;
-}): boolean {
-  return (
-    !input.compactSingleLine &&
-    ((input.showBranch && !!input.branch) ||
-      (input.showModeBadge && input.modeBadgesCount > 0) ||
-      (input.showModel && !!input.modelLabel) ||
-      !!input.environmentLabel ||
-      input.hasPr ||
-      input.hasIssue ||
-      input.hasDiff ||
-      input.runningTerminalCount > 0)
-  );
-}
-
 export type CollapseAllAction = "collapse-all" | "expand-all" | null;
 
 export function resolveCollapseAllAction(
