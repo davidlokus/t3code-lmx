@@ -73,3 +73,11 @@ export function resolveModelShortName(
   const families = driverKind ? providerClients.get(driverKind)?.modelFamilies : undefined;
   return modelShortName(model.name, families ?? []);
 }
+
+// fork: OMP model names and providers can both repeat across gateway routes.
+export function resolveModelSourceLabel(
+  model: { readonly slug: string; readonly subProvider?: string | undefined },
+  driverKind: string | null | undefined,
+): string | undefined {
+  return driverKind === "omp" ? (model.slug === "default" ? "omp" : model.slug) : model.subProvider;
+}

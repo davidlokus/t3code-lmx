@@ -24,54 +24,70 @@ import {
 import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
 
 describe("mobile model options", () => {
-  it("distinguishes same-name OpenCode models without changing their routing", () => {
-    const sources = [
-      { id: "anthropic", label: "Anthropic" },
-      { id: "github-copilot", label: "GitHub Copilot" },
-      { id: "opencode", label: "OpenCode Zen" },
-    ];
-    const config = {
-      providers: [
-        {
-          instanceId: "opencode_work",
-          driver: "opencode",
-          displayName: "OpenCode Work",
-          enabled: true,
-          installed: true,
-          auth: { status: "authenticated" },
-          models: sources.map((source) => ({
-            slug: `${source.id}/claude-fable-5`,
-            name: "Claude Fable 5",
-            subProvider: source.label,
-            isCustom: false,
-            capabilities: null,
-          })),
-        },
+  it.each([
+    {
+      driver: "opencode",
+      sources: [
+        { id: "anthropic", label: "Anthropic", subtitle: "Anthropic" },
+        { id: "github-copilot", label: "GitHub Copilot", subtitle: "GitHub Copilot" },
+        { id: "opencode", label: "OpenCode Zen", subtitle: "OpenCode Zen" },
       ],
-    } as unknown as ServerConfig;
-    const selection = {
-      instanceId: ProviderInstanceId.make("opencode_work"),
-      model: "github-copilot/claude-fable-5",
-    };
+    },
+    {
+      driver: "omp",
+      sources: [
+        { id: "openai-codex", label: "openai-codex", subtitle: "openai-codex/shared-model" },
+        { id: "magpie/auto", label: "magpie", subtitle: "magpie/auto/shared-model" },
+        { id: "magpie/openai", label: undefined, subtitle: "magpie/openai/shared-model" },
+      ],
+    },
+  ])(
+    "distinguishes same-name $driver models without changing their routing",
+    ({ driver, sources }) => {
+      const instanceId = ProviderInstanceId.make(`${driver}_work`);
+      const config = {
+        providers: [
+          {
+            instanceId,
+            driver,
+            displayName: "Work",
+            enabled: true,
+            installed: true,
+            auth: { status: "authenticated" },
+            models: sources.map((source) => ({
+              slug: `${source.id}/shared-model`,
+              name: "Shared model",
+              ...(source.label ? { subProvider: source.label } : {}),
+              isCustom: !source.label,
+              capabilities: null,
+            })),
+          },
+        ],
+      } as unknown as ServerConfig;
+      const selection = {
+        instanceId,
+        model: `${sources[1]!.id}/shared-model`,
+      };
 
-    const options = buildModelOptions(config, selection, undefined, null);
+      const options = buildModelOptions(config, selection, undefined, null);
 
-    expect(options).toMatchObject(
-      sources.map((source) => ({
-        key: `opencode_work:${source.id}/claude-fable-5`,
-        label: "Claude Fable 5",
-        subtitle: source.label,
-        providerLabel: "OpenCode Work",
-        selection: {
-          instanceId: "opencode_work",
-          model: `${source.id}/claude-fable-5`,
-        },
-      })),
-    );
-    expect(groupByProvider(options)).toEqual([
-      { providerKey: "opencode_work", providerLabel: "OpenCode Work", models: options },
-    ]);
-  });
+      expect(options).toMatchObject(
+        sources.map((source) => ({
+          key: `${instanceId}:${source.id}/shared-model`,
+          label: "Shared model",
+          subtitle: source.subtitle,
+          providerLabel: "Work",
+          selection: {
+            instanceId,
+            model: `${source.id}/shared-model`,
+          },
+        })),
+      );
+      expect(groupByProvider(options)).toEqual([
+        { providerKey: instanceId, providerLabel: "Work", models: options },
+      ]);
+    },
+  );
 
   it("groups fx's models under its backends, keeping a signed-out backend", () => {
     const subProviders = [

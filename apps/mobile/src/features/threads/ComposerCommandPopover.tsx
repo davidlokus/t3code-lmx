@@ -190,6 +190,8 @@ const CommandRow = memo(function CommandRow(props: {
   readonly isSlashSkill: boolean;
 }) {
   const iconName = itemIcon(props.item);
+  const showModelSourceBelow =
+    props.item.type === "model" && props.item.option.providerDriver === "omp";
 
   return (
     <Pressable
@@ -218,27 +220,37 @@ const CommandRow = memo(function CommandRow(props: {
           type="monochrome"
         />
       ) : null}
-      <Text
+      <View
         className={cn(
-          "shrink-0 text-base font-t3-medium text-foreground",
-          props.item.type === "thread" && "max-w-[45%]",
+          "min-w-0 flex-1",
+          showModelSourceBelow ? "gap-0.5" : "flex-row items-center gap-2.5",
         )}
-        numberOfLines={1}
       >
-        {props.isSlashSkill && props.item.type === "skill" ? (
-          <>
-            <Text className="text-foreground-muted">skill:</Text>
-            {formatProviderSkillDisplayName(props.item.skill)}
-          </>
-        ) : (
-          props.item.label
-        )}
-      </Text>
-      {props.item.description ? (
-        <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
-          {props.item.description}
+        <Text
+          className={cn(
+            "shrink-0 text-base font-t3-medium text-foreground",
+            props.item.type === "thread" && "max-w-[45%]",
+          )}
+          numberOfLines={1}
+        >
+          {props.isSlashSkill && props.item.type === "skill" ? (
+            <>
+              <Text className="text-foreground-muted">skill:</Text>
+              {formatProviderSkillDisplayName(props.item.skill)}
+            </>
+          ) : (
+            props.item.label
+          )}
         </Text>
-      ) : null}
+        {props.item.description ? (
+          <Text
+            className="min-w-0 flex-1 text-xs text-foreground-muted"
+            numberOfLines={showModelSourceBelow ? undefined : 1}
+          >
+            {props.item.description}
+          </Text>
+        ) : null}
+      </View>
     </Pressable>
   );
 });
