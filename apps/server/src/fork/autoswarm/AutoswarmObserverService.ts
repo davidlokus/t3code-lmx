@@ -45,6 +45,7 @@ import {
   type RawAutoswarmMessage,
 } from "./model.ts";
 import {
+  checkRegularDirectorySafe,
   checkRegularFileSafe,
   isValidAgentId,
   isValidApprovalId,
@@ -331,6 +332,7 @@ const make = Effect.gen(function* () {
   const serviceScope = yield* Effect.scope;
 
   const scanLock = Semaphore.makeUnsafe(1);
+  const watchLock = Semaphore.makeUnsafe(1);
   const initialTimestamp = DateTime.formatIso(yield* DateTime.now);
   const initialSnapshot = buildDisabledSnapshot(0, initialTimestamp);
   const snapshotRef = yield* SubscriptionRef.make<SnapshotState>({
@@ -339,6 +341,7 @@ const make = Effect.gen(function* () {
     hasUnfinishedCalls: false,
   });
   const subscriberCountRef = yield* Ref.make(0);
+  const closedRef = yield* Ref.make(false);
   const watchFiberRef = yield* Ref.make<Option.Option<Fiber.Fiber<void, never>>>(Option.none());
   const watchKeyRef = yield* Ref.make<string | null>(null);
 
@@ -990,13 +993,15 @@ const make = Effect.gen(function* () {
     return yield* scanLock.withPermits(1)(scanOnce(observer));
   });
 
-  const stopWatcher: Effect.Effect<void> = Effect.gen(function* () {
+  const stopWatcherUnlocked: Effect.Effect<void> = Effect.gen(function* () {
     const active = yield* Ref.getAndSet(watchFiberRef, Option.none());
     yield* Ref.set(watchKeyRef, null);
     if (Option.isSome(active)) {
       yield* Fiber.interrupt(active.value);
     }
   });
+
+  const stopWatcher: Effect.Effect<void> = watchLock.withPermits(1)(stopWatcherUnlocked);
 
   const runWatchLoop = (
     observerSettings: ServerSettings["autoswarmObserver"],
@@ -1078,35 +1083,42 @@ const make = Effect.gen(function* () {
       }),
     ).pipe(Effect.ensuring(Deferred.succeed(ready, undefined)), Effect.ignore);
 
-  const reconcileWatcher: Effect.Effect<void> = Effect.gen(function* () {
-    const subscribers = yield* Ref.get(subscriberCountRef);
-    const observerOption = yield* readObserverSettings.pipe(Effect.option);
-    if (Option.isNone(observerOption)) {
-      yield* stopWatcher;
-      return;
-    }
-    const observer = observerOption.value;
+  const reconcileWatcher: Effect.Effect<void> = watchLock.withPermits(1)(
+    Effect.gen(function* () {
+      const closed = yield* Ref.get(closedRef);
+      if (closed) {
+        yield* stopWatcherUnlocked;
+        return;
+      }
+      const subscribers = yield* Ref.get(subscriberCountRef);
+      const observerOption = yield* readObserverSettings.pipe(Effect.option);
+      if (Option.isNone(observerOption)) {
+        yield* stopWatcherUnlocked;
+        return;
+      }
+      const observer = observerOption.value;
 
-    if (subscribers <= 0 || observer.enabled !== true) {
-      yield* stopWatcher;
-      return;
-    }
+      if (subscribers <= 0 || observer.enabled !== true) {
+        yield* stopWatcherUnlocked;
+        return;
+      }
 
-    const currentState = yield* SubscriptionRef.get(snapshotRef);
-    const desiredKey = `${observer.enabled}:${observer.homePath}:${currentState.snapshot.exists}`;
-    const currentKey = yield* Ref.get(watchKeyRef);
-    const currentFiber = yield* Ref.get(watchFiberRef);
-    if (Option.isSome(currentFiber) && currentKey === desiredKey) {
-      return;
-    }
+      const currentState = yield* SubscriptionRef.get(snapshotRef);
+      const desiredKey = `${observer.enabled}:${observer.homePath}:${currentState.snapshot.exists}`;
+      const currentKey = yield* Ref.get(watchKeyRef);
+      const currentFiber = yield* Ref.get(watchFiberRef);
+      if (Option.isSome(currentFiber) && currentKey === desiredKey) {
+        return;
+      }
 
-    yield* stopWatcher;
-    yield* Ref.set(watchKeyRef, desiredKey);
-    const ready = yield* Deferred.make<void>();
-    const fiber = yield* runWatchLoop(observer, ready).pipe(Effect.forkIn(serviceScope));
-    yield* Ref.set(watchFiberRef, Option.some(fiber));
-    yield* Deferred.await(ready);
-  });
+      yield* stopWatcherUnlocked;
+      yield* Ref.set(watchKeyRef, desiredKey);
+      const ready = yield* Deferred.make<void>();
+      const fiber = yield* runWatchLoop(observer, ready).pipe(Effect.forkIn(serviceScope));
+      yield* Ref.set(watchFiberRef, Option.some(fiber));
+      yield* Effect.raceFirst(Deferred.await(ready), Fiber.await(fiber).pipe(Effect.asVoid));
+    }),
+  );
 
   // React immediately when autoswarmObserver settings toggle or homePath changes.
   yield* settingsService.streamChanges.pipe(
@@ -1120,7 +1132,7 @@ const make = Effect.gen(function* () {
     Effect.forkIn(serviceScope),
   );
 
-  yield* Effect.addFinalizer(() => stopWatcher);
+  yield* Effect.addFinalizer(() => Ref.set(closedRef, true).pipe(Effect.andThen(stopWatcher)));
 
   const listSessions = Effect.fn("AutoswarmObserver.listSessions")(function* () {
     const { snapshot } = yield* refreshSerialized;
@@ -1132,8 +1144,16 @@ const make = Effect.gen(function* () {
       Effect.acquireRelease(
         Effect.gen(function* () {
           yield* Ref.update(subscriberCountRef, (count) => count + 1);
-          const { snapshot } = yield* refreshSerialized;
           yield* reconcileWatcher;
+          const { snapshot } = yield* refreshSerialized.pipe(
+            Effect.tap(() => reconcileWatcher),
+            Effect.onError(() =>
+              Ref.update(subscriberCountRef, (count) => Math.max(0, count - 1)).pipe(
+                Effect.andThen(reconcileWatcher),
+                Effect.ignore,
+              ),
+            ),
+          );
           return snapshot;
         }),
         () =>
@@ -1211,8 +1231,31 @@ const make = Effect.gen(function* () {
     const callDir = NodePath.join(canonicalHome, "calls", input.callId);
     const warnings: AutoswarmObserverWarning[] = [];
 
+    const callDirCheck = yield* checkRegularDirectorySafe(callDir, canonicalHome, platform);
+    if (callDirCheck.status === "missing") {
+      return yield* new AutoswarmObserverError({
+        reason: "call_not_found",
+        detail: `AutoSwarm call '${input.callId}' was not found.`,
+        callId: input.callId,
+      });
+    }
+    if (callDirCheck.status === "symlink") {
+      return yield* new AutoswarmObserverError({
+        reason: "home_rejected",
+        detail: `AutoSwarm call '${input.callId}' is a symbolic link and was rejected.`,
+        callId: input.callId,
+      });
+    }
+    if (callDirCheck.status === "unreadable") {
+      return yield* new AutoswarmObserverError({
+        reason: "read_failed",
+        detail: `Failed to inspect call '${input.callId}': ${callDirCheck.message}`,
+        callId: input.callId,
+      });
+    }
+
     const taskRes = yield* readJsonObjectSafe(
-      NodePath.join(callDir, "task.json"),
+      NodePath.join(callDirCheck.canonicalPath, "task.json"),
       canonicalHome,
       platform,
     );
@@ -1299,7 +1342,7 @@ const make = Effect.gen(function* () {
       warnings,
     });
 
-    // Check whether the owning parent node is currently running to compute needsUser accurately.
+    // Check whether the owning parent node's active call is running to match model.ts needsUser parity.
     let parentRunning = false;
     let ownerId = asNullableString(taskObj["controller_id"]);
     if (isValidAgentId(agentId)) {
@@ -1312,19 +1355,48 @@ const make = Effect.gen(function* () {
         ownerId = asNullableString(agentRes.value["owner_id"]) ?? ownerId;
       }
     }
-    if (ownerId !== null && isValidCallId(ownerId)) {
-      const parentCallDir = NodePath.join(canonicalHome, "calls", ownerId);
-      const [parentResult, parentHandle] = yield* Effect.all([
-        readJsonObjectSafe(NodePath.join(parentCallDir, "result.json"), canonicalHome, platform),
-        readJsonObjectSafe(NodePath.join(parentCallDir, "handle.json"), canonicalHome, platform),
-      ]);
-      const parentDerived = yield* deriveCallStateAndResult({
-        callDir: parentCallDir,
+    if (ownerId !== null && isValidAgentId(ownerId)) {
+      let parentActiveCallId: string | null = isValidCallId(ownerId) ? ownerId : null;
+      const parentAgentRes = yield* readJsonObjectSafe(
+        NodePath.join(canonicalHome, "agents", ownerId, "agent.json"),
         canonicalHome,
-        handleObj: parentHandle.status === "ok" ? parentHandle.value : null,
-        initialResultObj: parentResult.status === "ok" ? parentResult.value : null,
-      });
-      parentRunning = parentDerived.state === "running";
+        platform,
+      );
+      if (parentAgentRes.status === "ok") {
+        const latestParentCall = asString(parentAgentRes.value["call_id"]);
+        if (latestParentCall !== undefined && isValidCallId(latestParentCall)) {
+          parentActiveCallId = latestParentCall;
+        }
+      }
+      if (parentActiveCallId !== null) {
+        const parentCallDir = NodePath.join(canonicalHome, "calls", parentActiveCallId);
+        const parentCallDirCheck = yield* checkRegularDirectorySafe(
+          parentCallDir,
+          canonicalHome,
+          platform,
+        );
+        if (parentCallDirCheck.status === "ok") {
+          const [parentResult, parentHandle] = yield* Effect.all([
+            readJsonObjectSafe(
+              NodePath.join(parentCallDirCheck.canonicalPath, "result.json"),
+              canonicalHome,
+              platform,
+            ),
+            readJsonObjectSafe(
+              NodePath.join(parentCallDirCheck.canonicalPath, "handle.json"),
+              canonicalHome,
+              platform,
+            ),
+          ]);
+          const parentDerived = yield* deriveCallStateAndResult({
+            callDir: parentCallDirCheck.canonicalPath,
+            canonicalHome,
+            handleObj: parentHandle.status === "ok" ? parentHandle.value : null,
+            initialResultObj: parentResult.status === "ok" ? parentResult.value : null,
+          });
+          parentRunning = parentDerived.state === "running";
+        }
+      }
     }
 
     const approvals: AutoswarmApprovalSummary[] = rawApprovals.map((req) => ({

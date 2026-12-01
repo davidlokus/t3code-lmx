@@ -140,7 +140,7 @@ function stringifyBounded(value: unknown, maxChars = 4096): string | undefined {
   if (value === undefined || value === null) return undefined;
   const text = typeof value === "string" ? value : safeJsonStringify(value);
   if (text.length === 0) return undefined;
-  return text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
+  return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
 }
 
 function safeJsonStringify(value: unknown): string {
@@ -166,7 +166,7 @@ function attachSeqAndRaw(
 ): ReadonlyArray<AutoswarmNormalizedEvent> {
   const raw = includeRaw
     ? rawLine.length > MAX_RAW_CHARS
-      ? `${rawLine.slice(0, MAX_RAW_CHARS)}…`
+      ? `${rawLine.slice(0, MAX_RAW_CHARS - 1)}…`
       : rawLine
     : undefined;
   return drafts.map((draft, index) => ({
@@ -176,17 +176,24 @@ function attachSeqAndRaw(
   }));
 }
 
-function extractTextFromBlocks(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  const parts: string[] = [];
-  for (const block of content) {
-    const rec = asRecord(block);
-    if (!rec) continue;
-    const text = asString(rec["text"]) ?? asString(rec["thinking"]);
-    if (text) parts.push(text);
+function extractTextFromBlocks(content: unknown, maxChars?: number): string {
+  let result = "";
+  if (typeof content === "string") {
+    result = content;
+  } else if (Array.isArray(content)) {
+    const parts: string[] = [];
+    for (const block of content) {
+      const rec = asRecord(block);
+      if (!rec) continue;
+      const text = asString(rec["text"]) ?? asString(rec["thinking"]);
+      if (text) parts.push(text);
+    }
+    result = parts.join("\n");
   }
-  return parts.join("\n");
+  if (maxChars !== undefined && result.length > maxChars) {
+    return `${result.slice(0, maxChars - 1)}…`;
+  }
+  return result;
 }
 
 function normalizeUsageFields(obj: Record<string, unknown> | undefined): DraftEvent["usage"] {
@@ -207,7 +214,10 @@ function normalizeUsageFields(obj: Record<string, unknown> | undefined): DraftEv
     asNonNegativeInt(obj["cachedTokens"]) ??
     asNonNegativeInt(obj["cached_tokens"]);
   const costUsd =
-    asNumber(obj["total_cost_usd"]) ?? asNumber(obj["costUsd"]) ?? asNumber(obj["cost"]);
+    asNumber(obj["total_cost_usd"]) ??
+    asNumber(obj["costUsd"]) ??
+    asNumber(obj["cost"]) ??
+    asNumber(asRecord(obj["cost"])?.["total"]);
   if (
     inputTokens === undefined &&
     outputTokens === undefined &&
@@ -327,7 +337,7 @@ function normalizeClaude(
         });
       } else if (blockType === "tool_result") {
         const output =
-          extractTextFromBlocks(block["content"]) || stringifyBounded(block["content"]);
+          extractTextFromBlocks(block["content"], 4096) || stringifyBounded(block["content"]);
         drafts.push({
           kind: "tool",
           id: asString(block["tool_use_id"]) ?? `${msgId}:${i}`,
@@ -570,7 +580,7 @@ function normalizeAcp(obj: Record<string, unknown>): ReadonlyArray<DraftEvent> {
     const status = asString(update["status"]);
     const input = stringifyBounded(update["rawInput"] ?? update["input"]);
     const output =
-      extractTextFromBlocks(update["content"]) ||
+      extractTextFromBlocks(update["content"], 4096) ||
       stringifyBounded(update["rawOutput"] ?? update["output"]);
     return [
       {
@@ -776,7 +786,7 @@ function normalizePiOrOmp(obj: Record<string, unknown>): ReadonlyArray<DraftEven
     const id = asString(obj["toolCallId"]) ?? asString(obj["id"]);
     const isError = obj["isError"] === true;
     const output =
-      extractTextFromBlocks(asRecord(obj["result"])?.["content"]) ||
+      extractTextFromBlocks(asRecord(obj["result"])?.["content"], 4096) ||
       stringifyBounded(obj["result"] ?? obj["output"] ?? obj["error"]);
     return [
       {

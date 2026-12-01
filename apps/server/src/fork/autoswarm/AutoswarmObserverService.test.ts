@@ -1,16 +1,23 @@
 // @effect-diagnostics nodeBuiltinImport:off - integration tests populate realistic isolated AutoSwarm directories on disk.
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ServerSettingsError,
+  type ServerSettings,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
@@ -428,5 +435,340 @@ describe("AutoswarmObserverService", () => {
         expect(second.revision).toBeGreaterThan(first.revision);
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "rejects symlinked call directories in getCallDetail for both external and sibling targets",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* makeTempDir();
+        const swarmHome = NodePath.join(root, "autoswarm");
+        const outside = yield* makeTempDir();
+        const realCall = NodePath.join(swarmHome, "calls", "call_aaaa1111");
+
+        yield* Effect.promise(async () => {
+          await NodeFSP.mkdir(realCall, { recursive: true });
+          await NodeFSP.writeFile(
+            NodePath.join(realCall, "task.json"),
+            JSON.stringify({
+              call_id: "call_aaaa1111",
+              provider: "omp",
+              prompt: "Real call",
+              workspace: "/repo",
+              created_at: "2026-12-01T10:00:00Z",
+              command: ["omp"],
+              return_mode: "wait",
+              parent: null,
+            }),
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(outside, "task.json"),
+            JSON.stringify({
+              call_id: "call_bbbb2222",
+              provider: "omp",
+              prompt: "Escaped",
+              workspace: "/repo",
+              created_at: "2026-12-01T10:00:00Z",
+              command: ["omp"],
+              return_mode: "wait",
+              parent: null,
+            }),
+          );
+          await NodeFSP.symlink(outside, NodePath.join(swarmHome, "calls", "call_bbbb2222"));
+          await NodeFSP.symlink(realCall, NodePath.join(swarmHome, "calls", "call_cccc3333"));
+        });
+
+        const { settingsLayer } = yield* makeSettingsHarness({
+          enabled: true,
+          homePath: swarmHome,
+        });
+        const layer = makeObserverLayer({
+          home: root,
+          stateDir: NodePath.join(root, "state"),
+          settingsLayer,
+        });
+
+        yield* Effect.gen(function* () {
+          const svc = yield* AutoswarmObserverService.AutoswarmObserverService;
+          const extErr = yield* svc.getCallDetail({ callId: "call_bbbb2222" }).pipe(Effect.flip);
+          expect(extErr.reason).toBe("home_rejected");
+
+          const sibErr = yield* svc.getCallDetail({ callId: "call_cccc3333" }).pipe(Effect.flip);
+          expect(sibErr.reason).toBe("home_rejected");
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live(
+    "matches listSessions needsUser parity in getCallDetail when parent agent continued to a newer running call",
+    () =>
+      Effect.gen(function* () {
+        const platform = yield* HostProcess.Platform;
+        if (platform === "win32") return;
+
+        const root = yield* makeTempDir();
+        const swarmHome = NodePath.join(root, "autoswarm");
+
+        // Spawn tiny scoped sleep child processes so real OS liveness checks see running parent & child.
+        const spawnAliveProbe = () =>
+          Effect.acquireRelease(
+            Effect.promise(async () => {
+              const child = NodeChildProcess.spawn("sleep", ["30"], { stdio: "ignore" });
+              const pid = child.pid!;
+              let identity: string | null = null;
+              if (platform === "darwin") {
+                identity = await new Promise<string | null>((resolve) => {
+                  NodeChildProcess.execFile(
+                    "ps",
+                    ["-p", String(pid), "-o", "lstart="],
+                    { encoding: "utf8", timeout: 1000 },
+                    (err, stdout) => resolve(err ? null : stdout.trim()),
+                  );
+                });
+              }
+              return { child, pid, identity };
+            }),
+            ({ child }) =>
+              Effect.sync(() => {
+                child.kill("SIGKILL");
+              }),
+          );
+
+        const parentProc = yield* spawnAliveProbe();
+        const childProc = yield* spawnAliveProbe();
+
+        yield* Effect.promise(async () => {
+          const parentOldDir = NodePath.join(swarmHome, "calls", "call_aaaa0001");
+          const parentNewDir = NodePath.join(swarmHome, "calls", "call_aaaa0002");
+          const childCallDir = NodePath.join(swarmHome, "calls", "call_bbbb0001");
+          const approvalDir = NodePath.join(childCallDir, "approvals", "approval_11112222");
+          const parentAgentDir = NodePath.join(swarmHome, "agents", "call_aaaa0001");
+          const childAgentDir = NodePath.join(swarmHome, "agents", "call_bbbb0001");
+          await Promise.all([
+            NodeFSP.mkdir(parentOldDir, { recursive: true }),
+            NodeFSP.mkdir(parentNewDir, { recursive: true }),
+            NodeFSP.mkdir(approvalDir, { recursive: true }),
+            NodeFSP.mkdir(parentAgentDir, { recursive: true }),
+            NodeFSP.mkdir(childAgentDir, { recursive: true }),
+          ]);
+
+          // Parent agent call_aaaa0001 continued onto call_aaaa0002 (call_aaaa0001 completed, call_aaaa0002 running)
+          await NodeFSP.writeFile(
+            NodePath.join(parentAgentDir, "agent.json"),
+            JSON.stringify({
+              agent_id: "call_aaaa0001",
+              call_id: "call_aaaa0002",
+              owner_id: null,
+              name: "parent-worker",
+              parent: null,
+            }),
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(parentOldDir, "task.json"),
+            JSON.stringify({
+              call_id: "call_aaaa0001",
+              agent_id: "call_aaaa0001",
+              provider: "omp",
+              prompt: "Turn 1",
+              workspace: "/repo",
+              created_at: "2026-12-01T10:00:00Z",
+              command: ["omp"],
+              return_mode: "wait",
+              parent: null,
+            }),
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(parentOldDir, "result.json"),
+            JSON.stringify({
+              call_id: "call_aaaa0001",
+              outcome: "completed",
+              content: "Turn 1 done",
+              error: null,
+              finished_at: "2026-12-01T10:01:00Z",
+            }),
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(parentNewDir, "task.json"),
+            JSON.stringify({
+              call_id: "call_aaaa0002",
+              agent_id: "call_aaaa0001",
+              provider: "omp",
+              prompt: "Turn 2",
+              workspace: "/repo",
+              created_at: "2026-12-01T10:02:00Z",
+              command: ["omp"],
+              return_mode: "wait",
+              parent: null,
+            }),
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(parentNewDir, "handle.json"),
+            JSON.stringify({
+              pid: parentProc.pid,
+              identity: parentProc.identity,
+              runner_lock: "runner.lock",
+              started_at: "2026-12-01T10:02:01Z",
+              native_session_id: null,
+              phase: "execution",
+              account: "default",
+            }),
+          );
+
+          // Child agent owned by call_aaaa0001 with pending delegated approval
+          await NodeFSP.writeFile(
+            NodePath.join(childAgentDir, "agent.json"),
+            JSON.stringify({
+              agent_id: "call_bbbb0001",
+              call_id: "call_bbbb0001",
+              owner_id: "call_aaaa0001",
+              name: "child-worker",
+              parent: null,
+            }),
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(childCallDir, "task.json"),
+            JSON.stringify({
+              call_id: "call_bbbb0001",
+              agent_id: "call_bbbb0001",
+              controller_id: "call_aaaa0001",
+              provider: "agy",
+              prompt: "Child work",
+              workspace: "/repo",
+              created_at: "2026-12-01T10:03:00Z",
+              command: ["agy"],
+              return_mode: "wait",
+              parent: null,
+              delegate_approvals: true,
+            }),
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(childCallDir, "handle.json"),
+            JSON.stringify({
+              pid: childProc.pid,
+              identity: childProc.identity,
+              runner_lock: "runner.lock",
+              started_at: "2026-12-01T10:03:01Z",
+              native_session_id: null,
+              phase: "execution",
+              account: "default",
+            }),
+          );
+          await NodeFSP.writeFile(
+            NodePath.join(approvalDir, "request.json"),
+            JSON.stringify({
+              kind: "approval_required",
+              call_id: "call_bbbb0001",
+              request_id: "approval_11112222",
+              provider: "agy",
+              native_request_id: 5,
+              native_turn: 1,
+              native_request: { command: "ls" },
+              workspace: "/repo",
+              scopes: ["once"],
+              delegate_to_parent: true,
+              created_at: "2026-12-01T10:03:05Z",
+            }),
+          );
+        });
+
+        const { settingsLayer } = yield* makeSettingsHarness({
+          enabled: true,
+          homePath: swarmHome,
+        });
+        const layer = makeObserverLayer({
+          home: root,
+          stateDir: NodePath.join(root, "state"),
+          settingsLayer,
+        });
+
+        yield* Effect.gen(function* () {
+          const svc = yield* AutoswarmObserverService.AutoswarmObserverService;
+          const snapshot = yield* svc.listSessions;
+          const detail = yield* svc.getCallDetail({ callId: "call_bbbb0001" });
+
+          // Parent's continued call_aaaa0002 is running -> approval is delegated (needsUser: false) in BOTH views!
+          expect(snapshot.sessions[0]?.pendingApprovals[0]?.pending).toBe(true);
+          expect(snapshot.sessions[0]?.pendingApprovals[0]?.needsUser).toBe(false);
+          expect(detail.approvals[0]?.pending).toBe(true);
+          expect(detail.approvals[0]?.needsUser).toBe(false);
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live(
+    "serializes concurrent subscribers and rolls back cleanly on subscribe error and unsubscribe",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* makeTempDir();
+        const swarmHome = NodePath.join(root, "concurrent-home");
+        yield* Effect.promise(() =>
+          NodeFSP.mkdir(NodePath.join(swarmHome, "calls"), { recursive: true }),
+        );
+
+        let failNextSettingsRead = true;
+        const ref = yield* SubscriptionRef.make<ServerSettings>({
+          ...DEFAULT_SERVER_SETTINGS,
+          autoswarmObserver: { enabled: true, homePath: swarmHome },
+        });
+        const settingsLayer = Layer.mock(ServerSettingsModule.ServerSettingsService)({
+          getSettings: Effect.suspend(() => {
+            if (failNextSettingsRead) {
+              return Effect.fail(
+                new ServerSettingsError({
+                  settingsPath: "<memory>",
+                  operation: "read-file",
+                }),
+              );
+            }
+            return SubscriptionRef.get(ref);
+          }),
+          streamChanges: SubscriptionRef.changes(ref),
+        });
+
+        const layer = makeObserverLayer({
+          home: root,
+          stateDir: NodePath.join(root, "state"),
+          settingsLayer,
+        });
+
+        yield* Effect.gen(function* () {
+          const svc = yield* AutoswarmObserverService.AutoswarmObserverService;
+
+          // First subscribe fails during acquire -> must roll back subscriber count without leaking.
+          const failed = yield* svc.subscribeSessions.pipe(Stream.runHead, Effect.flip);
+          expect(failed._tag).toBe("AutoswarmObserverError");
+          expect(failed.reason).toBe("read_failed");
+
+          // Recover settings and attach overlapping subscribeSessions + subscribeCounts in parallel.
+          failNextSettingsRead = false;
+          const subScope = yield* Scope.make();
+          const [sessQueue, countsQueue] = yield* Effect.all(
+            [
+              svc.subscribeSessions.pipe(
+                Stream.toQueue({ capacity: "unbounded" }),
+                Scope.provide(subScope),
+              ),
+              svc.subscribeCounts.pipe(
+                Stream.toQueue({ capacity: "unbounded" }),
+                Scope.provide(subScope),
+              ),
+            ],
+            { concurrency: "unbounded" },
+          );
+          const initialSess = yield* Queue.take(sessQueue).pipe(Effect.timeout("5 seconds"));
+          const initialCounts = yield* Queue.take(countsQueue).pipe(Effect.timeout("5 seconds"));
+          expect(initialSess.exists).toBe(true);
+          expect(initialCounts.exists).toBe(true);
+
+          // Close both subscribers cleanly and verify disabling emits cleanly on a fresh subscribe.
+          yield* Scope.close(subScope, Exit.void);
+          yield* SubscriptionRef.update(ref, (prev) => ({
+            ...prev,
+            autoswarmObserver: { enabled: false, homePath: swarmHome },
+          }));
+          const afterDisable = yield* svc.listSessions;
+          expect(afterDisable.enabled).toBe(false);
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

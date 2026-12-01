@@ -331,7 +331,7 @@ describe("autoswarm 16-provider lens normalization", () => {
     ]);
     expect(piTool[0]?.raw).toBeUndefined();
 
-    // Unknown provider fallback + includeRaw cap at 2048 chars
+    // Unknown provider fallback + includeRaw cap strictly <= 2048 chars
     const longPayload = JSON.stringify({ note: "x".repeat(3000) });
     const unknownEvents = normalizeAutoswarmLine({
       provider: "brand-new-provider",
@@ -341,6 +341,58 @@ describe("autoswarm 16-provider lens normalization", () => {
       includeRaw: true,
     });
     expect(unknownEvents[0]?.kind).toBe("notice");
-    expect(unknownEvents[0]?.raw?.length).toBeLessThanOrEqual(2049);
+    expect(unknownEvents[0]?.raw?.length).toBeLessThanOrEqual(2048);
+
+    // Pi/OMP nested usage.cost.total and bounded tool_execution_end output (<= 4096 chars)
+    const piUsage = normalizeAutoswarmLine({
+      provider: "omp",
+      rawLine: JSON.stringify({
+        type: "message_end",
+        message: {
+          role: "assistant",
+          content: [{ type: "text", text: "Finished" }],
+          usage: { input_tokens: 100, output_tokens: 50, cost: { total: 0.024 } },
+        },
+      }),
+      cursor: 120,
+      state,
+      includeRaw: false,
+    });
+    expect(piUsage).toMatchObject([
+      { kind: "message", text: "Finished", replace: true },
+      { kind: "usage", usage: { inputTokens: 100, outputTokens: 50, costUsd: 0.024 } },
+    ]);
+
+    const hugeOutput = "z".repeat(20_000);
+    const piToolEnd = normalizeAutoswarmLine({
+      provider: "pi",
+      rawLine: JSON.stringify({
+        type: "tool_execution_end",
+        toolCallId: "t_big",
+        toolName: "read",
+        isError: false,
+        result: { content: [{ type: "text", text: hugeOutput }] },
+      }),
+      cursor: 150,
+      state,
+      includeRaw: false,
+    });
+    expect(piToolEnd[0]?.kind).toBe("tool");
+    expect(piToolEnd[0]?.output?.length).toBeLessThanOrEqual(4096);
+
+    const claudeToolResult = normalizeAutoswarmLine({
+      provider: "claude-code",
+      rawLine: JSON.stringify({
+        type: "user",
+        message: {
+          id: "u1",
+          content: [{ type: "tool_result", tool_use_id: "tu_big", content: hugeOutput }],
+        },
+      }),
+      cursor: 180,
+      state,
+      includeRaw: false,
+    });
+    expect(claudeToolResult[0]?.output?.length).toBeLessThanOrEqual(4096);
   });
 });

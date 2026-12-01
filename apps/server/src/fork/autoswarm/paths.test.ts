@@ -10,6 +10,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import {
+  checkRegularDirectorySafe,
+  checkRegularFileSafe,
   isValidAgentId,
   isValidApprovalId,
   isValidCallId,
@@ -289,6 +291,67 @@ describe("autoswarm paths & macOS TCC guard", () => {
       expect(
         yield* readJsonObjectSafe(NodePath.join(goodCall, "link.json"), canonicalHome, platform),
       ).toEqual({ status: "symlink" });
+
+      // Intermediate symlinked directory to external target AND to sibling inside canonicalHome are both rejected.
+      const siblingLink = NodePath.join(callsDir, "call_33333333");
+      yield* Effect.promise(() => NodeFSP.symlink(goodCall, siblingLink));
+
+      expect(
+        yield* checkRegularDirectorySafe(
+          NodePath.join(callsDir, "call_22222222"),
+          canonicalHome,
+          platform,
+        ),
+      ).toEqual({ status: "symlink" });
+      expect(
+        yield* checkRegularFileSafe(
+          NodePath.join(callsDir, "call_22222222", "task.json"),
+          canonicalHome,
+          platform,
+        ),
+      ).toEqual({ status: "symlink" });
+      expect(yield* checkRegularDirectorySafe(siblingLink, canonicalHome, platform)).toEqual({
+        status: "symlink",
+      });
+      expect(
+        yield* checkRegularFileSafe(
+          NodePath.join(siblingLink, "valid.json"),
+          canonicalHome,
+          platform,
+        ),
+      ).toEqual({ status: "symlink" });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("rejects canonicalized stateDir aliases such as macOS /private/var vs /var", () =>
+    Effect.gen(function* () {
+      const platform = yield* HostProcess.Platform;
+      const root = yield* makeTempDir();
+      const fileSystem = yield* FileSystem.FileSystem;
+      const stateDir = NodePath.join(root, "t3-state");
+      yield* Effect.promise(() => NodeFSP.mkdir(stateDir, { recursive: true }));
+      const canonicalStateDir = yield* Effect.promise(() => NodeFSP.realpath(stateDir));
+
+      const res = yield* resolveAndValidateAutoswarmHome({
+        configuredHomePath: canonicalStateDir,
+        env: {},
+        home: NodePath.join(root, "home"),
+        platform,
+        stateDir,
+        fileSystem,
+      });
+      expect(res).toMatchObject({ status: "rejected", code: "home_rejected_forbidden" });
+
+      // Explicit macOS /private/var <-> /var alias check even for non-existent stateDir paths.
+      const darwinAliasRes = yield* resolveAndValidateAutoswarmHome({
+        configuredHomePath: "/private/var/tmp/t3-alias-state",
+        env: {},
+        home: "/Users/example",
+        platform: "darwin",
+        stateDir: "/var/tmp/t3-alias-state",
+        fileSystem,
+      });
+      expect(darwinAliasRes).toMatchObject({ status: "rejected", code: "home_rejected_forbidden" });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

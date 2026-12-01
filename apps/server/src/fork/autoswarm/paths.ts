@@ -98,6 +98,12 @@ export type SafeRegularFileCheck =
   | { readonly status: "symlink" }
   | { readonly status: "unreadable"; readonly message: string };
 
+export type SafeRegularDirectoryCheck =
+  | { readonly status: "ok"; readonly canonicalPath: string }
+  | { readonly status: "missing" }
+  | { readonly status: "symlink" }
+  | { readonly status: "unreadable"; readonly message: string };
+
 function normalizeForComparison(candidate: string, platform: NodeJS.Platform): string {
   const pathApi = platform === "win32" ? NodePath.win32 : NodePath.posix;
   let normalized = pathApi.normalize(candidate);
@@ -118,6 +124,120 @@ function isWithinRoot(candidate: string, root: string, platform: NodeJS.Platform
   const prefix = normRoot.endsWith(sep) ? normRoot : `${normRoot}${sep}`;
   return normCandidate.startsWith(prefix);
 }
+
+function expandDarwinRootAliases(root: string, platform: NodeJS.Platform): ReadonlyArray<string> {
+  if (platform !== "darwin") return [root];
+  const variants = new Set<string>([root]);
+  const normalized = root.replace(/^\/System\/Volumes\/Data(?=\/|$)/i, "") || "/";
+  variants.add(normalized);
+  for (const [linkPrefix, privatePrefix] of [
+    ["/var", "/private/var"],
+    ["/tmp", "/private/tmp"],
+  ] as const) {
+    if (normalized === linkPrefix || normalized.startsWith(`${linkPrefix}/`)) {
+      variants.add(`${privatePrefix}${normalized.slice(linkPrefix.length)}`);
+    } else if (normalized === privatePrefix || normalized.startsWith(`${privatePrefix}/`)) {
+      variants.add(`${linkPrefix}${normalized.slice(privatePrefix.length)}`);
+    }
+  }
+  return [...variants];
+}
+
+// Resolve canonical target for a forbidden root (or its nearest existing ancestor) without failing on missing dirs.
+const canonicalizeRootBestEffort = Effect.fn("AutoswarmObserver.canonicalizeRootBestEffort")(
+  function* (root: string, platform: NodeJS.Platform): Effect.fn.Return<string | undefined> {
+    const pathApi = platform === "win32" ? NodePath.win32 : NodePath.posix;
+    const tail: string[] = [];
+    let cursor = pathApi.resolve(root);
+    for (let depth = 0; depth < MAX_ANCESTOR_COMPONENTS; depth += 1) {
+      const real = yield* Effect.tryPromise({
+        try: () => NodeFSP.realpath(cursor),
+        catch: toFsOpError,
+      }).pipe(Effect.result);
+      if (real._tag === "Success") {
+        return tail.length === 0 ? real.success : pathApi.join(real.success, ...tail.toReversed());
+      }
+      const parent = pathApi.dirname(cursor);
+      if (parent === cursor) break;
+      tail.push(pathApi.basename(cursor));
+      cursor = parent;
+    }
+    return undefined;
+  },
+);
+
+// Walk every path component strictly beneath canonicalHome outermost-first via lstat so symlinks are never traversed.
+const verifyNoSymlinkSegmentsBelowRoot = Effect.fn(
+  "AutoswarmObserver.verifyNoSymlinkSegmentsBelowRoot",
+)(function* (
+  targetPath: string,
+  canonicalHome: string,
+  platform: NodeJS.Platform,
+  expectFinalDirectory: boolean,
+): Effect.fn.Return<
+  | { readonly status: "ok"; readonly finalStat: NodeFSStats }
+  | { readonly status: "missing" }
+  | { readonly status: "symlink" }
+  | { readonly status: "unreadable"; readonly message: string }
+> {
+  const pathApi = platform === "win32" ? NodePath.win32 : NodePath.posix;
+  if (!isWithinRoot(targetPath, canonicalHome, platform)) {
+    return { status: "symlink" };
+  }
+  const rel = pathApi.relative(canonicalHome, targetPath);
+  if (rel.startsWith("..") || pathApi.isAbsolute(rel)) {
+    return { status: "symlink" };
+  }
+  const segments = rel.split(/[\\/]+/).filter((segment) => segment.length > 0 && segment !== ".");
+  if (segments.length === 0) {
+    const rootStat = yield* Effect.tryPromise({
+      try: () => NodeFSP.lstat(canonicalHome),
+      catch: toFsOpError,
+    }).pipe(Effect.result);
+    if (rootStat._tag === "Failure") {
+      const code = rootStat.failure.code;
+      return code === "ENOENT" || code === "ENOTDIR"
+        ? { status: "missing" }
+        : { status: "unreadable", message: `Failed to stat directory (${code ?? "error"}).` };
+    }
+    if (rootStat.success.isSymbolicLink()) return { status: "symlink" };
+    return rootStat.success.isDirectory()
+      ? { status: "ok", finalStat: rootStat.success }
+      : { status: "missing" };
+  }
+
+  let cursor = canonicalHome;
+  for (let i = 0; i < segments.length; i += 1) {
+    cursor = pathApi.join(cursor, segments[i]!);
+    const statResult = yield* Effect.tryPromise({
+      try: () => NodeFSP.lstat(cursor),
+      catch: toFsOpError,
+    }).pipe(Effect.result);
+    if (statResult._tag === "Failure") {
+      const code = statResult.failure.code;
+      if (code === "ENOENT" || code === "ENOTDIR") {
+        return { status: "missing" };
+      }
+      return { status: "unreadable", message: `Failed to stat path (${code ?? "error"}).` };
+    }
+    const stat = statResult.success;
+    if (stat.isSymbolicLink()) {
+      return { status: "symlink" };
+    }
+    const isLast = i === segments.length - 1;
+    if (!isLast) {
+      if (!stat.isDirectory()) return { status: "missing" };
+    } else {
+      if (expectFinalDirectory ? !stat.isDirectory() : !stat.isFile()) {
+        return { status: "missing" };
+      }
+      return { status: "ok", finalStat: stat };
+    }
+  }
+  return { status: "missing" };
+});
+
+type NodeFSStats = Awaited<ReturnType<typeof NodeFSP.lstat>>;
 
 function expandTilde(raw: string, home: string, platform: NodeJS.Platform): string {
   const pathApi = platform === "win32" ? NodePath.win32 : NodePath.posix;
@@ -202,10 +322,23 @@ export const resolveAndValidateAutoswarmHome = Effect.fn("AutoswarmObserver.reso
 
     const resolved = candidateResult.path;
     const normalizedHome = pathApi.resolve(input.home);
-    const forbiddenRoots = [
+    const rawForbiddenRoots = [
       pathApi.join(normalizedHome, ".t3", "userdata"),
       pathApi.resolve(input.stateDir),
     ];
+    const forbiddenRootSet = new Set<string>();
+    for (const root of rawForbiddenRoots) {
+      for (const alias of expandDarwinRootAliases(root, input.platform)) {
+        forbiddenRootSet.add(alias);
+      }
+      const canonicalRoot = yield* canonicalizeRootBestEffort(root, input.platform);
+      if (canonicalRoot !== undefined) {
+        for (const alias of expandDarwinRootAliases(canonicalRoot, input.platform)) {
+          forbiddenRootSet.add(alias);
+        }
+      }
+    }
+    const forbiddenRoots = [...forbiddenRootSet];
     const protectedDarwinRoots =
       input.platform === "darwin"
         ? [...DARWIN_TCC_HOME_SUBDIRS.map((sub) => pathApi.join(normalizedHome, sub)), "/Volumes"]
@@ -373,35 +506,43 @@ export const resolveAndValidateAutoswarmHome = Effect.fn("AutoswarmObserver.reso
   },
 );
 
+export const checkRegularDirectorySafe = Effect.fn("AutoswarmObserver.checkRegularDirectorySafe")(
+  function* (
+    dirPath: string,
+    canonicalHome: string,
+    platform: NodeJS.Platform,
+  ): Effect.fn.Return<SafeRegularDirectoryCheck> {
+    const walked = yield* verifyNoSymlinkSegmentsBelowRoot(dirPath, canonicalHome, platform, true);
+    if (walked.status !== "ok") return walked;
+
+    const realResult = yield* Effect.tryPromise({
+      try: () => NodeFSP.realpath(dirPath),
+      catch: toFsOpError,
+    }).pipe(Effect.result);
+    if (realResult._tag === "Failure") {
+      const code = realResult.failure.code;
+      if (code === "ENOENT") return { status: "missing" };
+      return {
+        status: "unreadable",
+        message: `Failed to resolve directory path (${code ?? "error"}).`,
+      };
+    }
+
+    if (!isWithinRoot(realResult.success, canonicalHome, platform)) {
+      return { status: "symlink" };
+    }
+
+    return { status: "ok", canonicalPath: realResult.success };
+  },
+);
+
 export const checkRegularFileSafe = Effect.fn("AutoswarmObserver.checkRegularFileSafe")(function* (
   filePath: string,
   canonicalHome: string,
   platform: NodeJS.Platform,
 ): Effect.fn.Return<SafeRegularFileCheck> {
-  if (!isWithinRoot(filePath, canonicalHome, platform)) {
-    return { status: "symlink" };
-  }
-
-  const statResult = yield* Effect.tryPromise({
-    try: () => NodeFSP.lstat(filePath),
-    catch: toFsOpError,
-  }).pipe(Effect.result);
-
-  if (statResult._tag === "Failure") {
-    const code = statResult.failure.code;
-    if (code === "ENOENT" || code === "ENOTDIR") {
-      return { status: "missing" };
-    }
-    return { status: "unreadable", message: `Failed to stat file (${code ?? "error"}).` };
-  }
-
-  const stat = statResult.success;
-  if (stat.isSymbolicLink()) {
-    return { status: "symlink" };
-  }
-  if (!stat.isFile()) {
-    return { status: "missing" };
-  }
+  const walked = yield* verifyNoSymlinkSegmentsBelowRoot(filePath, canonicalHome, platform, false);
+  if (walked.status !== "ok") return walked;
 
   const realResult = yield* Effect.tryPromise({
     try: () => NodeFSP.realpath(filePath),
@@ -417,7 +558,7 @@ export const checkRegularFileSafe = Effect.fn("AutoswarmObserver.checkRegularFil
     return { status: "symlink" };
   }
 
-  return { status: "ok", canonicalPath: realResult.success, size: stat.size };
+  return { status: "ok", canonicalPath: realResult.success, size: Number(walked.finalStat.size) };
 });
 
 export const readJsonObjectSafe = Effect.fn("AutoswarmObserver.readJsonObjectSafe")(function* (
@@ -491,27 +632,20 @@ export const listSubdirectoryNamesSafe = Effect.fn("AutoswarmObserver.listSubdir
     readonly names: ReadonlyArray<string>;
     readonly skippedSymlinks: ReadonlyArray<string>;
   }> {
-    if (!isWithinRoot(input.dirPath, input.canonicalHome, input.platform)) {
+    const dirCheck = yield* checkRegularDirectorySafe(
+      input.dirPath,
+      input.canonicalHome,
+      input.platform,
+    );
+    if (dirCheck.status === "symlink") {
       return { names: [], skippedSymlinks: [input.dirPath] };
     }
-
-    const dirStat = yield* Effect.tryPromise({
-      try: () => NodeFSP.lstat(input.dirPath),
-      catch: toFsOpError,
-    }).pipe(Effect.result);
-
-    if (dirStat._tag === "Failure") {
-      return { names: [], skippedSymlinks: [] };
-    }
-    if (dirStat.success.isSymbolicLink()) {
-      return { names: [], skippedSymlinks: [input.dirPath] };
-    }
-    if (!dirStat.success.isDirectory()) {
+    if (dirCheck.status !== "ok") {
       return { names: [], skippedSymlinks: [] };
     }
 
     const entriesResult = yield* Effect.tryPromise({
-      try: () => NodeFSP.readdir(input.dirPath, { withFileTypes: true }),
+      try: () => NodeFSP.readdir(dirCheck.canonicalPath, { withFileTypes: true }),
       catch: toFsOpError,
     }).pipe(Effect.result);
 

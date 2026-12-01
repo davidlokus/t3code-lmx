@@ -136,6 +136,23 @@ describe("autoswarm pure-TS cross-platform liveness probe", () => {
         );
         expect(zhExact).toBe(true);
 
+        // Single-digit day double space ("Dec  1") matches on first ps call without LC_ALL=C fallback
+        let singleDigitPsCalls = 0;
+        const singleDigitExact = yield* probeRunnerAlive(
+          "/tmp/call_1",
+          { pid: 7777, identity: "Tue Dec  1 09:45:12 2026", startedAt: "2026-12-01T09:45:12Z" },
+          {
+            platform: "darwin",
+            signalZero: () => "alive",
+            execPs: async () => {
+              singleDigitPsCalls += 1;
+              return "Tue Dec  1 09:45:12 2026 S\n";
+            },
+          },
+        );
+        expect(singleDigitExact).toBe(true);
+        expect(singleDigitPsCalls).toBe(1);
+
         // Zombie Z is always rejected even if lstart matches
         const zombie = yield* probeRunnerAlive(
           "/tmp/call_1",
@@ -179,6 +196,35 @@ describe("autoswarm pure-TS cross-platform liveness probe", () => {
           },
         );
         expect(unrelatedPid).toBe(false);
+      }),
+  );
+
+  it.effect(
+    "decodes Linux 64-bit dev_t major >= 4096 without leaking high major bits into minor",
+    () =>
+      Effect.gen(function* () {
+        // major = 4097 (0x1001), minor = 260 (0x104):
+        // major low 12 bits = 0x001 at bits 8..19, high bits = 0x1000 at bits 44..63 (shifted << 32)
+        // minor low 8 bits = 0x04 at bits 0..7, high bits = 0x100 at bits 20..43 (shifted << 12)
+        const major = 4097n;
+        const minor = 260n;
+        const dev64 = Number(
+          ((major & 0xfffn) << 8n) |
+            ((major & 0xfffff000n) << 32n) |
+            (minor & 0xffn) |
+            ((minor & 0xffffff00n) << 12n),
+        );
+        const ino = 424242;
+        const alive = yield* probeRunnerAlive(
+          "/tmp/call_hi",
+          { pid: 100, identity: "1", startedAt: "2026-12-01T00:00:00Z" },
+          {
+            platform: "linux",
+            statLockFile: async () => ({ isSymbolicLink: false, isFile: true, dev: dev64, ino }),
+            readFileUtf8: async () => `1: FLOCK ADVISORY WRITE 100 1001:104:${ino} 0 EOF\n`,
+          },
+        );
+        expect(alive).toBe(true);
       }),
   );
 });

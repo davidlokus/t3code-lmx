@@ -111,10 +111,10 @@ const defaultExecPs = (
   });
 
 function linuxDevMajorMinor(dev: number): { readonly major: number; readonly minor: number } {
-  // Linux dev_t encoding (glibc makedev/major/minor).
+  // Linux 64-bit dev_t encoding (glibc sys/sysmacros.h gnu_dev_major/gnu_dev_minor).
   const big = BigInt(dev);
-  const major = Number(((big >> 8n) & 0xfffn) | ((big >> 32n) & ~0xfffn));
-  const minor = Number((big & 0xffn) | ((big >> 12n) & ~0xffn));
+  const major = Number(((big >> 8n) & 0xfffn) | ((big >> 32n) & 0xfffff000n));
+  const minor = Number((big & 0xffn) | ((big >> 12n) & 0xffffff00n));
   return { major, minor };
 }
 
@@ -236,7 +236,7 @@ async function probeRunnerAliveAsync(
       if (
         handle.identity !== null &&
         handle.identity.length > 0 &&
-        parsed.lstart === handle.identity
+        parsed.lstart === handle.identity.trim().replace(/\s+/g, " ")
       ) {
         return true;
       }
