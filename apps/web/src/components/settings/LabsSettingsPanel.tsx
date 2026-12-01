@@ -33,6 +33,8 @@ import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeConte
 import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPolicy";
 // fork: keep Settings sidebar switches synced with T3 Lab local sidebar options store
 import { useSidebarOptionsStore } from "~/fork/sidebar/sidebarOptionsStore";
+// fork: Phase 1 read-only AutoSwarm observer settings rows
+import { AutoSwarmLabsSettingsRows } from "~/fork/autoswarm/AutoSwarmLabsSettingsRows";
 
 /** Features still settling in. */
 export function LabsSettingsPanel() {
@@ -50,6 +52,8 @@ export function LabsSettingsPanel() {
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
         <AgentFeedbackRow />
+        {/* fork: read-only AutoSwarm observer toggle and optional custom home path */}
+        <AutoSwarmLabsSettingsRows />
       </SettingsSection>
     </SettingsPageContainer>
   );

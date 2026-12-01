@@ -74,6 +74,7 @@ export interface SettingsSearchItem {
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly agentFeedbackOnly?: boolean;
+  readonly autoswarmObserverOnly?: boolean; // fork:
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
@@ -91,6 +92,7 @@ export interface SettingsSearchAvailability {
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasAgentFeedbackEnvironment?: boolean;
+  readonly hasAutoswarmObserverEnvironment?: boolean; // fork:
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
@@ -627,6 +629,24 @@ export const SETTINGS_SEARCH_ITEMS = [
     scope: "environment",
     fastWorktreeCheckoutOnly: true,
     searchTerms: [msg("beta fast worktree checkout clone apfs copy-on-write cache macos speed")],
+  },
+  // fork: Phase 1 read-only AutoSwarm observer Labs settings
+  {
+    id: "autoswarm-observer",
+    title: msg("AutoSwarm observer"),
+    to: "/settings/labs",
+    scope: "environment",
+    autoswarmObserverOnly: true,
+    searchTerms: [msg("beta autoswarm swarm observer workers approvals read-only")],
+  },
+  {
+    id: "autoswarm-observer-home",
+    title: msg("AutoSwarm home path"),
+    to: "/settings/labs",
+    targetId: "autoswarm-observer",
+    scope: "environment",
+    autoswarmObserverOnly: true,
+    searchTerms: [msg("beta autoswarm home directory custom path AUTOSWARM_HOME")],
   },
   {
     id: "voice-transcription-destination",
@@ -1737,6 +1757,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
+      (!item.autoswarmObserverOnly || availability.hasAutoswarmObserverEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
   );

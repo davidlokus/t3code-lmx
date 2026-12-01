@@ -79,6 +79,7 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
+  NetworkIcon, // fork:
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -136,6 +137,8 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+// fork: Phase 1 read-only AutoSwarm observer reachability
+import { useAutoswarmEnabledEnvironmentIds } from "~/fork/autoswarm/autoswarmState";
 import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "../lib/triageTarget";
 import { useNewProject } from "../hooks/useNewProject";
@@ -531,6 +534,8 @@ function OpenCommandPaletteDialog(props: {
         : null;
   const openPanelPullRequestUrl = useOpenPanelPullRequestUrl(referenceThreadRef);
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
+  // fork: only offer AutoSwarm observer when at least one connected environment enables it
+  const autoswarmReachable = useAutoswarmEnabledEnvironmentIds().length > 0;
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
@@ -1855,6 +1860,20 @@ function OpenCommandPaletteDialog(props: {
       icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/workflows" });
+      },
+    });
+  }
+
+  // fork: Phase 1 read-only AutoSwarm observer entry
+  if (autoswarmReachable) {
+    actionItems.push({
+      kind: "action",
+      value: "action:autoswarm",
+      searchTerms: ["autoswarm", "swarm", "observer", "workers", "approvals", "agents"],
+      title: gt("Open AutoSwarm observer"),
+      icon: <NetworkIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/swarm" });
       },
     });
   }
