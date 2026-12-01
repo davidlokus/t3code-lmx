@@ -178,6 +178,7 @@ function installUsageMock(
       isPending: false,
       shown: {
         merged,
+        environments: selected,
         window: {
           sinceDay: UsageDay.make("2099-06-09"),
           untilDay: UsageDay.make("2099-06-15"),

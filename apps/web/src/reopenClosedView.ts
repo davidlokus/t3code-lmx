@@ -165,8 +165,9 @@ export async function reopenClosedView(
     case "linked-thread":
       panels.openLinkedThread(ref, surface);
       break;
-    case "diff":
-    case "pull-requests":
+    case "workflow-run":
+      return false;
+    default:
       panels.open(ref, surface.kind);
   }
   return true;

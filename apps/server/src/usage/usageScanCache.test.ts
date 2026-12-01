@@ -109,7 +109,7 @@ describe("scan cache round trip", () => {
         record({ provider: "grok", model: "<synthetic>", dedupeKey: "s:p:<synthetic>" }),
       ],
       tailRecords: [record({ provider: "grok", model: "<synthetic>", dedupeKey: null })],
-      position: position({ resumeOffset: 30, guardLength: 30, guardHash: 123 }),
+      position: position({ fileId: "2049:131", resumeOffset: 30, guardLength: 30, guardHash: 123 }),
     });
     const state = initialCodexScanState();
     for (const line of [
@@ -158,6 +158,7 @@ describe("scan cache round trip", () => {
       ...original.get("/a.jsonl")!,
       tailRecords: [record({ dedupeKey: "msg_tail:", cwd: "/work/repo" })],
       sessionTitles: new Map([["session-a", "Renamed conversation"]]),
+      position: position({ fileId: "2049:99" }),
     });
     const claude = original.get("/a.jsonl")!;
     const cached = new Map(original);

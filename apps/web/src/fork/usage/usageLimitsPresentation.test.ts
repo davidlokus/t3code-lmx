@@ -267,7 +267,7 @@ describe("usageLimitsPresentation", () => {
 
     const groups = groupAccountsByPlatformPool([cursor1, cursor2, httpPool], NOW);
     expect(groups).toHaveLength(2);
-    expect(groups[0]?.label).toBe("Cursor");
+    expect(groups[0]?.label).toBe("Grok Build");
     expect(groups[0]?.accounts).toHaveLength(2);
     expect(groups[0]?.windows[0]).toMatchObject({
       label: "Cursor Models",

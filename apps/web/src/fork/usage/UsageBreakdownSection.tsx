@@ -7,7 +7,6 @@ import {
   formatCount,
   formatDateTimeShort,
   formatDayShort,
-  formatHourShort,
   formatPercent,
   formatTokens,
   formatUsd,
@@ -27,6 +26,7 @@ import { ProviderInstanceIcon } from "~/components/chat/ProviderInstanceIcon";
 import { Input } from "~/components/ui/input";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import {
+  breakdownHourLabel,
   cacheHitRate,
   costPerMillionTokens,
   modelShare,
@@ -114,6 +114,7 @@ export function UsageBreakdownSection({
   loadingPartial,
   metric,
   shownHourly,
+  hours,
   timeZone,
   hour12,
   breakdownTab,
@@ -134,6 +135,7 @@ export function UsageBreakdownSection({
   readonly loadingPartial: boolean;
   readonly metric: "cost" | "tokens";
   readonly shownHourly: boolean;
+  readonly hours: readonly string[];
   readonly timeZone: string;
   readonly hour12: boolean;
   readonly breakdownTab: UsageBreakdownTab;
@@ -800,7 +802,7 @@ export function UsageBreakdownSection({
                           className="cursor-pointer rounded text-left font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                         >
                           {"hourStart" in period
-                            ? formatHourShort(period.hourStart, timeZone, hour12, locale)
+                            ? breakdownHourLabel(period.hourStart, hours, timeZone, hour12, locale)
                             : formatDayShort(period.day, locale)}
                         </button>
                       </td>

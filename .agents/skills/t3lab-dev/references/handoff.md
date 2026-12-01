@@ -82,7 +82,7 @@ Fill both pre-code tables in `design.md` (L2) or `proposal.md` (L1+) before writ
 
 ### Contract & UI anti-rework checklist
 
-1. **Export discipline (`knip:check:exports`)**: in `design.md`, separate **public consumer exports** from **module-internal helpers**. Do not `export` constants or helpers consumed only inside the same file or only in `*.test.ts`—`vp run check:changed` (`knip 2/2`) fails on unused production exports.
+1. **Export discipline (`vp run knip:check`)**: in `design.md`, separate **public consumer exports** from **module-internal helpers**. Keep helpers used only in their own file or tests out of production exports.
 2. **Semantic color tokens (`shadcn/no-raw-colors`)**: in `apps/web`, never use raw Tailwind palettes (`bg-indigo-*`, `text-violet-*`, `text-teal-*`) or undeclared surface names (`bg-info-surface`). Use declared tokens from `apps/web/src/index.css` (`bg-info/12`, `bg-warning/15`, `bg-error/15`, `bg-guest-surface`, `bg-update/15`, `text-update-foreground`, `text-success-foreground`). Never use native HTML `title` attributes as tooltips (`t3code/no-native-title-tooltip`).
 3. **Single-source-of-truth projections**: filters, scopes, and groupings must transform the upstream list projection (not only JSX render conditionals) so keyboard jumps, Shift-range selection, drag/sweep actions, and empty states cannot target hidden rows.
 4. **Minimal upstream hooks & entry-point parity**: place new logic and shared UI slots under `apps/web/src/fork/<area>/` (or `fork/`) so upstream files keep small `// fork:` hooks. Check Settings panels, command palette, mobile exhaustive maps, and search rows so no existing toggle or union becomes stale.
@@ -100,7 +100,7 @@ Read openspec/changes/<CHANGE>/{proposal.md,specs/**,design.md,tasks.md} (and Ep
 Your scope is ONLY Group 1 (tasks 1.1–1.x):
 - Allowed files (File Ownership Fence): <exact file list> + checking off 1.1–1.x in openspec/changes/<CHANGE>/tasks.md.
 - Satisfy all rows of the Payload Truth Table and 4-Quadrant Defense Matrix in design.md / proposal.md.
-- Export ONLY public consumer symbols listed in the plan (keep internal-only helpers unexported so knip:check:exports stays green).
+- Export ONLY public consumer symbols listed in the plan; keep internal-only helpers unexported.
 - Do NOT edit any upstream component files, and do NOT commit, push, or archive.
 
 Verify before replying:
