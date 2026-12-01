@@ -104,6 +104,12 @@ export function AutoswarmApprovalCard({
     </Badge>
   );
 
+  const normalizedSummary = approval.summary?.trim().toLowerCase();
+  const showSummary =
+    Boolean(normalizedSummary) &&
+    normalizedSummary !== "approval required" &&
+    normalizedSummary !== "interaction required";
+
   return (
     <section
       data-testid="autoswarm-approval-card"
@@ -128,7 +134,7 @@ export function AutoswarmApprovalCard({
         </span>
       </div>
 
-      {approval.summary ? (
+      {showSummary ? (
         <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
           {approval.summary}
         </p>

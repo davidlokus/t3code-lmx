@@ -612,6 +612,8 @@ vi.mock("~/components/ChatMarkdown", () => ({
 import { AutoSwarmLabsSettingsRows } from "./AutoSwarmLabsSettingsRows";
 import { AutoSwarmPage } from "./AutoSwarmPage";
 import { AutoSwarmSessionTree } from "./AutoSwarmSessionTree";
+import { AutoswarmApprovalCard } from "./AutoSwarmStatusBadge";
+import { AutoSwarmWorkerInspector } from "./AutoSwarmWorkerInspector";
 import { HudAutoSwarmLinksCard } from "./HudAutoSwarmLinksCard";
 import { SidebarSwarmUtilityItem } from "./SidebarSwarmUtilityItem";
 
@@ -879,6 +881,61 @@ describe("AutoSwarmPage & Observer UI", () => {
 
     await firstCallButton.click();
     expect(onSelectCall).toHaveBeenCalledWith(CALL_DONE);
+  });
+
+  it("collapses resolved approvals behind Approval history below Result and omits duplicate generic summaries", async () => {
+    setupEnvironment({ capable: true, enabled: true });
+    const resolvedApproval: AutoswarmApprovalSummary = {
+      ...pendingApproval,
+      requestId: AutoswarmApprovalId.make("approval_cccccccccccccccccccccccccccccccc"),
+      callId: CALL_DONE,
+      agentId: CALL_DONE,
+      pending: false,
+      needsUser: false,
+      summary: "Approval required",
+      resolution: { state: "replied", at: "2026-12-01T10:01:30.000Z" },
+      decision: {
+        decision: "allow",
+        actor: "parent",
+        at: "2026-12-01T10:01:25.000Z",
+      },
+    };
+    mockState.details.set(CALL_DONE, {
+      ...makeCallDetail(CALL_DONE),
+      approvals: [resolvedApproval],
+    });
+
+    await using screen = await render(
+      <AutoSwarmWorkerInspector environmentId={ENV_ID} callId={CALL_DONE} />,
+      { router: "/swarm" },
+    );
+
+    const resultSection = screen.getByTestId("autoswarm-worker-result");
+    const historyTrigger = screen.getByRole("button", { name: "Approval history (1)" });
+    await expect.element(resultSection).toBeVisible();
+    await expect.element(historyTrigger).toBeVisible();
+    await expect.element(screen.getByTestId("autoswarm-pending-approvals")).not.toBeInTheDocument();
+
+    // Resolved approvals are collapsed by default so Result is never buried
+    await expect.element(screen.getByTestId("autoswarm-approval-card")).not.toBeInTheDocument();
+
+    await historyTrigger.click();
+    const card = screen.getByTestId("autoswarm-approval-card");
+    await expect.element(card).toBeVisible();
+    // Duplicate generic "Approval required" summary paragraph is omitted (appears only once as card heading)
+    expect(screen.getByText("Approval required").elements()).toHaveLength(1);
+  });
+
+  it("omits duplicate Interaction required summary while keeping informative summaries", async () => {
+    const genericInteraction: AutoswarmApprovalSummary = {
+      ...pendingApproval,
+      kind: "interaction_required",
+      summary: "  Interaction required  ",
+    };
+    await using screen = await render(<AutoswarmApprovalCard approval={genericInteraction} />, {
+      router: "/swarm",
+    });
+    expect(screen.getByText("Interaction required").elements()).toHaveLength(1);
   });
 });
 

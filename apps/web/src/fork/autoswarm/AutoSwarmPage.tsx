@@ -60,12 +60,12 @@ import {
 } from "./AutoSwarmStatusBadge";
 import {
   autoswarmStateDotClass,
+  buildAutoswarmParticipantNameMap,
   collectSessionProviders,
   defaultAutoswarmListTab,
   filterAutoswarmSessions,
   findAutoswarmCallTarget,
   firstInspectableCallId,
-  flattenSessionNodes,
   sessionIsActive,
   sessionNeedsUser,
   validateAutoswarmSearch,
@@ -116,17 +116,6 @@ function AutoSwarmEmptyState({
       </Empty>
     </div>
   );
-}
-
-function buildParticipantNameMap(session: AutoswarmSessionSummary): ReadonlyMap<string, string> {
-  const names = new Map<string, string>();
-  for (const { node } of flattenSessionNodes(session.root)) {
-    names.set(node.id, node.peerName ? `${node.name} (@${node.peerName})` : node.name);
-    for (const call of node.calls) {
-      names.set(call.callId, node.name);
-    }
-  }
-  return names;
 }
 
 function SessionListItem({
@@ -397,8 +386,7 @@ function AutoSwarmEnvironmentView({
       ...patch,
     });
 
-  const participantNames =
-    selectedSession !== null ? buildParticipantNameMap(selectedSession) : undefined;
+  const participantNames = buildAutoswarmParticipantNameMap(snapshot);
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -560,6 +548,7 @@ function AutoSwarmEnvironmentView({
               key={`${environmentId}:${activeCallId}`}
               environmentId={environmentId}
               callId={activeCallId}
+              participantNames={participantNames}
             />
           ) : selectedSession === null ? (
             <AutoSwarmEmptyState

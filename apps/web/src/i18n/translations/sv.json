@@ -13498,6 +13498,15 @@
   "e5593519d8c8e643": "Resultat",
   "15fa89b982635f5a": "Arbetarfel",
   "b43a1f57a9856d2f": "Resultatet avkortades av observatörens storleksgräns.",
+  "8c3d80a8943d2297": [
+    "Godkännandehistorik (",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ")"
+  ],
   "1fab2960180a3649": "Händelseström",
   "30986df45fb989ca": [
     "Agentmeddelanden (",

@@ -8,6 +8,7 @@ import type {
   AutoswarmNodeSummary,
   AutoswarmNormalizedEvent,
   AutoswarmSessionSummary,
+  AutoswarmSessionsSnapshot,
   AutoswarmToolKind,
 } from "@t3tools/contracts";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
@@ -218,6 +219,40 @@ export function findAutoswarmCallTarget(
     }
   }
   return null;
+}
+
+/**
+ * Indexes all session and assistant nodes across a snapshot so P2P messages
+ * resolve sibling peers and keep `(@peerName)` even when `call.callId === node.id`.
+ */
+export function buildAutoswarmParticipantNameMap(
+  snapshot: Pick<AutoswarmSessionsSnapshot, "sessions" | "assistants">,
+): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  const registerTree = (root: AutoswarmNodeSummary) => {
+    for (const { node } of flattenSessionNodes(root)) {
+      const label =
+        node.peerName && node.name !== node.peerName && node.name !== `@${node.peerName}`
+          ? `${node.name} (@${node.peerName})`
+          : node.name;
+      names.set(node.id, label);
+      if (node.latestCallId !== null && !names.has(node.latestCallId)) {
+        names.set(node.latestCallId, label);
+      }
+      for (const call of node.calls) {
+        if (!names.has(call.callId)) {
+          names.set(call.callId, label);
+        }
+      }
+    }
+  };
+  for (const session of snapshot.sessions) {
+    registerTree(session.root);
+  }
+  for (const assistant of snapshot.assistants) {
+    registerTree(assistant);
+  }
+  return names;
 }
 
 export type AutoswarmDisplayBlock =

@@ -17,11 +17,13 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   filterAvailableSettingsSearchItems,
+  isSettingsSearchScopeAvailable,
   searchSettings,
 } from "~/components/settings/settingsSearch";
 import { resolveAutoswarmProviderMeta } from "./autoswarmProviders";
 import {
   buildApprovalCliCommands,
+  buildAutoswarmParticipantNameMap,
   collectSessionProviders,
   defaultAutoswarmListTab,
   extractAutoSwarmCallIdsFromProjection,
@@ -628,5 +630,52 @@ describe("autoswarmTurns.logic", () => {
       }),
     );
     expect(shown.map((item) => item.id)).toEqual(["autoswarm-observer", "autoswarm-observer-home"]);
+    for (const item of shown) {
+      expect(item.scope).toBe("environment-defaults");
+      expect(isSettingsSearchScopeAvailable(item.scope ?? null, "all")).toBe(true);
+      expect(isSettingsSearchScopeAvailable(item.scope ?? null, "environment")).toBe(true);
+      expect(isSettingsSearchScopeAvailable(item.scope ?? null, "project")).toBe(false);
+      expect(isSettingsSearchScopeAvailable(item.scope ?? null, "checkout")).toBe(false);
+    }
+  });
+
+  it("indexes P2P participant labels across sibling sessions without clobbering (@peerName)", () => {
+    const callA = makeCall("call_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    const callA2 = makeCall("call_aaaa2222222222222222222222222222");
+    const callB = makeCall("call_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+    const callAssist = makeCall("call_cccccccccccccccccccccccccccccccc");
+
+    const sessionA = makeSession(callA.callId, {
+      root: makeNode(callA.callId, {
+        name: "Typography Renderer",
+        peerName: "typography-renderer",
+        latestCallId: callA2.callId,
+        calls: [callA, callA2],
+      }),
+    });
+    const sessionB = makeSession(callB.callId, {
+      root: makeNode(callB.callId, {
+        name: "Layout Stabilizer",
+        peerName: "layout-stabilizer",
+        latestCallId: callB.callId,
+        calls: [callB],
+      }),
+    });
+    const assistant = makeNode(callAssist.callId, {
+      name: "helper",
+      peerName: "helper",
+      latestCallId: callAssist.callId,
+      calls: [callAssist],
+    });
+
+    const names = buildAutoswarmParticipantNameMap({
+      sessions: [sessionA, sessionB],
+      assistants: [assistant],
+    });
+
+    expect(names.get(callA.callId)).toBe("Typography Renderer (@typography-renderer)");
+    expect(names.get(callA2.callId)).toBe("Typography Renderer (@typography-renderer)");
+    expect(names.get(callB.callId)).toBe("Layout Stabilizer (@layout-stabilizer)");
+    expect(names.get(callAssist.callId)).toBe("helper");
   });
 });

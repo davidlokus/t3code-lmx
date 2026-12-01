@@ -13492,6 +13492,15 @@
   "e5593519d8c8e643": "Ergebnis",
   "15fa89b982635f5a": "Worker-Fehler",
   "b43a1f57a9856d2f": "Ergebnis durch Beobachter-Größenlimit gekürzt.",
+  "8c3d80a8943d2297": [
+    "Genehmigungsverlauf (",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ")"
+  ],
   "1fab2960180a3649": "Ereignis-Stream",
   "30986df45fb989ca": [
     "Agent-Nachrichten (",

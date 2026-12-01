@@ -13485,6 +13485,15 @@
   "e5593519d8c8e643": "Resultado",
   "15fa89b982635f5a": "Error del worker",
   "b43a1f57a9856d2f": "Resultado truncado por el límite de tamaño del observador.",
+  "8c3d80a8943d2297": [
+    "Historial de aprobaciones (",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ")"
+  ],
   "1fab2960180a3649": "Flujo de eventos",
   "30986df45fb989ca": [
     "Mensajes del agente (",

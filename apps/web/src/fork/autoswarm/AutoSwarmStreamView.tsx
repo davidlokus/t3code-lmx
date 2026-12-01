@@ -264,10 +264,12 @@ export function AutoSwarmStreamView({
             <T>Event log reached capture limit</T>
           </AlertTitle>
           <AlertDescription>
-            <T>
-              AutoSwarm stopped recording additional stream lines after hitting{" "}
-              <code>events.max_call_mb</code>. Earlier captured events remain inspectable.
-            </T>
+            <p>
+              <T>
+                AutoSwarm stopped recording additional stream lines after hitting{" "}
+                <code>events.max_call_mb</code>. Earlier captured events remain inspectable.
+              </T>
+            </p>
           </AlertDescription>
         </Alert>
       ) : null}

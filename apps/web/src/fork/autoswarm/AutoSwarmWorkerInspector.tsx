@@ -141,6 +141,7 @@ export function AutoSwarmWorkerInspector({
   const [olderOversizedSkipped, setOlderOversizedSkipped] = useState(0);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState<string | null>(null);
+  const [resolvedApprovalsOpen, setResolvedApprovalsOpen] = useState(false);
   const [messagesOpen, setMessagesOpen] = useState(false);
 
   const detail = detailQuery.data;
@@ -213,6 +214,8 @@ export function AutoSwarmWorkerInspector({
   );
   const workspace = detail.call.workspace || undefined;
   const exitCode = detail.result?.exitCode ?? detail.call.exitCode;
+  const pendingApprovals = detail.approvals.filter((approval) => approval.pending);
+  const resolvedApprovals = detail.approvals.filter((approval) => !approval.pending);
 
   return (
     <article
@@ -230,7 +233,9 @@ export function AutoSwarmWorkerInspector({
             <AutoswarmStateBadge state={detail.call.state} />
             {detail.call.model ? (
               <Badge size="sm" variant="secondary">
-                <span className="max-w-44 truncate font-mono">{detail.call.model}</span>
+                <span className="max-w-44 truncate font-mono leading-normal">
+                  {detail.call.model}
+                </span>
               </Badge>
             ) : null}
             {detail.call.effort ? (
@@ -297,8 +302,10 @@ export function AutoSwarmWorkerInspector({
                 <T>Worker communication error</T>
               </AlertTitle>
               <AlertDescription>
-                {detail.communicationError.code ? `[${detail.communicationError.code}] ` : ""}
-                {detail.communicationError.message}
+                <p>
+                  {detail.communicationError.code ? `[${detail.communicationError.code}] ` : ""}
+                  {detail.communicationError.message}
+                </p>
               </AlertDescription>
             </Alert>
           ) : null}
@@ -327,15 +334,15 @@ export function AutoSwarmWorkerInspector({
             />
           ) : null}
 
-          {detail.approvals.length > 0 ? (
-            <section className="flex flex-col gap-2">
+          {pendingApprovals.length > 0 ? (
+            <section className="flex flex-col gap-2" data-testid="autoswarm-pending-approvals">
               <h3 className="text-xs font-semibold text-foreground">
                 <T context="AutoSwarm worker inspector section">
-                  Approvals & interactions (<Var>{detail.approvals.length}</Var>)
+                  Approvals & interactions (<Var>{pendingApprovals.length}</Var>)
                 </T>
               </h3>
               <div className="flex flex-col gap-2">
-                {detail.approvals.map((approval) => (
+                {pendingApprovals.map((approval) => (
                   <AutoswarmApprovalCard key={approval.requestId} approval={approval} />
                 ))}
               </div>
@@ -385,6 +392,42 @@ export function AutoSwarmWorkerInspector({
                 </div>
               ) : null}
             </section>
+          ) : null}
+
+          {resolvedApprovals.length > 0 ? (
+            <Collapsible
+              open={resolvedApprovalsOpen}
+              onOpenChange={setResolvedApprovalsOpen}
+              data-testid="autoswarm-resolved-approvals"
+            >
+              <div className="rounded-lg border border-border/70">
+                <CollapsibleTrigger
+                  render={
+                    <button
+                      type="button"
+                      className="group/history flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    />
+                  }
+                >
+                  <span>
+                    <T context="AutoSwarm worker inspector section">
+                      Approval history (<Var>{resolvedApprovals.length}</Var>)
+                    </T>
+                  </span>
+                  <ChevronDownIcon
+                    aria-hidden
+                    className="size-3.5 shrink-0 text-muted-foreground transition-transform group-aria-expanded/history:rotate-180"
+                  />
+                </CollapsibleTrigger>
+                <CollapsiblePanel animate={false}>
+                  <div className="flex flex-col gap-2 border-t border-border/60 p-3">
+                    {resolvedApprovals.map((approval) => (
+                      <AutoswarmApprovalCard key={approval.requestId} approval={approval} />
+                    ))}
+                  </div>
+                </CollapsiblePanel>
+              </div>
+            </Collapsible>
           ) : null}
 
           <section className="flex min-w-0 flex-col gap-2">
