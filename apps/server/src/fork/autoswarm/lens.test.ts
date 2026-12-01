@@ -1,0 +1,346 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  canonicalizeProvider,
+  createAutoswarmLensPageState,
+  normalizeAutoswarmLine,
+} from "./lens.ts";
+
+describe("autoswarm 16-provider lens normalization", () => {
+  it("canonicalizes all 16 providers and aliases while preserving unknown values", () => {
+    expect(canonicalizeProvider("claude")).toBe("claude-code");
+    expect(canonicalizeProvider("codex")).toBe("codex");
+    expect(canonicalizeProvider("meta-muse-code")).toBe("muse");
+    expect(canonicalizeProvider("opencode")).toBe("opencode");
+    expect(canonicalizeProvider("cursor-agent")).toBe("cursor");
+    expect(canonicalizeProvider("github-copilot")).toBe("copilot");
+    expect(canonicalizeProvider("codebuddy-code")).toBe("codebuddy");
+    expect(canonicalizeProvider("hermes-agent")).toBe("hermes");
+    expect(canonicalizeProvider("nanobot-ai")).toBe("nanobot");
+    expect(canonicalizeProvider("deepseek-harness")).toBe("dsh");
+    expect(canonicalizeProvider("grok_build")).toBe("grok");
+    expect(canonicalizeProvider("kimi-cli")).toBe("kimi");
+    expect(canonicalizeProvider("openjiuwen")).toBe("jiuwen");
+    expect(canonicalizeProvider("antigravity")).toBe("agy");
+    expect(canonicalizeProvider("pi-coding-agent")).toBe("pi");
+    expect(canonicalizeProvider("oh-my-pi")).toBe("omp");
+    expect(canonicalizeProvider("FutureAgent")).toBe("futureagent");
+  });
+
+  it("normalizes Claude stream_event with block index correlation, assistant blocks, and result", () => {
+    const state = createAutoswarmLensPageState();
+    const startEvents = normalizeAutoswarmLine({
+      provider: "claude-code",
+      rawLine: JSON.stringify({
+        type: "stream_event",
+        event: {
+          type: "content_block_start",
+          index: 2,
+          message: { id: "msg_1" },
+          content_block: {
+            type: "tool_use",
+            id: "tu_1",
+            name: "ReadFile",
+            input: { path: "a.ts" },
+          },
+        },
+      }),
+      cursor: 0,
+      state,
+      includeRaw: false,
+    });
+    expect(startEvents).toMatchObject([
+      {
+        seq: "0:0",
+        kind: "tool",
+        id: "tu_1",
+        title: "ReadFile",
+        toolKind: "read",
+        status: "running",
+      },
+    ]);
+
+    const deltaEvents = normalizeAutoswarmLine({
+      provider: "claude-code",
+      rawLine: JSON.stringify({
+        type: "stream_event",
+        event: {
+          type: "content_block_delta",
+          message: { id: "msg_1" },
+          delta: { type: "text_delta", text: "Hello" },
+        },
+      }),
+      cursor: 100,
+      state,
+      includeRaw: false,
+    });
+    expect(deltaEvents).toEqual([{ seq: "100:0", kind: "message", id: "msg_1:2", text: "Hello" }]);
+
+    // Quiet Claude lifecycle types produce no events.
+    expect(
+      normalizeAutoswarmLine({
+        provider: "claude-code",
+        rawLine: JSON.stringify({ type: "rate_limit_event" }),
+        cursor: 200,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([]);
+
+    const resultEvents = normalizeAutoswarmLine({
+      provider: "claude-code",
+      rawLine: JSON.stringify({
+        type: "result",
+        is_error: false,
+        usage: { input_tokens: 120, output_tokens: 45 },
+        total_cost_usd: 0.01,
+      }),
+      cursor: 300,
+      state,
+      includeRaw: false,
+    });
+    expect(resultEvents).toMatchObject([
+      { seq: "300:0", kind: "usage", usage: { inputTokens: 120, outputTokens: 45 } },
+      { seq: "300:1", kind: "turn", status: "completed" },
+    ]);
+  });
+
+  it("normalizes Codex and silences high-frequency Muse telemetry and hookRun noise", () => {
+    const state = createAutoswarmLensPageState();
+    const codexOutput = normalizeAutoswarmLine({
+      provider: "codex",
+      rawLine: JSON.stringify({
+        method: "item/commandExecution/outputDelta",
+        params: { itemId: "cmd_1", delta: "ok\n" },
+      }),
+      cursor: 10,
+      state,
+      includeRaw: false,
+    });
+    expect(codexOutput).toEqual([
+      {
+        seq: "10:0",
+        kind: "tool",
+        id: "cmd_1",
+        toolKind: "execute",
+        output: "ok\n",
+        outputDelta: true,
+      },
+    ]);
+
+    for (const noisy of [
+      { method: "session/contextUsage", params: {} },
+      { method: "session/tokenUsage", params: {} },
+      { method: "turn/modelAttemptStarted", params: {} },
+      { method: "item/started", params: { item: { kind: "hookRun" } } },
+      { method: "item/completed", params: { item: { kind: "reminderChild" } } },
+    ]) {
+      expect(
+        normalizeAutoswarmLine({
+          provider: "muse",
+          rawLine: JSON.stringify(noisy),
+          cursor: 20,
+          state,
+          includeRaw: false,
+        }),
+      ).toEqual([]);
+    }
+  });
+
+  it("handles OpenCode dual-mode (ACP delegation + HTTP SSE + sessionID filter)", () => {
+    const state = createAutoswarmLensPageState();
+    // Mismatched sessionID is filtered out.
+    expect(
+      normalizeAutoswarmLine({
+        provider: "opencode",
+        rawLine: JSON.stringify({
+          payload: {
+            type: "message.part.delta",
+            properties: { sessionID: "other", delta: "skip" },
+          },
+        }),
+        cursor: 0,
+        state,
+        includeRaw: false,
+        nativeSessionId: "sess_expected",
+      }),
+    ).toEqual([]);
+
+    // HTTP SSE branch
+    const sse = normalizeAutoswarmLine({
+      provider: "opencode",
+      rawLine: JSON.stringify({
+        payload: {
+          type: "message.part.updated",
+          properties: {
+            sessionID: "sess_expected",
+            part: {
+              id: "p1",
+              type: "tool",
+              tool: "grep",
+              state: { status: "completed", output: "hit" },
+            },
+          },
+        },
+      }),
+      cursor: 50,
+      state,
+      includeRaw: false,
+      nativeSessionId: "sess_expected",
+    });
+    expect(sse).toMatchObject([
+      {
+        seq: "50:0",
+        kind: "tool",
+        id: "p1",
+        title: "grep",
+        toolKind: "search",
+        status: "completed",
+        output: "hit",
+      },
+    ]);
+
+    // ACP delegation branch
+    const acp = normalizeAutoswarmLine({
+      provider: "opencode",
+      rawLine: JSON.stringify({
+        payload: {
+          method: "session/update",
+          params: { update: { sessionUpdate: "agent_message_chunk", content: { text: "Hi" } } },
+        },
+      }),
+      cursor: 90,
+      state,
+      includeRaw: false,
+    });
+    expect(acp).toEqual([{ seq: "90:0", kind: "message", text: "Hi" }]);
+  });
+
+  it("normalizes ACP providers (agy, grok, cursor, etc.), strips backticks, and silences _-prefixed vendor events", () => {
+    const state = createAutoswarmLensPageState();
+    const agyTool = normalizeAutoswarmLine({
+      provider: "agy",
+      rawLine: JSON.stringify({
+        method: "session/update",
+        params: {
+          update: {
+            sessionUpdate: "tool_call",
+            toolCallId: "tc_1",
+            title: "`apply_patch`",
+            kind: "apply_patch",
+            status: "running",
+          },
+        },
+      }),
+      cursor: 12,
+      state,
+      includeRaw: false,
+    });
+    expect(agyTool).toMatchObject([
+      {
+        seq: "12:0",
+        kind: "tool",
+        id: "tc_1",
+        title: "apply_patch",
+        toolKind: "edit",
+        status: "running",
+      },
+    ]);
+
+    const agyStop = normalizeAutoswarmLine({
+      provider: "agy",
+      rawLine: JSON.stringify({ id: 7, result: { stopReason: "end_turn" } }),
+      cursor: 30,
+      state,
+      includeRaw: false,
+    });
+    expect(agyStop).toEqual([{ seq: "30:0", kind: "turn", status: "end_turn" }]);
+
+    // Vendor-private notifications silenced across grok / codebuddy / cursor
+    expect(
+      normalizeAutoswarmLine({
+        provider: "grok",
+        rawLine: JSON.stringify({ method: "_x.ai/progress", params: {} }),
+        cursor: 40,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([]);
+  });
+
+  it("normalizes Pi / OMP RPC, handles agent_end continuation flags, silences prompt_result/session_settled, and bounds raw", () => {
+    const state = createAutoswarmLensPageState();
+    expect(
+      normalizeAutoswarmLine({
+        provider: "omp",
+        rawLine: JSON.stringify({ type: "prompt_result", ok: true }),
+        cursor: 0,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([]);
+    expect(
+      normalizeAutoswarmLine({
+        provider: "omp",
+        rawLine: JSON.stringify({ type: "session_settled" }),
+        cursor: 10,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([]);
+    expect(
+      normalizeAutoswarmLine({
+        provider: "omp",
+        rawLine: JSON.stringify({ type: "agent_end", willContinue: true }),
+        cursor: 20,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([]);
+    expect(
+      normalizeAutoswarmLine({
+        provider: "omp",
+        rawLine: JSON.stringify({ type: "agent_end", willContinue: false }),
+        cursor: 30,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([{ seq: "30:0", kind: "turn", status: "completed" }]);
+
+    const piTool = normalizeAutoswarmLine({
+      provider: "pi",
+      rawLine: JSON.stringify({
+        type: "tool_execution_start",
+        toolCallId: "t1",
+        toolName: "bash",
+        args: { command: "ls" },
+      }),
+      cursor: 40,
+      state,
+      includeRaw: false,
+    });
+    expect(piTool).toMatchObject([
+      {
+        seq: "40:0",
+        kind: "tool",
+        id: "t1",
+        title: "bash",
+        toolKind: "execute",
+        status: "running",
+      },
+    ]);
+    expect(piTool[0]?.raw).toBeUndefined();
+
+    // Unknown provider fallback + includeRaw cap at 2048 chars
+    const longPayload = JSON.stringify({ note: "x".repeat(3000) });
+    const unknownEvents = normalizeAutoswarmLine({
+      provider: "brand-new-provider",
+      rawLine: longPayload,
+      cursor: 99,
+      state,
+      includeRaw: true,
+    });
+    expect(unknownEvents[0]?.kind).toBe("notice");
+    expect(unknownEvents[0]?.raw?.length).toBeLessThanOrEqual(2049);
+  });
+});

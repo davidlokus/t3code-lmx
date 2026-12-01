@@ -90,6 +90,17 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("keeps Phase 1 read-only AutoSwarm observer RPCs under orchestration:read scope", () => {
+    for (const method of [
+      WS_METHODS.autoswarmListSessions,
+      WS_METHODS.autoswarmSubscribeSessions,
+      WS_METHODS.autoswarmSubscribeCounts,
+      WS_METHODS.autoswarmGetCallDetail,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);
+    }
+  });
+
   it("lets file readers see a task folder and takes source control to add a repository to it", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.workspaceTaskFolder)).toBe(AuthFilesystemReadScope);
     expect(requiredScopeForRpcMethod(WS_METHODS.workspaceAddTaskFolderRepository)).toBe(

@@ -165,6 +165,8 @@ export interface SettingsClient {
   readonly extendedUsageLimitSources?: boolean;
   // fork: Wave 3 external quota sources client capability
   readonly externalUsageLimitSources?: boolean;
+  // fork: Phase 1 AutoSwarm observer client capability
+  readonly autoswarmObserver?: boolean;
 }
 
 export function redactServerSettingsForClient(
@@ -185,6 +187,10 @@ export function redactServerSettingsForClient(
   return redactMcpServerSecrets({
     ...shaped,
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
+    // fork: Do not expose custom host AutoSwarm home paths to clients lacking the capability.
+    autoswarmObserver: client.autoswarmObserver
+      ? shaped.autoswarmObserver
+      : { enabled: false, homePath: "" },
     // Older clients decode only the source kinds they advertise and reject the whole settings payload otherwise.
     usageLimitSources: client.externalUsageLimitSources
       ? shaped.usageLimitSources
@@ -581,6 +587,8 @@ function decodeSettingsFile(
           defaultRuntimeMode: "approval-required",
           sidebarAutoSettleAfterDays: null,
           sidebarAutoSettleOnMerge: false,
+          // fork: Keep opt-in AutoSwarm observer disabled on settings corruption recovery.
+          autoswarmObserver: { enabled: false, homePath: "" },
         };
   return { settings, legacy: Exit.isSuccess(legacy) ? legacy.value : undefined, failure };
 }
