@@ -1437,6 +1437,12 @@ const UsageLocalHistorySourcesSettings = Schema.Struct({
   claudeSwap: DisabledLocalHistorySource,
 });
 
+// fork: Opt-in only; authorizes read-only inspection of the host's AutoSwarm state directory.
+const AutoswarmObserverSettings = Schema.Struct({
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  homePath: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+});
+
 const CloudSpeechCredential = SettingsSecretValue.pipe(
   Schema.withDecodingDefault(Effect.succeed("")),
 );
@@ -1691,6 +1697,11 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(
       Effect.succeed(Schema.decodeSync(UsageLocalHistorySourcesSettings)({})),
     ),
+  ),
+
+  // fork: Opt-in read-only observer for local AutoSwarm state.
+  autoswarmObserver: AutoswarmObserverSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(Schema.decodeSync(AutoswarmObserverSettings)({}))),
   ),
 
   usagePriceOverrides: Schema.Record(TrimmedNonEmptyString, UsageModelPriceOverride).pipe(
@@ -2099,6 +2110,14 @@ export const ServerSettingsPatch = Schema.Struct({
       zcode: Schema.optionalKey(Schema.Boolean),
       magpie: Schema.optionalKey(Schema.Boolean),
       claudeSwap: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+
+  // fork: Opt-in read-only AutoSwarm observer configuration.
+  autoswarmObserver: Schema.optionalKey(
+    Schema.Struct({
+      enabled: Schema.optionalKey(Schema.Boolean),
+      homePath: Schema.optionalKey(TrimmedString),
     }),
   ),
 

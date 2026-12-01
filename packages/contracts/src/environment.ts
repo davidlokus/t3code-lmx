@@ -26,6 +26,8 @@ export const HTTP_USAGE_LIMIT_SOURCES_CAPABILITY = "httpUsageLimitSources";
 export const EXTENDED_USAGE_LIMIT_SOURCES_CAPABILITY = "extendedUsageLimitSources";
 /** fork: Usage limit sources may also be OpenRouter, Copilot, Ollama Cloud, or OpenAI API. */
 export const EXTERNAL_USAGE_LIMIT_SOURCES_CAPABILITY = "externalUsageLimitSources";
+/** fork: Client understands the `autoswarmObserver` server setting and AutoSwarm observer RPCs. */
+export const AUTOSWARM_OBSERVER_CAPABILITY = "autoswarmObserver";
 
 export const ExecutionEnvironmentPlatformOs = Schema.Literals([
   "darwin",
@@ -141,6 +143,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   extendedUsageLimitSources: Schema.optionalKey(Schema.Boolean),
   /** fork: Accepts OpenRouter, Copilot, Ollama Cloud, and OpenAI API usage limit sources. */
   externalUsageLimitSources: Schema.optionalKey(Schema.Boolean),
+  /** fork: Serves read-only AutoSwarm observer RPCs and honors `autoswarmObserver` settings. */
+  autoswarmObserver: Schema.optionalKey(Schema.Boolean),
   /** Honors `workspaceSnapshotsOnDemand`; older servers send every snapshot and drop them in the stream. */
   providerWorkspaceSnapshotsOnDemand: Schema.optionalKey(Schema.Boolean),
   /** Honors `modelCatalogOnly`; older servers drop the field and probe every provider. */

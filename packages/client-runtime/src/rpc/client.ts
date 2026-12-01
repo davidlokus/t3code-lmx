@@ -73,6 +73,9 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.scheduledTasksSubscribe
   | typeof WS_METHODS.workflowsSubscribe
   | typeof WS_METHODS.workflowsCounts
+  // fork: Phase 1 read-only AutoSwarm observer stream RPCs.
+  | typeof WS_METHODS.autoswarmSubscribeSessions
+  | typeof WS_METHODS.autoswarmSubscribeCounts
   | typeof WS_METHODS.serverGetStorageCleanupReport
   | typeof WS_METHODS.serverGetDatabaseStorage
   | typeof WS_METHODS.subscribeTerminalMetadata

@@ -1549,6 +1549,15 @@ export function createServerEnvironmentAtoms<R, E>(
       sources.map(({ environmentId, atom }) => ({ environmentId, result: get(atom) })),
     ).pipe(Atom.withLabel(`environment-data:server:workflows:live-across:${environmentIdsKey}`));
   });
+  // fork: Read-only AutoSwarm observer streams.
+  const autoswarmSessions = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:server:autoswarm:sessions",
+    tag: WS_METHODS.autoswarmSubscribeSessions,
+  });
+  const autoswarmCounts = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:server:autoswarm:counts",
+    tag: WS_METHODS.autoswarmSubscribeCounts,
+  });
   // One change of a run or file at a time per target, so a double click does not act twice.
   const workflowRunConcurrency = {
     mode: "singleFlight" as const,
@@ -1730,6 +1739,20 @@ export function createServerEnvironmentAtoms<R, E>(
     }),
     workflowsLive,
     workflowsLiveAcross,
+    // fork: Phase 1 read-only AutoSwarm observer atoms.
+    autoswarmSessions,
+    autoswarmCounts,
+    autoswarmCallDetail: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:autoswarm:call-detail",
+      tag: WS_METHODS.autoswarmGetCallDetail,
+      refreshTrigger: ({ environmentId, input }) => {
+        if (input.before !== undefined) return undefined;
+        const live = autoswarmSessions({ environmentId, input: {} });
+        return Atom.make((get) => Option.getOrUndefined(AsyncResult.value(get(live)))?.revision);
+      },
+      isFinal: (detail) =>
+        detail.call.state !== "running" && detail.approvals.every((approval) => !approval.pending),
+    }),
     workflowRun: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:workflows:run",
       tag: WS_METHODS.workflowsGet,

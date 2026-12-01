@@ -502,6 +502,17 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+// fork: Phase 1 read-only AutoSwarm observer RPC schemas.
+import {
+  AutoswarmCallDetail,
+  AutoswarmCounts,
+  AutoswarmGetCallDetailInput,
+  AutoswarmListSessionsInput,
+  AutoswarmObserverError,
+  AutoswarmSessionsSnapshot,
+  AutoswarmSubscribeCountsInput,
+  AutoswarmSubscribeSessionsInput,
+} from "./autoswarm.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -671,6 +682,12 @@ export const WS_METHODS = {
   workflowsGetDefinition: "workflows.getDefinition",
   workflowsSaveDefinition: "workflows.saveDefinition",
   workflowsDeleteDefinition: "workflows.deleteDefinition",
+
+  // fork: Phase 1 read-only AutoSwarm observer RPC methods.
+  autoswarmListSessions: "autoswarm.listSessions",
+  autoswarmSubscribeSessions: "autoswarm.subscribeSessions",
+  autoswarmSubscribeCounts: "autoswarm.subscribeCounts",
+  autoswarmGetCallDetail: "autoswarm.getCallDetail",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   scheduledTasksUpsert: "scheduledTasks.upsert",
@@ -2454,6 +2471,33 @@ const WsWorkflowsGetRpc = Rpc.make(WS_METHODS.workflowsGet, {
   error: Schema.Union([WorkflowRequestError, EnvironmentAuthorizationError]),
 });
 
+// fork: Phase 1 read-only AutoSwarm observer RPC definitions.
+const WsAutoswarmListSessionsRpc = Rpc.make(WS_METHODS.autoswarmListSessions, {
+  payload: AutoswarmListSessionsInput,
+  success: AutoswarmSessionsSnapshot,
+  error: Schema.Union([AutoswarmObserverError, EnvironmentAuthorizationError]),
+});
+
+const WsAutoswarmSubscribeSessionsRpc = Rpc.make(WS_METHODS.autoswarmSubscribeSessions, {
+  payload: AutoswarmSubscribeSessionsInput,
+  success: AutoswarmSessionsSnapshot,
+  error: Schema.Union([AutoswarmObserverError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsAutoswarmSubscribeCountsRpc = Rpc.make(WS_METHODS.autoswarmSubscribeCounts, {
+  payload: AutoswarmSubscribeCountsInput,
+  success: AutoswarmCounts,
+  error: Schema.Union([AutoswarmObserverError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsAutoswarmGetCallDetailRpc = Rpc.make(WS_METHODS.autoswarmGetCallDetail, {
+  payload: AutoswarmGetCallDetailInput,
+  success: AutoswarmCallDetail,
+  error: Schema.Union([AutoswarmObserverError, EnvironmentAuthorizationError]),
+});
+
 const WsWorkflowsAboutRpc = Rpc.make(WS_METHODS.workflowsAbout, {
   payload: WorkflowRunsAboutInput,
   success: WorkflowRunsAbout,
@@ -2684,6 +2728,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsGetDefinitionRpc,
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
+  // fork: Phase 1 read-only AutoSwarm observer RPC group members.
+  WsAutoswarmListSessionsRpc,
+  WsAutoswarmSubscribeSessionsRpc,
+  WsAutoswarmSubscribeCountsRpc,
+  WsAutoswarmGetCallDetailRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
