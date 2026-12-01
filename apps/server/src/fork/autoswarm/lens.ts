@@ -42,6 +42,7 @@ const PROVIDER_ALIASES: Readonly<Record<string, string>> = {
   "pi-coding-agent": "pi",
   omp: "omp",
   "oh-my-pi": "omp",
+  devin: "devin",
 };
 
 const ACP_PROVIDERS = new Set([
@@ -55,6 +56,7 @@ const ACP_PROVIDERS = new Set([
   "kimi",
   "jiuwen",
   "agy",
+  "devin",
 ]);
 
 const PI_QUIET_TYPES = new Set([
@@ -826,6 +828,29 @@ function normalizePiOrOmp(obj: Record<string, unknown>): ReadonlyArray<DraftEven
   return [];
 }
 
+function looksLikeAcpEvent(obj: Record<string, unknown>): boolean {
+  const method = asString(obj["method"]);
+  if (method === "session/update") {
+    return asRecord(asRecord(obj["params"])?.["update"]) !== undefined;
+  }
+  if (method !== undefined && method.startsWith("_")) {
+    return true;
+  }
+  const result = asRecord(obj["result"]);
+  const stopReason = asString(result?.["stopReason"]);
+  if (stopReason !== undefined && stopReason.length > 0) {
+    return true;
+  }
+  const hasId = obj["id"] !== undefined && obj["id"] !== null;
+  if (hasId && (method === "session/request_permission" || method === "elicitation/create")) {
+    return true;
+  }
+  if (hasId && obj["jsonrpc"] === "2.0" && obj["error"] !== undefined && obj["error"] !== null) {
+    return true;
+  }
+  return false;
+}
+
 export function normalizeAutoswarmLine(input: {
   readonly provider: string;
   readonly rawLine: string;
@@ -871,6 +896,8 @@ export function normalizeAutoswarmLine(input: {
     drafts = normalizeAcp(obj);
   } else if (canonical === "pi" || canonical === "omp") {
     drafts = normalizePiOrOmp(obj);
+  } else if (looksLikeAcpEvent(obj)) {
+    drafts = normalizeAcp(obj);
   } else {
     drafts = [{ kind: "notice", text: trimmed.slice(0, 512) }];
   }

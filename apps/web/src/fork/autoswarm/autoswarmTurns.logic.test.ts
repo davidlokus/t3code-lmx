@@ -122,7 +122,7 @@ function makeSession(
 }
 
 describe("resolveAutoswarmProviderMeta", () => {
-  it("resolves all 16 AutoSwarm providers including aliases and fork providers", () => {
+  it("resolves all 17 AutoSwarm providers including aliases and fork providers", () => {
     const cases = [
       ["claude-code", "claude-code", "Claude Code", "driver"],
       ["claude_code", "claude-code", "Claude Code", "driver"],
@@ -141,6 +141,7 @@ describe("resolveAutoswarmProviderMeta", () => {
       ["antigravity-cli", "agy", "Antigravity", "driver"],
       ["pi-coding-agent", "pi", "Pi", "driver"],
       ["oh-my-pi", "omp", "Oh-My-Pi", "driver"],
+      ["devin", "devin", "Devin", "monogram"],
     ] as const;
 
     for (const [input, canonicalId, label, iconKind] of cases) {
@@ -150,6 +151,15 @@ describe("resolveAutoswarmProviderMeta", () => {
         iconKind,
       });
     }
+
+    expect(resolveAutoswarmProviderMeta("devin")).toEqual({
+      canonicalId: "devin",
+      label: "Devin",
+      monogram: "DV",
+      driverKind: null,
+      iconKind: "monogram",
+    });
+    expect(resolveAutoswarmProviderMeta("Devin")).toEqual(resolveAutoswarmProviderMeta("devin"));
   });
 
   it("falls back safely for unknown or empty providers", () => {

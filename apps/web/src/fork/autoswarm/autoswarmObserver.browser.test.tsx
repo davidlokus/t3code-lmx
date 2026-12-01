@@ -611,6 +611,7 @@ vi.mock("~/components/ChatMarkdown", () => ({
 
 import { AutoSwarmLabsSettingsRows } from "./AutoSwarmLabsSettingsRows";
 import { AutoSwarmPage } from "./AutoSwarmPage";
+import { AutoswarmProviderBadge } from "./autoswarmProviders";
 import { AutoSwarmSessionTree } from "./AutoSwarmSessionTree";
 import { AutoswarmApprovalCard } from "./AutoSwarmStatusBadge";
 import { AutoSwarmWorkerInspector } from "./AutoSwarmWorkerInspector";
@@ -936,6 +937,16 @@ describe("AutoSwarmPage & Observer UI", () => {
       router: "/swarm",
     });
     expect(screen.getByText("Interaction required").elements()).toHaveLength(1);
+  });
+
+  it("renders the Devin provider badge with DV monogram and canonical provider attribute", async () => {
+    await using screen = await render(<AutoswarmProviderBadge provider="devin" />, {
+      router: "/swarm",
+    });
+    const badge = screen.getByTestId("autoswarm-provider-badge");
+    await expect.element(badge).toBeVisible();
+    await expect.element(badge).toHaveAttribute("data-provider", "devin");
+    await expect.element(badge).toHaveTextContent("DVDevin");
   });
 });
 

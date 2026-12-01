@@ -6,8 +6,8 @@ import {
   normalizeAutoswarmLine,
 } from "./lens.ts";
 
-describe("autoswarm 16-provider lens normalization", () => {
-  it("canonicalizes all 16 providers and aliases while preserving unknown values", () => {
+describe("autoswarm 17-provider lens normalization", () => {
+  it("canonicalizes all 17 providers and aliases while preserving unknown values", () => {
     expect(canonicalizeProvider("claude")).toBe("claude-code");
     expect(canonicalizeProvider("codex")).toBe("codex");
     expect(canonicalizeProvider("meta-muse-code")).toBe("muse");
@@ -24,6 +24,8 @@ describe("autoswarm 16-provider lens normalization", () => {
     expect(canonicalizeProvider("antigravity")).toBe("agy");
     expect(canonicalizeProvider("pi-coding-agent")).toBe("pi");
     expect(canonicalizeProvider("oh-my-pi")).toBe("omp");
+    expect(canonicalizeProvider("devin")).toBe("devin");
+    expect(canonicalizeProvider("Devin")).toBe("devin");
     expect(canonicalizeProvider("FutureAgent")).toBe("futureagent");
   });
 
@@ -394,5 +396,319 @@ describe("autoswarm 16-provider lens normalization", () => {
       includeRaw: false,
     });
     expect(claudeToolResult[0]?.output?.length).toBeLessThanOrEqual(4096);
+  });
+
+  it("normalizes Devin ACP session/update events, quiet updates, and stopReason", () => {
+    const state = createAutoswarmLensPageState();
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "devin",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "devin-sess-1",
+            update: {
+              sessionUpdate: "agent_thought_chunk",
+              content: { type: "text", text: "Checking build logs..." },
+            },
+          },
+        }),
+        cursor: 0,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([{ seq: "0:0", kind: "thought", text: "Checking build logs..." }]);
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "devin",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "devin-sess-1",
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "Fixed the test failure." },
+            },
+          },
+        }),
+        cursor: 10,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([{ seq: "10:0", kind: "message", text: "Fixed the test failure." }]);
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "devin",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "devin-sess-1",
+            update: {
+              sessionUpdate: "tool_call",
+              toolCallId: "devin-tc-1",
+              title: "bash",
+              kind: "bash",
+              status: "in_progress",
+              rawInput: { command: "vp test" },
+            },
+          },
+        }),
+        cursor: 20,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([
+      {
+        seq: "20:0",
+        kind: "tool",
+        id: "devin-tc-1",
+        title: "bash",
+        toolKind: "execute",
+        status: "in_progress",
+        input: '{"command":"vp test"}',
+      },
+    ]);
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "devin",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "devin-sess-1",
+            update: {
+              sessionUpdate: "tool_call_update",
+              toolCallId: "devin-tc-1",
+              title: "bash",
+              kind: "bash",
+              status: "completed",
+              content: [{ type: "text", text: "all tests passed" }],
+            },
+          },
+        }),
+        cursor: 30,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([
+      {
+        seq: "30:0",
+        kind: "tool",
+        id: "devin-tc-1",
+        title: "bash",
+        toolKind: "execute",
+        status: "completed",
+        output: "all tests passed",
+      },
+    ]);
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "devin",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "devin-sess-1",
+            update: {
+              sessionUpdate: "plan",
+              entries: [
+                { status: "completed", content: "Inspect diff" },
+                { status: "in_progress", content: "Run tests" },
+              ],
+            },
+          },
+        }),
+        cursor: 40,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([
+      {
+        seq: "40:0",
+        kind: "plan",
+        text: "[completed] Inspect diff\n[in_progress] Run tests",
+        replace: true,
+      },
+    ]);
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "devin",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "devin-sess-1",
+            update: {
+              sessionUpdate: "usage_update",
+              usage: { inputTokens: 420, outputTokens: 85, cachedTokens: 60, costUsd: 0.004 },
+            },
+          },
+        }),
+        cursor: 50,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([
+      {
+        seq: "50:0",
+        kind: "usage",
+        usage: { inputTokens: 420, outputTokens: 85, cachedTokens: 60, costUsd: 0.004 },
+      },
+    ]);
+
+    for (const quietUpdate of [
+      "available_commands_update",
+      "session_info_update",
+      "config_option_update",
+      "current_mode_update",
+    ]) {
+      expect(
+        normalizeAutoswarmLine({
+          provider: "devin",
+          rawLine: JSON.stringify({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId: "devin-sess-1", update: { sessionUpdate: quietUpdate } },
+          }),
+          cursor: 60,
+          state,
+          includeRaw: false,
+        }),
+      ).toEqual([]);
+    }
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "devin",
+        rawLine: JSON.stringify({ jsonrpc: "2.0", id: 3, result: { stopReason: "end_turn" } }),
+        cursor: 70,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([{ seq: "70:0", kind: "turn", status: "end_turn" }]);
+  });
+
+  it("auto-normalizes standard ACP JSON-RPC for unknown future providers while keeping non-ACP objects as notices", () => {
+    const state = createAutoswarmLensPageState();
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "future-acp-agent",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "future-1",
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "Hello from future ACP agent" },
+            },
+          },
+        }),
+        cursor: 0,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([{ seq: "0:0", kind: "message", text: "Hello from future ACP agent" }]);
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "future-acp-agent",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            sessionId: "future-1",
+            update: { sessionUpdate: "available_commands_update", availableCommands: [] },
+          },
+        }),
+        cursor: 10,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([]);
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "future-acp-agent",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "_future.ai/telemetry",
+          params: { latencyMs: 12 },
+        }),
+        cursor: 20,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([]);
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "future-acp-agent",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 9,
+          result: { stopReason: "end_turn" },
+        }),
+        cursor: 30,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([{ seq: "30:0", kind: "turn", status: "end_turn" }]);
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "future-acp-agent",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 10,
+          method: "session/request_permission",
+          params: { sessionId: "future-1" },
+        }),
+        cursor: 35,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([]);
+
+    expect(
+      normalizeAutoswarmLine({
+        provider: "future-acp-agent",
+        rawLine: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 11,
+          error: { code: -32603, message: "Future ACP prompt failed" },
+        }),
+        cursor: 38,
+        state,
+        includeRaw: false,
+      }),
+    ).toEqual([{ seq: "38:0", kind: "error", text: "Future ACP prompt failed" }]);
+
+    // Genuinely non-ACP unknown objects still fall back to notice
+    for (const nonAcp of [
+      { type: "custom_status", message: "booting" },
+      { method: "session/update", params: { missingUpdateObject: true } },
+      { id: 1, result: { ok: true } },
+    ]) {
+      const result = normalizeAutoswarmLine({
+        provider: "future-acp-agent",
+        rawLine: JSON.stringify(nonAcp),
+        cursor: 40,
+        state,
+        includeRaw: false,
+      });
+      expect(result).toHaveLength(1);
+      expect(result[0]?.kind).toBe("notice");
+    }
   });
 });

@@ -138,6 +138,13 @@ const KNOWN_PROVIDERS: ReadonlyArray<ProviderDefinition> = [
     monogram: "OM",
     driverKind: "omp",
   },
+  {
+    canonicalId: "devin",
+    aliases: [],
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- provider brand name
+    label: "Devin",
+    monogram: "DV",
+  },
 ];
 
 const PROVIDER_LOOKUP = (() => {
