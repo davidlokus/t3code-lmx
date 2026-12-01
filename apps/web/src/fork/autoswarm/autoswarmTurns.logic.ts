@@ -184,7 +184,8 @@ export function collectSessionProviders(root: AutoswarmNodeSummary): ReadonlyArr
 export function firstInspectableCallId(node: AutoswarmNodeSummary): AutoswarmCallId | null {
   for (const { node: candidate } of flattenSessionNodes(node)) {
     if (candidate.latestCallId !== null) return candidate.latestCallId;
-    if (candidate.calls[0] !== undefined) return candidate.calls[0].callId;
+    const latest = candidate.calls.at(-1);
+    if (latest !== undefined) return latest.callId;
   }
   return null;
 }
@@ -276,21 +277,28 @@ export function foldAutoswarmStreamEvents(
 ): ReadonlyArray<AutoswarmDisplayBlock> {
   const blocks: AutoswarmDisplayBlock[] = [];
   const toolIndexById = new Map<string, number>();
+  let finalizedBlockIndex = -1;
 
   for (const event of events) {
     if (event.kind === "message" || event.kind === "thought") {
       const text = event.text ?? "";
       const previous = blocks.at(-1);
-      if (
+      const canMergeWithPrevious =
         previous !== undefined &&
         previous.kind === event.kind &&
-        (event.id === undefined ? previous.id === undefined : previous.id === event.id)
-      ) {
+        (event.id === undefined
+          ? previous.id === undefined && finalizedBlockIndex !== blocks.length - 1
+          : previous.id === event.id);
+
+      if (canMergeWithPrevious) {
         blocks[blocks.length - 1] = {
           ...previous,
           text: event.replace === true ? text : `${previous.text}${text}`,
           raw: event.raw ?? previous.raw,
         };
+        if (event.id === undefined && event.replace === true) {
+          finalizedBlockIndex = blocks.length - 1;
+        }
       } else if (text.length > 0 || event.raw !== undefined) {
         blocks.push({
           kind: event.kind,
@@ -299,6 +307,9 @@ export function foldAutoswarmStreamEvents(
           text,
           raw: event.raw,
         });
+        if (event.id === undefined && event.replace === true) {
+          finalizedBlockIndex = blocks.length - 1;
+        }
       }
       continue;
     }
@@ -387,6 +398,7 @@ export function foldAutoswarmStreamEvents(
     }
 
     if (event.kind === "turn") {
+      toolIndexById.clear();
       blocks.push({
         kind: "turn",
         key: `turn:${event.seq}`,

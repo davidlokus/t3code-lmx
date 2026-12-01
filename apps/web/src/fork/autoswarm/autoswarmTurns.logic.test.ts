@@ -394,6 +394,84 @@ describe("autoswarmTurns.logic", () => {
     ]);
   });
 
+  it("isolates tool IDs across turn boundaries without mutating prior turn blocks", () => {
+    const events: ReadonlyArray<AutoswarmNormalizedEvent> = [
+      {
+        seq: "1",
+        kind: "tool",
+        id: "call_1",
+        title: "read",
+        toolKind: "read",
+        status: "running",
+        input: "a.ts",
+      },
+      { seq: "2", kind: "tool", id: "call_1", status: "completed", output: "first output" },
+      { seq: "3", kind: "turn", status: "completed" },
+      {
+        seq: "4",
+        kind: "tool",
+        id: "call_1",
+        title: "edit",
+        toolKind: "edit",
+        status: "running",
+        input: "b.ts",
+      },
+      { seq: "5", kind: "tool", id: "call_1", status: "completed", output: "second output" },
+    ];
+
+    expect(foldAutoswarmStreamEvents(events)).toEqual([
+      {
+        kind: "tool",
+        key: "tool:1",
+        id: "call_1",
+        title: "read",
+        toolKind: "read",
+        status: "completed",
+        input: "a.ts",
+        output: "first output",
+        truncated: false,
+        raw: undefined,
+      },
+      { kind: "turn", key: "turn:3", status: "completed", text: undefined },
+      {
+        kind: "tool",
+        key: "tool:4",
+        id: "call_1",
+        title: "edit",
+        toolKind: "edit",
+        status: "completed",
+        input: "b.ts",
+        output: "second output",
+        truncated: false,
+        raw: undefined,
+      },
+    ]);
+  });
+
+  it("preserves consecutive id-less replace blocks from Pi/OMP message_end while still replacing id-matched updates", () => {
+    const events: ReadonlyArray<AutoswarmNormalizedEvent> = [
+      { seq: "1", kind: "thought", text: "Step 1", replace: true },
+      { seq: "2", kind: "thought", text: "Step 2", replace: true },
+      { seq: "3", kind: "message", text: "Part " },
+      { seq: "4", kind: "message", text: "A" },
+      { seq: "5", kind: "message", text: "Part A", replace: true },
+      { seq: "6", kind: "message", text: "Part B", replace: true },
+      { seq: "7", kind: "message", text: "Follow-up " },
+      { seq: "8", kind: "message", text: "delta" },
+      { seq: "9", kind: "message", id: "part-1", text: "Draft", replace: true },
+      { seq: "10", kind: "message", id: "part-1", text: "Updated draft", replace: true },
+    ];
+
+    expect(foldAutoswarmStreamEvents(events)).toEqual([
+      { kind: "thought", key: "thought:1", id: undefined, text: "Step 1", raw: undefined },
+      { kind: "thought", key: "thought:2", id: undefined, text: "Step 2", raw: undefined },
+      { kind: "message", key: "message:3", id: undefined, text: "Part A", raw: undefined },
+      { kind: "message", key: "message:6", id: undefined, text: "Part B", raw: undefined },
+      { kind: "message", key: "message:7", id: undefined, text: "Follow-up delta", raw: undefined },
+      { kind: "message", key: "message:9", id: "part-1", text: "Updated draft", raw: undefined },
+    ]);
+  });
+
   it("builds read-only CLI commands for approvals and interactions", () => {
     expect(
       buildApprovalCliCommands({

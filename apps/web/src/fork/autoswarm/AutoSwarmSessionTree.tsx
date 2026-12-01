@@ -27,7 +27,7 @@ export function AutoSwarmSessionTree({
   return (
     <nav aria-label={gt("Swarm worker hierarchy")} className="flex flex-col gap-1 p-2">
       {rows.map(({ node, depth }) => {
-        const primaryCallId = node.latestCallId ?? node.calls[0]?.callId ?? null;
+        const primaryCallId = node.latestCallId ?? node.calls.at(-1)?.callId ?? null;
         const ownsSelectedCall =
           selectedCallId !== null && node.calls.some((call) => call.callId === selectedCallId);
         const clickable = primaryCallId !== null;
@@ -91,7 +91,7 @@ export function AutoSwarmSessionTree({
                           )}
                         />
                         <span>
-                          #{node.calls.length - index} {shortCallLabel(call.callId)}
+                          #{index + 1} {shortCallLabel(call.callId)}
                         </span>
                       </button>
                     );

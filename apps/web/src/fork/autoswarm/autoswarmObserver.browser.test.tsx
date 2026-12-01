@@ -611,6 +611,7 @@ vi.mock("~/components/ChatMarkdown", () => ({
 
 import { AutoSwarmLabsSettingsRows } from "./AutoSwarmLabsSettingsRows";
 import { AutoSwarmPage } from "./AutoSwarmPage";
+import { AutoSwarmSessionTree } from "./AutoSwarmSessionTree";
 import { HudAutoSwarmLinksCard } from "./HudAutoSwarmLinksCard";
 import { SidebarSwarmUtilityItem } from "./SidebarSwarmUtilityItem";
 
@@ -807,6 +808,77 @@ describe("AutoSwarmPage & Observer UI", () => {
         .element(screen.getByText("Path points into a macOS privacy-protected folder."))
         .toBeVisible();
     }
+  });
+
+  it("keeps the environment picker visible when deep-linked to an incapable environment alongside one enabled environment", async () => {
+    const enabledConfig = makeServerConfig({
+      environmentId: ENV_ID,
+      label: "Local Mac",
+      capable: true,
+      enabled: true,
+    });
+    const oldConfig = makeServerConfig({
+      environmentId: OLD_ENV_ID,
+      label: "Legacy Server",
+      capable: false,
+      enabled: false,
+    });
+    mockState.environments = [makeEnvPresentation(enabledConfig), makeEnvPresentation(oldConfig)];
+    mockState.configs = new Map([
+      [ENV_ID, enabledConfig],
+      [OLD_ENV_ID, oldConfig],
+    ]);
+    mockState.snapshot = makeRichSnapshot();
+    mockState.sessionsQueryCalls = 0;
+
+    await using screen = await render(
+      <SidebarProvider>
+        <AutoSwarmPage />
+      </SidebarProvider>,
+      { router: `/swarm?env=${OLD_ENV_ID}` },
+    );
+
+    await expect
+      .element(screen.getByText("AutoSwarm observer is not supported on Legacy Server"))
+      .toBeVisible();
+    const envPicker = screen.getByRole("combobox", { name: "Environment" });
+    await expect.element(envPicker).toBeVisible();
+    await expect.element(envPicker).toHaveTextContent("Legacy Server");
+    expect(mockState.sessionsQueryCalls).toBe(0);
+  });
+
+  it("labels ascending call history chronologically (#1 oldest to #N newest)", async () => {
+    const olderCall = makeCallSummary(CALL_DONE, {
+      createdAt: "2026-12-01T09:00:00.000Z",
+      state: "completed",
+    });
+    const newerCall = makeCallSummary(CALL_RUNNING, {
+      createdAt: "2026-12-01T10:00:00.000Z",
+      state: "running",
+    });
+    const root = makeNodeSummary("agent_multi", {
+      name: "Continued worker",
+      latestCallId: CALL_RUNNING,
+      calls: [olderCall, newerCall],
+    });
+    const onSelectCall = vi.fn();
+
+    await using screen = await render(
+      <AutoSwarmSessionTree
+        root={root}
+        selectedCallId={CALL_RUNNING}
+        onSelectCall={onSelectCall}
+      />,
+      { router: "/swarm" },
+    );
+
+    const firstCallButton = screen.getByRole("button", { name: /^#1 call_33333333/ });
+    const secondCallButton = screen.getByRole("button", { name: /^#2 call_22222222/ });
+    await expect.element(firstCallButton).toBeVisible();
+    await expect.element(secondCallButton).toBeVisible();
+
+    await firstCallButton.click();
+    expect(onSelectCall).toHaveBeenCalledWith(CALL_DONE);
   });
 });
 

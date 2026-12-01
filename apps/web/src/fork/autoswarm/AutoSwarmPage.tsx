@@ -721,6 +721,14 @@ export function AutoSwarmPage() {
 
   const selectableEnvironments =
     enabledEnvironments.length > 0 ? enabledEnvironments : connectedEnvironments;
+  const activeNotInSelectable =
+    activeEnvironment !== null &&
+    !selectableEnvironments.some(
+      (environment) => environment.environmentId === activeEnvironment.environmentId,
+    );
+  const showEnvironmentPicker =
+    selectableEnvironments.length > 1 ||
+    ((awayLabel !== null || activeNotInSelectable) && selectableEnvironments.length > 0);
 
   return (
     <SidebarInset
@@ -741,8 +749,7 @@ export function AutoSwarmPage() {
             <T context="AutoSwarm observer read-only badge">Read-only</T>
           </Badge>
 
-          {selectableEnvironments.length > 1 ||
-          (awayLabel !== null && selectableEnvironments.length > 0) ? (
+          {showEnvironmentPicker ? (
             <Select
               value={activeEnvironment?.environmentId ?? askedId}
               onValueChange={(value) => {
