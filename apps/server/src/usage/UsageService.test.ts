@@ -53,13 +53,21 @@ import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
 import * as ProviderHostLive from "../provider/ProviderHostLive.ts";
 import { totalTokens, type UsageRecord } from "@t3tools/provider-core/server/usage";
 import * as UsageService from "./UsageService.ts";
-import { DESKTOP_HOST_SCOPE_ENV, physicalSourceIdOf } from "./usageTranscriptReader.ts";
+import {
+  DESKTOP_HOST_SCOPE_ENV,
+  physicalSourceIdOf,
+  readTranscriptRecords,
+} from "./usageTranscriptReader.ts";
 import * as MuseSdk from "../../../../packages/provider-muse/src/server/sdk.ts";
 import { MuseUsageHome } from "@t3tools/provider-muse/server";
 import { makeScanCacheWriter, SCAN_CACHE_FILE_NAME } from "./usageScanCache.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 vi.mock("node:fs", { spy: true });
+vi.mock(import("./usageTranscriptReader.ts"), async (importOriginal) => {
+  const original = await importOriginal();
+  return { ...original, readTranscriptRecords: vi.fn(original.readTranscriptRecords) };
+});
 vi.mock("../../../../packages/provider-muse/src/server/sdk.ts", async (importOriginal) => {
   const original = await importOriginal<typeof MuseSdk>();
   return {
@@ -3720,20 +3728,23 @@ describe("UsageService", () => {
             if (malformed > 0) assert.match(source?.message ?? "", /1 malformed or inconsistent/);
             else assert.notMatch(source?.message ?? "", /malformed|inconsistent/);
           };
-          const open = vi.spyOn(NodeFSP, "open");
-          open.mockClear();
-          yield* Effect.addFinalizer(() => Effect.sync(() => open.mockRestore()));
+          const canonicalPath = yield* Effect.promise(() => NodeFSP.realpath(transcript));
+          const read = vi.mocked(readTranscriptRecords);
+          read.mockClear();
           const first = yield* UsageService.make;
           const cold = yield* first.readSummary(WINDOW);
-          assert.isTrue(open.mock.calls.some(([path]) => path === transcript));
+          assert.isTrue(
+            read.mock.calls.some(([path]) => path === transcript || path === canonicalPath),
+          );
           verify(cold, 20, 20, 1);
           yield* first.awaitPersisted;
           const restarted = yield* UsageService.make;
-          open.mockClear();
+          read.mockClear();
           verify(yield* first.readSummary(WINDOW), 20, 20, 1);
           verify(yield* restarted.readSummary(WINDOW), 20, 20, 1);
-          assert.isFalse(open.mock.calls.some(([path]) => path === transcript));
-          open.mockRestore();
+          assert.isFalse(
+            read.mock.calls.some(([path]) => path === transcript || path === canonicalPath),
+          );
 
           const append = "\n" + counted(10, 2, 140, 30) + "\n";
           content += append;
@@ -4524,29 +4535,49 @@ describe("UsageService", () => {
   it.effect("keeps a newer cached read when a slower scan of another window finishes later", () =>
     Effect.gen(function* () {
       const { transcript, settings, home } = yield* setup;
-      yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5)));
-      // The wide scan opens the old file, then waits until the narrow scan has cached the new one.
-      const opened = Promise.withResolvers<void>();
+      yield* TestClock.setTime(Date.parse("2026-09-02T12:00:00Z"));
+      const canonicalPath = yield* Effect.promise(async () => {
+        await NodeFSP.writeFile(transcript, claudeLine(1, 5));
+        await NodeFSP.utimes(transcript, BEFORE_NARROW_WINDOW, BEFORE_NARROW_WINDOW);
+        return NodeFSP.realpath(transcript);
+      });
+      // Hold the old parse before it can write to the cache, while the narrow scan parses the replacement.
+      const parsed = Promise.withResolvers<void>();
       const release = Promise.withResolvers<void>();
-      const { open: realOpen } = yield* Effect.promise(() =>
-        vi.importActual<typeof NodeFSP>("node:fs/promises"),
-      );
+      const read = vi.mocked(readTranscriptRecords);
+      const realRead = read.getMockImplementation()!;
       let held = false;
-      const open = vi.spyOn(NodeFSP, "open").mockImplementation(async (path, flags, mode) => {
-        const handle = await realOpen(path, flags, mode);
-        if (path === transcript && !held) {
+      read.mockImplementation(async (...args) => {
+        const [path] = args;
+        const result = await realRead(...args);
+        if ((path === transcript || path === canonicalPath) && !held) {
           held = true;
-          opened.resolve();
+          parsed.resolve();
           await release.promise;
         }
-        return handle;
+        return result;
       });
-      yield* Effect.addFinalizer(() => Effect.sync(() => open.mockRestore()));
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          release.resolve();
+          read.mockReset();
+        }),
+      );
       yield* Effect.gen(function* () {
         const service = yield* UsageService.make;
         const wide = yield* service.readSummary(WINDOW).pipe(Effect.forkChild);
-        yield* Effect.promise(() => opened.promise);
+        yield* Effect.raceFirst(
+          Effect.promise(() => parsed.promise),
+          Fiber.join(wide).pipe(
+            Effect.flatMap(() =>
+              Effect.die("The older scan finished before parsing its transcript"),
+            ),
+          ),
+        );
         yield* replaceFile(transcript, claudeLine(1, 5) + claudeLine(2, 7));
+        yield* Effect.promise(() =>
+          NodeFSP.utimes(transcript, NARROW_WINDOW_MTIME, NARROW_WINDOW_MTIME),
+        );
         yield* service.readSummary(NARROW_WINDOW);
         release.resolve();
         yield* Fiber.join(wide);

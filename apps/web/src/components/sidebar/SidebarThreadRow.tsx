@@ -822,11 +822,10 @@ function withoutStraySpacers(tokens: ReadonlyArray<SidebarRowToken>) {
   );
 }
 
-// fork: compact mode reuses upstream line resolution; the fork's default branch stays visible.
+// fork: compact cards use the same line resolution as configured layouts.
 function resolveForkSidebarRowLayout(input: {
   layout: SidebarRowLayout;
   compactSingleLine: boolean;
-  showBranch: boolean;
 }): SidebarRowLayout {
   if (input.compactSingleLine) {
     const tokens = (["top", "middle", "bottom"] as const).flatMap((line) => input.layout[line]);
@@ -857,13 +856,7 @@ function resolveForkSidebarRowLayout(input: {
       keepLines: [],
     };
   }
-  const hiddenBranch = input.layout.hidden.find((token) => token.id === "branch");
-  if (!input.showBranch || hiddenBranch === undefined) return input.layout;
-  return {
-    ...input.layout,
-    bottom: [...input.layout.bottom, hiddenBranch],
-    hidden: input.layout.hidden.filter((token) => token.id !== "branch"),
-  };
+  return input.layout;
 }
 
 const NO_INTENT_PREFETCH = {
@@ -1319,7 +1312,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const rowLayout = resolveForkSidebarRowLayout({
     layout: props.layout,
     compactSingleLine: compactSingleLine && variant === "card",
-    showBranch,
   });
   // A spacer on the title's line takes the free space, so the title keeps its natural width.
   const titleStretches =
@@ -1702,13 +1694,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return issueBadge;
       case "agents":
         return (
-          <>
+          <span className="inline-flex min-w-0 items-center gap-1">
+            <span aria-hidden className="pointer-events-none inline-flex shrink-0 items-center">
+              {providerStackNode}
+            </span>
             {modeBadges.map((badge) => (
               <span
                 key={badge}
                 data-mode-badge={badge}
                 className={cn(
-                  "inline-flex shrink-0 items-center rounded-sm px-1 py-px text-3xs font-medium leading-none",
+                  "min-w-0 truncate rounded-sm px-1 py-px text-3xs font-medium leading-none",
                   badge === "plan"
                     ? "bg-info/12 text-info-foreground dark:bg-info/16"
                     : "bg-warning/15 text-warning-foreground",
@@ -1721,18 +1716,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 )}
               </span>
             ))}
-            <span
-              aria-hidden
-              className="pointer-events-none inline-flex shrink-0 items-center gap-1"
-            >
-              {providerStackNode}
-              {showModel && compactModelName !== null ? (
-                <span className="max-w-20 truncate font-mono text-2xs text-muted-foreground/80">
-                  {compactModelName}
-                </span>
-              ) : null}
-            </span>
-          </>
+            {showModel && compactModelName !== null ? (
+              <span
+                aria-hidden
+                className="min-w-0 max-w-20 truncate font-mono text-2xs text-muted-foreground/80"
+              >
+                {compactModelName}
+              </span>
+            ) : null}
+          </span>
         );
       case "spacer":
         return <span className={sidebarRowItemFlexClassName(token, titleStretches)} />;

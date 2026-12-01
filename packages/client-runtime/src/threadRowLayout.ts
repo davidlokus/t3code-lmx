@@ -81,6 +81,7 @@ const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
   middle: ["title"],
   bottom: [
     "environment:wide",
+    "branch:wide", // fork: show branch/worktree by default; a saved Hidden choice still wins.
     "spacer",
     "terminals",
     "subagents",
@@ -88,7 +89,7 @@ const DEFAULT_STORED_LAYOUT: DefaultStoredLayout = {
     "issues",
     "agents",
   ],
-  hidden: ["branch:wide"],
+  hidden: [],
 };
 
 const ITEM_IDS = new Set<string>(SIDEBAR_ROW_ITEMS.map((item) => item.id));

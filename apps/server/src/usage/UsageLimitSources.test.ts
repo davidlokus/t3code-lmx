@@ -44,6 +44,10 @@ import * as UsageLimitSources from "./UsageLimitSources.ts";
 
 const encodeConfigEvent = Schema.encodeSync(ServerConfigStreamEvent);
 const encodeTraceRecords = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+const unsupportedSettingsMutations = {
+  updateProviderInstance: () => Effect.die("Unexpected provider settings update"),
+  updateProjectMcpServer: () => Effect.die("Unexpected project MCP settings update"),
+};
 
 it.effect("keeps malformed source URLs encodable for config subscribers", () =>
   Effect.gen(function* () {
@@ -622,7 +626,7 @@ it.effect(
           Ref.updateAndGet(settingsRef, (current) => applyServerSettingsPatch(current, patch)).pipe(
             Effect.tap((next) => PubSub.publish(settingsPubSub, next)),
           ),
-        updateProviderInstance: () => Effect.die("unused"),
+        ...unsupportedSettingsMutations,
         withSettingsSnapshot: (use) => Ref.get(settingsRef).pipe(Effect.flatMap(use)),
         streamChanges: Stream.fromPubSub(settingsPubSub),
         subscribeChanges: Effect.succeed(Stream.fromPubSub(settingsPubSub)),
@@ -851,7 +855,7 @@ it.effect(
           writeLock.withPermits(1)(
             Ref.updateAndGet(settingsRef, (current) => applyServerSettingsPatch(current, patch)),
           ),
-        updateProviderInstance: () => Effect.die("unused"),
+        ...unsupportedSettingsMutations,
         withSettingsSnapshot: (use) =>
           writeLock.withPermits(1)(Ref.get(settingsRef).pipe(Effect.flatMap(use))),
         streamChanges: Stream.empty,
@@ -1041,7 +1045,7 @@ it.effect(
           writeLock.withPermits(1)(
             Ref.updateAndGet(settingsRef, (current) => applyServerSettingsPatch(current, patch)),
           ),
-        updateProviderInstance: () => Effect.die("unused"),
+        ...unsupportedSettingsMutations,
         withSettingsSnapshot: (use) => {
           snapshotCalls += 1;
           const notify =
@@ -1184,7 +1188,7 @@ it.effect(
           writeLock.withPermits(1)(
             Ref.updateAndGet(settingsRef, (current) => applyServerSettingsPatch(current, patch)),
           ),
-        updateProviderInstance: () => Effect.die("unused"),
+        ...unsupportedSettingsMutations,
         withSettingsSnapshot: (use) =>
           writeLock.withPermits(1)(Ref.get(settingsRef).pipe(Effect.flatMap(use))),
         streamChanges: Stream.empty,
@@ -1309,7 +1313,7 @@ it.effect(
           writeLock.withPermits(1)(
             Ref.updateAndGet(settingsRef, (current) => applyServerSettingsPatch(current, patch)),
           ),
-        updateProviderInstance: () => Effect.die("unused"),
+        ...unsupportedSettingsMutations,
         withSettingsSnapshot: (use) => {
           snapshotCalls += 1;
           const notify =
@@ -1452,7 +1456,7 @@ it.effect(
           writeLock.withPermits(1)(
             Ref.updateAndGet(settingsRef, (current) => applyServerSettingsPatch(current, patch)),
           ),
-        updateProviderInstance: () => Effect.die("unused"),
+        ...unsupportedSettingsMutations,
         withSettingsSnapshot: (use) => {
           snapshotCalls += 1;
           const notify =
@@ -1991,7 +1995,7 @@ it.effect(
           writeLock.withPermits(1)(
             Ref.updateAndGet(settingsRef, (current) => applyServerSettingsPatch(current, patch)),
           ),
-        updateProviderInstance: () => Effect.die("unused"),
+        ...unsupportedSettingsMutations,
         withSettingsSnapshot: (use) => {
           snapshotCalls += 1;
           const notify =
@@ -2130,7 +2134,7 @@ it.effect(
           writeLock.withPermits(1)(
             Ref.updateAndGet(settingsRef, (current) => applyServerSettingsPatch(current, patch)),
           ),
-        updateProviderInstance: () => Effect.die("unused"),
+        ...unsupportedSettingsMutations,
         withSettingsSnapshot: (use) =>
           writeLock.withPermits(1)(Ref.get(settingsRef).pipe(Effect.flatMap(use))),
         streamChanges: Stream.empty,
@@ -2328,7 +2332,7 @@ it.effect(
           writeLock.withPermits(1)(
             Ref.updateAndGet(settingsRef, (current) => applyServerSettingsPatch(current, patch)),
           ),
-        updateProviderInstance: () => Effect.die("unused"),
+        ...unsupportedSettingsMutations,
         withSettingsSnapshot: (use) => {
           snapshotCalls += 1;
           return writeLock.withPermits(1)(
@@ -3398,7 +3402,7 @@ it.effect(
               return next;
             }),
           ),
-        updateProviderInstance: () => Effect.die("unused"),
+        ...unsupportedSettingsMutations,
         withSettingsSnapshot: (use) =>
           writeLock.withPermits(1)(Ref.get(settingsRef).pipe(Effect.flatMap(use))),
         streamChanges: Stream.fromPubSub(settingsChanges),
