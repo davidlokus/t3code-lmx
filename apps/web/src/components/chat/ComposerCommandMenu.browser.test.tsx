@@ -1,8 +1,11 @@
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 import { render } from "../../../test/render";
 import { ComposerCommandMenu, type ComposerCommandItem } from "./ComposerCommandMenu";
+import { deriveProviderInstanceEntries } from "../../providerInstances";
+import { matchComposerModelItems } from "./composerModelMentions";
 
 const LONG = "A description long enough to be cut off in a narrow menu row";
 const items: ComposerCommandItem[] = Array.from({ length: 30 }, (_, index) => ({
@@ -52,4 +55,62 @@ it("keeps the tooltip open when highlighting scrolls a row into view", async () 
   await screen.rerender(<Menu activeItemId="command:25" />);
   await vi.waitFor(() => expect(onScroll).toHaveBeenCalled());
   expect(tooltipText()).toBe(`${LONG} 25`);
+});
+
+it("wraps OMP model sources so matching names remain distinguishable in a narrow menu", async () => {
+  const instanceId = ProviderInstanceId.make("omp");
+  const models = ["revision-a", "revision-b"].map((revision) => ({
+    slug: `magpie/region-east/subscription-routing/shared-model-${revision}`,
+    name: "Shared model",
+    subProvider: "magpie",
+    isCustom: false,
+    capabilities: {},
+  }));
+  const instanceEntries = deriveProviderInstanceEntries([
+    {
+      instanceId,
+      driver: ProviderDriverKind.make("omp"),
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      models,
+      slashCommands: [],
+      skills: [],
+    },
+  ]);
+  const suggestions = matchComposerModelItems({
+    instanceEntries,
+    modelOptionsByInstance: new Map([[instanceId, models]]),
+    query: "Shared model",
+  });
+  const onSelect = vi.fn();
+  await using screen = await render(
+    <div className="w-64">
+      <ComposerCommandMenu
+        listId="model-suggestions"
+        items={suggestions}
+        resolvedTheme="light"
+        isLoading={false}
+        triggerKind="path"
+        activeItemId={suggestions[0]!.id}
+        onHighlightedItemChange={() => {}}
+        onSelect={onSelect}
+      />
+    </div>,
+  );
+  for (const model of models) {
+    const source = screen.getByText(model.slug, { exact: true });
+    await expect.element(source).toBeVisible();
+    await vi.waitFor(() => {
+      const element = source.element();
+      expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
+      expect(element.scrollHeight).toBeLessThanOrEqual(element.clientHeight);
+      expect(getComputedStyle(element).whiteSpace).not.toBe("nowrap");
+    });
+  }
+  await screen.getByText(models[1]!.slug, { exact: true }).click();
+  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ model: models[1]!.slug }));
 });

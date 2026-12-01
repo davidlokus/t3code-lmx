@@ -227,6 +227,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     props.item.type === "skill" ? resolveProviderSkillSourceKind(props.item.skill) : null;
   const isSlashSkill =
     props.triggerKind === "slash-command" && props.item.type === "skill" ? props.item.skill : null;
+  const showModelSourceBelow = props.item.type === "model" && props.item.driverKind === "omp";
   const pullRequestPresentation =
     props.item.type === "pull-request" ? resolvePullRequestState(props.item.pullRequest, m) : null;
   const descriptionRef = useRef<HTMLSpanElement>(null);
@@ -290,8 +291,18 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           className={cn("size-4 shrink-0", pullRequestPresentation.toneClassName)}
         />
       ) : null}
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="min-w-0 max-w-[45%] shrink-0 truncate font-sans text-xs font-medium">
+      <span
+        className={cn(
+          "flex min-w-0 flex-1",
+          showModelSourceBelow ? "flex-col items-start gap-0.5" : "items-center gap-2",
+        )}
+      >
+        <span
+          className={cn(
+            "min-w-0 shrink-0 truncate font-sans text-xs font-medium",
+            showModelSourceBelow ? "max-w-full" : "max-w-[45%]",
+          )}
+        >
           {isSlashSkill ? (
             <>
               <span className="text-secondary-label">/skill:</span>
@@ -307,7 +318,10 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
             render={
               <span
                 ref={descriptionRef}
-                className="min-w-0 flex-1 truncate text-left text-secondary-label text-xs"
+                className={cn(
+                  "min-w-0 flex-1 text-left text-secondary-label text-xs",
+                  showModelSourceBelow ? "w-full whitespace-normal break-all" : "truncate",
+                )}
               />
             }
           >

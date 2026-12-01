@@ -387,3 +387,67 @@ it("opens the next provider's tooltip at once while moving down the picker sideb
   await act(() => vi.advanceTimersByTime(1));
   expect(second.element()).toHaveAttribute("data-popup-open");
 });
+
+it("keeps OMP providers and gateway routes readable when model names match", async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await using _viewport = {
+    async [Symbol.asyncDispose]() {
+      await page.viewport(viewport.width, viewport.height);
+    },
+  };
+  await page.viewport(360, 720);
+  const instanceId = ProviderInstanceId.make("omp");
+  const slugs = [
+    "openai-codex/shared-model",
+    "magpie/region-east/subscription-routing/shared-model-revision-a",
+    "magpie/region-east/subscription-routing/shared-model-revision-b",
+  ];
+  const entries = deriveProviderInstanceEntries([
+    {
+      instanceId,
+      driver: ProviderDriverKind.make("omp"),
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      models: slugs.map((slug, index) => ({
+        slug,
+        name: "Shared model",
+        ...(index === 2 ? {} : { subProvider: index === 0 ? "openai-codex" : "magpie" }),
+        isCustom: index === 2,
+        capabilities: {},
+      })),
+      slashCommands: [],
+      skills: [],
+    },
+  ]);
+  const onSelect = vi.fn();
+  await using screen = await render(
+    <ProviderModelPicker
+      environmentId={null}
+      activeInstanceId={instanceId}
+      model={slugs[0]!}
+      lockedProvider={null}
+      instanceEntries={entries}
+      modelOptionsByInstance={new Map(entries.map((entry) => [entry.instanceId, entry.models]))}
+      triggerAriaLabel="Choose model"
+      onInstanceModelChange={onSelect}
+    />,
+  );
+  await screen.getByRole("button", { name: "Choose model" }).click();
+  await page.getByPlaceholder("Search models...").fill("Shared model");
+  for (const slug of slugs) {
+    const source = page.getByText(slug, { exact: true });
+    await expect.element(source).toBeVisible();
+    await vi.waitFor(() => {
+      const element = source.element();
+      expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
+      expect(element.scrollHeight).toBeLessThanOrEqual(element.clientHeight);
+      expect(getComputedStyle(element).whiteSpace).not.toBe("nowrap");
+    });
+  }
+  await page.getByRole("option", { name: new RegExp(slugs[2]!) }).click();
+  expect(onSelect).toHaveBeenCalledWith(instanceId, slugs[2]);
+});
