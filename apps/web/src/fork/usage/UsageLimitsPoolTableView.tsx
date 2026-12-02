@@ -81,7 +81,7 @@ function AccountRedeemControl({
             onClick={() => redeem.confirm(choice)}
           >
             <TicketIcon className="size-3" aria-hidden />
-            <span>{redeem.busy ? gt("Using…") : choice.actionLabel}</span>
+            <span>{redeem.busy ? gt`Using…` : choice.actionLabel}</span>
           </Button>
         ) : null,
       )}
@@ -124,7 +124,7 @@ function PlatformAccountSubRow({
   const resolvedSourceBadge =
     meta.sourceBadgeKind !== null ? sourceKindLabel(meta.sourceBadgeKind) : null;
   const balances = account.limits.balances ?? [];
-  const renewalActionLabel = account.manualOverride ? gt("Edit details") : gt("Track renewal");
+  const renewalActionLabel = account.manualOverride ? gt`Edit details` : gt`Track renewal`;
 
   return (
     <div
@@ -144,9 +144,9 @@ function PlatformAccountSubRow({
           {account.email ? (
             <RedactedSensitiveText
               value={account.email}
-              ariaLabel={gt("Toggle account email visibility")}
-              revealTooltip={gt("Click to reveal email")}
-              hideTooltip={gt("Click to hide email")}
+              ariaLabel={gt`Toggle account email visibility`}
+              revealTooltip={gt`Click to reveal email`}
+              hideTooltip={gt`Click to hide email`}
             />
           ) : null}
           {meta.whereText ? <span className="truncate">{meta.whereText}</span> : null}
@@ -175,9 +175,9 @@ function PlatformAccountSubRow({
           const resetLabel =
             resetTimeMode === "exact"
               ? exactTime
-                ? gt("Resets {time}", { time: exactTime })
+                ? gt`Resets ${{ time: exactTime }}`
                 : countdown
-              : (countdown ?? (exactTime ? gt("Resets {time}", { time: exactTime }) : null));
+              : (countdown ?? (exactTime ? gt`Resets ${{ time: exactTime }}` : null));
           const amountsLabel = formatWindowAmounts(window, quotaDisplayMode, locale);
           const scopeLabel = dedupeWindowScopeLabel(window.scopeLabel, {
             displayLabel: meta.displayLabel,
@@ -199,8 +199,8 @@ function PlatformAccountSubRow({
                   className={cn("shrink-0 font-semibold tabular-nums", restrainedTextClass(tone))}
                 >
                   {quotaDisplayMode === "used"
-                    ? gt("{percent}% used", { percent: displayedPercent })
-                    : gt("{percent}% left", { percent: displayedPercent })}
+                    ? gt`${{ percent: displayedPercent }}% used`
+                    : gt`${{ percent: displayedPercent }}% left`}
                 </span>
               </div>
 
@@ -248,7 +248,7 @@ function PlatformAccountSubRow({
           <div className="flex items-center gap-1.5 text-2xs text-warning-foreground">
             <AlertTriangleIcon className="size-3 shrink-0" aria-hidden />
             <span className="break-words">
-              {account.limits.unavailable.message ?? gt("Could not read limits.")}
+              {account.limits.unavailable.message ?? gt`Could not read limits.`}
             </span>
           </div>
         ) : null}
@@ -309,7 +309,7 @@ function PlatformPoolRow({
   const rowTitle = singleMeta ? singleMeta.displayLabel : group.label;
   const rowPlans = singleMeta ? (singleMeta.planBadge ? [singleMeta.planBadge] : []) : group.plans;
   const orderedMembers = isMultiAccount ? sortAccountsByRisk(group.accounts) : group.accounts;
-  const renewalLabel = singleAccount?.manualOverride ? gt("Edit details") : gt("Track renewal");
+  const renewalLabel = singleAccount?.manualOverride ? gt`Edit details` : gt`Track renewal`;
 
   return (
     <div data-testid="usage-pool-group" className="flex flex-col">
@@ -322,8 +322,8 @@ function PlatformPoolRow({
               aria-expanded={expanded}
               aria-label={
                 expanded
-                  ? gt("Collapse {platform} accounts", { platform: rowTitle })
-                  : gt("Expand {platform} accounts", { platform: rowTitle })
+                  ? gt`Collapse ${{ platform: rowTitle }} accounts`
+                  : gt`Expand ${{ platform: rowTitle }} accounts`
               }
               onClick={onToggleExpand}
               className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -360,7 +360,7 @@ function PlatformPoolRow({
               )}
               {isMultiAccount ? (
                 <span className="rounded bg-muted/85 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground tabular-nums">
-                  {gt("×{count}", { count: group.accounts.length })}
+                  {gt`×${{ count: group.accounts.length }}`}
                 </span>
               ) : null}
               {rowPlans.map((plan) => (
@@ -388,9 +388,9 @@ function PlatformPoolRow({
                 {singleAccount.email ? (
                   <RedactedSensitiveText
                     value={singleAccount.email}
-                    ariaLabel={gt("Toggle account email visibility")}
-                    revealTooltip={gt("Click to reveal email")}
-                    hideTooltip={gt("Click to hide email")}
+                    ariaLabel={gt`Toggle account email visibility`}
+                    revealTooltip={gt`Click to reveal email`}
+                    hideTooltip={gt`Click to hide email`}
                   />
                 ) : null}
                 {singleMeta?.whereText ? (
@@ -399,14 +399,14 @@ function PlatformPoolRow({
                 {group.totalResetCredits > 0 ? (
                   <span className="inline-flex items-center gap-0.5 text-foreground/80 tabular-nums">
                     <TicketIcon className="size-3 text-muted-foreground" aria-hidden />
-                    {gt("{count} reset credits", { count: group.totalResetCredits })}
+                    {gt`${{ count: group.totalResetCredits }} reset credits`}
                   </span>
                 ) : null}
               </div>
             ) : group.totalResetCredits > 0 ? (
               <span className="inline-flex items-center gap-1 text-2xs text-muted-foreground tabular-nums">
                 <TicketIcon className="size-3" aria-hidden />
-                {gt("{count} reset credits", { count: group.totalResetCredits })}
+                {gt`${{ count: group.totalResetCredits }} reset credits`}
               </span>
             ) : null}
           </div>
@@ -425,9 +425,9 @@ function PlatformPoolRow({
             const resetInfo =
               resetTimeMode === "exact"
                 ? exactTime
-                  ? gt("Resets {time}", { time: exactTime })
+                  ? gt`Resets ${{ time: exactTime }}`
                   : null
-                : (countdown ?? (exactTime ? gt("Resets {time}", { time: exactTime }) : null));
+                : (countdown ?? (exactTime ? gt`Resets ${{ time: exactTime }}` : null));
             const singleMemberWindow =
               window.members.length === 1 ? window.members[0]!.window : null;
             const remainingPaceTick = singleMemberWindow
@@ -463,8 +463,8 @@ function PlatformPoolRow({
                     ) : null}
                     <span>
                       {quotaDisplayMode === "used"
-                        ? gt("{percent}% used", { percent: displayedPercent })
-                        : gt("{percent}% left", { percent: displayedPercent })}
+                        ? gt`${{ percent: displayedPercent }}% used`
+                        : gt`${{ percent: displayedPercent }}% left`}
                     </span>
                   </span>
                 </div>
@@ -485,10 +485,7 @@ function PlatformPoolRow({
                   ) : null}
                   {window.nextRefillPercent !== null && window.nextRefillAtMs !== null ? (
                     <span className="font-medium text-foreground/85">
-                      {gt("↻ +{percent}% in {duration}", {
-                        percent: window.nextRefillPercent,
-                        duration: formatDuration(Math.max(0, window.nextRefillAtMs - now), m),
-                      })}
+                      {gt`↻ +${{ percent: window.nextRefillPercent }}% in ${{ duration: formatDuration(Math.max(0, window.nextRefillAtMs - now), m) }}`}
                     </span>
                   ) : null}
                 </div>
@@ -536,7 +533,7 @@ function PlatformPoolRow({
             <div className="flex items-center gap-1.5 text-2xs text-warning-foreground">
               <AlertTriangleIcon className="size-3 shrink-0" aria-hidden />
               <span className="break-words">
-                {singleAccount.limits.unavailable.message ?? gt("Could not read limits.")}
+                {singleAccount.limits.unavailable.message ?? gt`Could not read limits.`}
               </span>
             </div>
           ) : null}
@@ -707,7 +704,7 @@ export function UsageLimitsPoolTableView({
             size="xs"
             onClick={() => void ensureLocalApi().shell.openExternal(link.url)}
           >
-            <span>{gt("Manage usage")}</span>
+            <span>{gt`Manage usage`}</span>
             <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
           </Button>
         </section>

@@ -25,7 +25,7 @@ export function AutoSwarmSessionTree({
   const rows = flattenSessionNodes(root);
 
   return (
-    <nav aria-label={gt("Swarm worker hierarchy")} className="flex flex-col gap-1 p-2">
+    <nav aria-label={gt`Swarm worker hierarchy`} className="flex flex-col gap-1 p-2">
       {rows.map(({ node, depth }) => {
         const primaryCallId = node.latestCallId ?? node.calls.at(-1)?.callId ?? null;
         const ownsSelectedCall =
@@ -132,7 +132,7 @@ function NodeRowBody({ node }: { readonly node: AutoswarmNodeSummary }) {
         {node.external ? (
           <Badge size="sm" variant="outline">
             {node.externalBinding?.host ??
-              gt("External", { $context: "AutoSwarm external host node" })}
+              gt({ context: "AutoSwarm external host node" })`External`}
           </Badge>
         ) : null}
         {node.missingOwner ? (
@@ -143,11 +143,11 @@ function NodeRowBody({ node }: { readonly node: AutoswarmNodeSummary }) {
         ) : null}
         {node.needsUserCount > 0 ? (
           <Badge size="sm" variant="warning">
-            {gt("{count} waiting", { count: node.needsUserCount })}
+            {gt`${{ count: node.needsUserCount }} waiting`}
           </Badge>
         ) : node.pendingApprovalCount > 0 ? (
           <Badge size="sm" variant="info">
-            {gt("{count} pending", { count: node.pendingApprovalCount })}
+            {gt`${{ count: node.pendingApprovalCount }} pending`}
           </Badge>
         ) : null}
         {node.messageCount > 0 ? (

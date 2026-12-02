@@ -1,6 +1,6 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type { ProviderInstanceConfig, ProviderInstanceId } from "@t3tools/contracts";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, Var, plural, part } from "gt-react";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
@@ -38,15 +38,12 @@ export function ProviderDisabledInstancesCleanupRow({
     const targets = [...instances];
     const names = targets.slice(0, LISTED_NAME_LIMIT).map((target) => `• ${target.displayName}`);
     if (targets.length > LISTED_NAME_LIMIT) {
-      names.push(gt("+{count} more", { count: targets.length - LISTED_NAME_LIMIT }));
+      names.push(gt`+${{ count: targets.length - LISTED_NAME_LIMIT }} more`);
     }
     const message = [
-      gt(
-        "{count, plural, one {Remove {count} disabled provider instance?} other {Remove {count} disabled provider instances?}}",
-        { count: targets.length },
-      ),
+      gt`${plural({ count: targets.length }, { one: part`Remove ${{ count: targets.length }} disabled provider instance?`, other: part`Remove ${{ count: targets.length }} disabled provider instances?` })}`,
       ...names,
-      gt("Their saved settings will be removed. Default providers are not affected."),
+      gt`Their saved settings will be removed. Default providers are not affected.`,
     ].join("\n");
     setIsCleaning(true);
     const confirmed = await settlePromise(() =>
@@ -67,20 +64,14 @@ export function ProviderDisabledInstancesCleanupRow({
     if (failures.length > 0) {
       toastManager.add({
         type: "error",
-        title: gt(
-          "{count, plural, one {Could not remove {count} provider instance} other {Could not remove {count} provider instances}}",
-          { count: failures.length },
-        ),
+        title: gt`${plural({ count: failures.length }, { one: part`Could not remove ${{ count: failures.length }} provider instance`, other: part`Could not remove ${{ count: failures.length }} provider instances` })}`,
         description: failures.join("\n"),
       });
     }
     if (removed > 0) {
       toastManager.add({
         type: "success",
-        title: gt(
-          "{count, plural, one {Removed {count} disabled provider instance} other {Removed {count} disabled provider instances}}",
-          { count: removed },
-        ),
+        title: gt`${plural({ count: removed }, { one: part`Removed ${{ count: removed }} disabled provider instance`, other: part`Removed ${{ count: removed }} disabled provider instances` })}`,
       });
     }
   };

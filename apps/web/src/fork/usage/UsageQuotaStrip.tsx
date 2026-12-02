@@ -151,12 +151,10 @@ function QuotaStripChip({
         />
         <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground/85 tabular-nums">
           <span className="truncate">
-            {primaryReset ?? gt("{count} accounts", { count: window.members.length })}
+            {primaryReset ?? gt`${{ count: window.members.length }} accounts`}
           </span>
           {window.members.length > 1 ? (
-            <span className="shrink-0">
-              {gt("{count} accts", { count: window.members.length })}
-            </span>
+            <span className="shrink-0">{gt`${{ count: window.members.length }} accts`}</span>
           ) : null}
         </div>
       </TooltipTrigger>
@@ -167,26 +165,26 @@ function QuotaStripChip({
               ? `${providerLabel} (${windowLabel}): `
               : `${providerLabel}: `}
             {quotaDisplayMode === "used"
-              ? gt("{used}% used", { used: window.usedPercent })
-              : gt("{left}% left", { left: window.remainingPercent })}
+              ? gt`${{ used: window.usedPercent }}% used`
+              : gt`${{ left: window.remainingPercent }}% left`}
           </span>
           {exhaustEta ? (
             <span className="text-warning-foreground">
               {window.members.length > 1
-                ? gt("Fast burn: an account is projected to exhaust in {eta}", { eta: exhaustEta })
-                : gt("Fast burn: projected to exhaust in {eta}", { eta: exhaustEta })}
+                ? gt`Fast burn: an account is projected to exhaust in ${{ eta: exhaustEta }}`
+                : gt`Fast burn: projected to exhaust in ${{ eta: exhaustEta }}`}
             </span>
           ) : null}
           {resetTime || countdown ? (
             <span className="text-muted-foreground">
               {resetTimeMode === "exact"
                 ? resetTime
-                  ? gt("Resets {time}", { time: resetTime })
+                  ? gt`Resets ${{ time: resetTime }}`
                   : countdown
                 : resetTime && countdown
-                  ? gt("Resets {time} ({countdown})", { time: resetTime, countdown })
+                  ? gt`Resets ${{ time: resetTime }} (${{ countdown }})`
                   : resetTime
-                    ? gt("Resets {time}", { time: resetTime })
+                    ? gt`Resets ${{ time: resetTime }}`
                     : countdown}
             </span>
           ) : null}
@@ -222,7 +220,7 @@ export function UsageQuotaStrip({
 
   return (
     <section
-      aria-label={gt("Subscription quota overview")}
+      aria-label={gt`Subscription quota overview`}
       data-testid="usage-quota-strip"
       className="flex flex-col gap-2"
     >

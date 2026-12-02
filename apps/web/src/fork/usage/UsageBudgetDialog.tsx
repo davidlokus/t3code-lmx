@@ -96,7 +96,7 @@ export function UsageBudgetDialog({
                 id="usage-daily-budget"
                 inputMode="decimal"
                 font="mono"
-                placeholder={gt("e.g. 25")}
+                placeholder={gt`e.g. 25`}
                 value={dailyDraft}
                 aria-invalid={!dailyValid || undefined}
                 onChange={(event) => setDailyDraft(event.target.value)}
@@ -116,7 +116,7 @@ export function UsageBudgetDialog({
                 id="usage-monthly-budget"
                 inputMode="decimal"
                 font="mono"
-                placeholder={gt("e.g. 300")}
+                placeholder={gt`e.g. 300`}
                 value={monthlyDraft}
                 aria-invalid={!monthlyValid || undefined}
                 onChange={(event) => setMonthlyDraft(event.target.value)}
@@ -133,7 +133,7 @@ export function UsageBudgetDialog({
                 <T>Budget spend scope</T>
               </Label>
               <ToggleGroup
-                aria-label={gt("Budget spend scope")}
+                aria-label={gt`Budget spend scope`}
                 variant="segmented"
                 value={[scopeDraft]}
                 onValueChange={(next) => {

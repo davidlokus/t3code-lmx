@@ -50,7 +50,7 @@ export function ProviderModelSourceToolbar({
   const selectedSource = sources.find((summary) => summary.source.key === sourceFilter);
   const sourceOptionLabel = (summary: ModelSourceSummary) =>
     `${modelSourceLabel(summary.source, m)} (${summary.enabledCount}/${summary.totalCount})`;
-  const allSourcesLabel = gt("All sources ({count})", { count: sources.length });
+  const allSourcesLabel = gt`All sources (${{ count: sources.length }})`;
 
   return (
     <div
@@ -58,7 +58,7 @@ export function ProviderModelSourceToolbar({
       className="mt-2 flex flex-wrap items-center gap-2"
     >
       <ToggleGroup
-        aria-label={gt("Model status")}
+        aria-label={gt`Model status`}
         variant="segmented"
         value={[statusFilter]}
         onValueChange={(next) => {
@@ -88,7 +88,7 @@ export function ProviderModelSourceToolbar({
             }}
           >
             <SelectTrigger
-              aria-label={gt("Model source")}
+              aria-label={gt`Model source`}
               size="compact"
               variant="ghost"
               className="w-auto min-w-0 max-w-56"
@@ -107,7 +107,7 @@ export function ProviderModelSourceToolbar({
             </SelectPopup>
           </Select>
           <ToggleGroup
-            aria-label={gt("Model list layout")}
+            aria-label={gt`Model list layout`}
             variant="segmented"
             className="ml-auto"
             value={[viewMode]}

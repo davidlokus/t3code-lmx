@@ -60,7 +60,7 @@ export function SidebarRightSignal(props: {
           render={
             <button
               type="button"
-              aria-label={gt("Dismiss Woke notification")}
+              aria-label={gt`Dismiss Woke notification`}
               onClick={props.onAcknowledgeWoke}
               className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-warning-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
@@ -104,7 +104,7 @@ export function SidebarRightSignal(props: {
         data-right-signal="working-duration"
         className="min-w-[2.7em] text-right text-xs font-medium text-info-foreground tabular-nums"
       >
-        {props.workingDuration ?? props.statusLabel ?? gt("Setting up")}
+        {props.workingDuration ?? props.statusLabel ?? gt`Setting up`}
       </span>
     );
   }

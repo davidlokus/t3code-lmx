@@ -177,60 +177,60 @@ function AddUsageLimitSourceDialogInner({
   const kindLabel = (value: UsageLimitSourceKind) => {
     switch (value) {
       case "cliproxy":
-        return gt("CLIProxyAPI hub");
+        return gt`CLIProxyAPI hub`;
       case "http":
-        return gt("HTTP quota source");
+        return gt`HTTP quota source`;
       case "omp":
-        return gt("OMP local cache");
+        return gt`OMP local cache`;
       case "kimi":
-        return gt("Kimi Code");
+        return gt`Kimi Code`;
       case "zai":
-        return gt("Z.ai / BigModel");
+        return gt`Z.ai / BigModel`;
       case "openrouter":
-        return gt("OpenRouter");
+        return gt`OpenRouter`;
       case "copilot":
-        return gt("GitHub Copilot");
+        return gt`GitHub Copilot`;
       case "ollama":
-        return gt("Ollama Cloud");
+        return gt`Ollama Cloud`;
       case "openaiApi":
-        return gt("OpenAI API");
+        return gt`OpenAI API`;
     }
   };
 
   const regionLabel = (value: UsageLimitSourceRegion) => {
     if (isKimi) {
-      return value === "global" ? gt("Global (api.kimi.ai)") : gt("China (api.kimi.com)");
+      return value === "global" ? gt`Global (api.kimi.ai)` : gt`China (api.kimi.com)`;
     }
-    return value === "cn" ? gt("China (open.bigmodel.cn)") : gt("Global (api.z.ai)");
+    return value === "cn" ? gt`China (open.bigmodel.cn)` : gt`Global (api.z.ai)`;
   };
 
   const secretLabel = isHttp
-    ? gt("Bearer token (optional)")
+    ? gt`Bearer token (optional)`
     : isCliproxy
-      ? gt("Management key")
+      ? gt`Management key`
       : isCopilot
-        ? gt("GitHub token")
+        ? gt`GitHub token`
         : isOpenAiApi
-          ? gt("Admin API key")
-          : gt("API key");
+          ? gt`Admin API key`
+          : gt`API key`;
 
   const labelPlaceholder = isCliproxy
-    ? gt("Defaults to the hub's host name")
+    ? gt`Defaults to the hub's host name`
     : isOmp
-      ? gt("Defaults to OMP local cache")
+      ? gt`Defaults to OMP local cache`
       : isKimi
-        ? gt("Defaults to Kimi Code")
+        ? gt`Defaults to Kimi Code`
         : isZai
-          ? gt("Defaults to Z.ai")
+          ? gt`Defaults to Z.ai`
           : isOpenRouter
-            ? gt("Defaults to OpenRouter")
+            ? gt`Defaults to OpenRouter`
             : isCopilot
-              ? gt("Defaults to GitHub Copilot")
+              ? gt`Defaults to GitHub Copilot`
               : isOllama
-                ? gt("Defaults to Ollama Cloud")
+                ? gt`Defaults to Ollama Cloud`
                 : isOpenAiApi
-                  ? gt("Defaults to OpenAI API")
-                  : gt("Defaults to the endpoint host name");
+                  ? gt`Defaults to OpenAI API`
+                  : gt`Defaults to the endpoint host name`;
 
   return (
     <Dialog
@@ -325,7 +325,7 @@ function AddUsageLimitSourceDialogInner({
                 <T>Source type</T>
               </Label>
               <Select value={selectedKind} onValueChange={handleKindChange}>
-                <SelectTrigger id="usage-source-kind" aria-label={gt("Source type")}>
+                <SelectTrigger id="usage-source-kind" aria-label={gt`Source type`}>
                   <SelectValue>{kindLabel(selectedKind)}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
@@ -348,7 +348,7 @@ function AddUsageLimitSourceDialogInner({
                     if (next === "cn" || next === "global") setRegion(next);
                   }}
                 >
-                  <SelectTrigger id="usage-source-region" aria-label={gt("Region")}>
+                  <SelectTrigger id="usage-source-region" aria-label={gt`Region`}>
                     <SelectValue>{regionLabel(region)}</SelectValue>
                   </SelectTrigger>
                   <SelectPopup>

@@ -1,7 +1,7 @@
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import { collectLimitsIntelligence } from "@t3tools/shared/usageLimitsIntelligence";
 import { Link } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { T, useGT, plural, part } from "gt-react";
 import { AlertTriangleIcon, LayoutGridIcon, ListIcon, Settings2Icon } from "lucide-react";
 import { useState } from "react";
 
@@ -103,18 +103,18 @@ export function UsageLimitsEnhanced({
     readonly badge?: number;
     readonly badgeTone?: string;
   }[] = [
-    { value: "pools", testId: "usage-limits-lens-pools", label: gt("Pools") },
-    { value: "resets", testId: "usage-limits-lens-resets", label: gt("Resets") },
+    { value: "pools", testId: "usage-limits-lens-pools", label: gt`Pools` },
+    { value: "resets", testId: "usage-limits-lens-resets", label: gt`Resets` },
     {
       value: "alerts",
       testId: "usage-limits-lens-alerts",
-      label: gt("Alerts"),
+      label: gt`Alerts`,
       ...(totalAlerts > 0 ? { badge: totalAlerts, badgeTone: alertBadgeTone } : {}),
     },
     {
       value: "expiries",
       testId: "usage-limits-lens-expiries",
-      label: gt("Expiries"),
+      label: gt`Expiries`,
       ...(intelligence.expiries.length > 0
         ? { badge: intelligence.expiries.length, badgeTone: "bg-muted text-muted-foreground" }
         : {}),
@@ -131,15 +131,11 @@ export function UsageLimitsEnhanced({
             </h2>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground tabular-nums">
               <span>
-                {gt("{count, plural, one {{count} account} other {{count} accounts}}", {
-                  count: intelligence.summary.accountCount,
-                })}
+                {gt`${plural({ count: intelligence.summary.accountCount }, { one: part`${{ count: intelligence.summary.accountCount }} account`, other: part`${{ count: intelligence.summary.accountCount }} accounts` })}`}
               </span>
               <span aria-hidden className="h-3 w-px bg-border/70" />
               <span>
-                {gt("{count, plural, one {{count} window} other {{count} windows}}", {
-                  count: intelligence.summary.windowCount,
-                })}
+                {gt`${plural({ count: intelligence.summary.windowCount }, { one: part`${{ count: intelligence.summary.windowCount }} window`, other: part`${{ count: intelligence.summary.windowCount }} windows` })}`}
               </span>
               {totalAlerts > 0 ? (
                 <>
@@ -154,9 +150,7 @@ export function UsageLimitsEnhanced({
                   >
                     <AlertTriangleIcon className="size-3" aria-hidden />
                     <span>
-                      {gt("{count, plural, one {{count} alert} other {{count} alerts}}", {
-                        count: totalAlerts,
-                      })}
+                      {gt`${plural({ count: totalAlerts }, { one: part`${{ count: totalAlerts }} alert`, other: part`${{ count: totalAlerts }} alerts` })}`}
                     </span>
                   </button>
                 </>
@@ -168,7 +162,7 @@ export function UsageLimitsEnhanced({
             to="/settings/providers"
             hash="usage-providers"
             data-testid="usage-manage-hubs-link"
-            aria-label={gt("Manage usage limit hubs")}
+            aria-label={gt`Manage usage limit hubs`}
             className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <Settings2Icon className="size-3.5" aria-hidden />
@@ -179,7 +173,7 @@ export function UsageLimitsEnhanced({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/60 pb-1.5">
-          <div role="tablist" aria-label={gt("Limits lens")} className="flex items-center gap-1">
+          <div role="tablist" aria-label={gt`Limits lens`} className="flex items-center gap-1">
             {lenses.map((lens) => {
               const active = limitsLens === lens.value;
               return (
@@ -243,13 +237,13 @@ export function UsageLimitsEnhanced({
                     intelligence.summary.criticalAlertCount > 0 ? "bg-error" : "bg-warning",
                   )}
                 />
-                <span>{gt("At risk ({count})", { count: atRiskAccounts.length })}</span>
+                <span>{gt`At risk (${{ count: atRiskAccounts.length }})`}</span>
               </button>
             ) : null}
 
             {limitsLens === "pools" ? (
               <ToggleGroup
-                aria-label={gt("Pools layout")}
+                aria-label={gt`Pools layout`}
                 variant="segmented"
                 value={[limitsLayout]}
                 onValueChange={(next) => {
@@ -274,7 +268,7 @@ export function UsageLimitsEnhanced({
 
             {limitsLens === "pools" || limitsLens === "resets" || limitsLens === "alerts" ? (
               <ToggleGroup
-                aria-label={gt("Quota display mode")}
+                aria-label={gt`Quota display mode`}
                 variant="segmented"
                 value={[quotaDisplayMode]}
                 onValueChange={(next) => {
@@ -293,7 +287,7 @@ export function UsageLimitsEnhanced({
 
             {limitsLens === "pools" || limitsLens === "resets" ? (
               <ToggleGroup
-                aria-label={gt("Reset time format")}
+                aria-label={gt`Reset time format`}
                 variant="segmented"
                 value={[resetTimeMode]}
                 onValueChange={(next) => {

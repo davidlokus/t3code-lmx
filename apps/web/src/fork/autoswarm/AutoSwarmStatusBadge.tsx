@@ -3,7 +3,7 @@ import type {
   AutoswarmCallState,
   AutoswarmNodeState,
 } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { CheckIcon, ChevronDownIcon, CopyIcon, EyeIcon, ShieldAlertIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -19,14 +19,14 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { AutoswarmProviderBadge } from "./autoswarmProviders";
 import { autoswarmStateBadgeVariant, buildApprovalCliCommands } from "./autoswarmTurns.logic";
 
-const STATE_LABELS: Record<AutoswarmNodeState | AutoswarmCallState, string> = {
-  running: msg("Running", { $context: "AutoSwarm worker status badge" }),
-  waiting: msg("Needs you", { $context: "AutoSwarm worker status badge" }),
-  delegated: msg("Delegated", { $context: "AutoSwarm worker status badge" }),
-  completed: msg("Completed", { $context: "AutoSwarm worker status badge" }),
-  failed: msg("Failed", { $context: "AutoSwarm worker status badge" }),
-  cancelled: msg("Cancelled", { $context: "AutoSwarm worker status badge" }),
-  interrupted: msg("Interrupted", { $context: "AutoSwarm worker status badge" }),
+const STATE_LABELS: Record<AutoswarmNodeState | AutoswarmCallState, string | Msg> = {
+  running: msg({ context: "AutoSwarm worker status badge" })`Running`,
+  waiting: msg({ context: "AutoSwarm worker status badge" })`Needs you`,
+  delegated: msg({ context: "AutoSwarm worker status badge" })`Delegated`,
+  completed: msg({ context: "AutoSwarm worker status badge" })`Completed`,
+  failed: msg({ context: "AutoSwarm worker status badge" })`Failed`,
+  cancelled: msg({ context: "AutoSwarm worker status badge" })`Cancelled`,
+  interrupted: msg({ context: "AutoSwarm worker status badge" })`Interrupted`,
 };
 
 export function AutoswarmStateBadge({
@@ -61,13 +61,13 @@ export function AutoswarmRelativeTime({ value }: { readonly value: string }) {
 function CliCopyButton({ command, label }: { readonly command: string; readonly label: string }) {
   const gt = useGT();
   const { copyToClipboard, isCopied } = useCopyToClipboard({
-    onError: () => toastManager.add({ type: "error", title: gt("Could not copy command") }),
+    onError: () => toastManager.add({ type: "error", title: gt`Could not copy command` }),
   });
 
   return (
     <Button size="xs" variant="outline" onClick={() => copyToClipboard(command)}>
       {isCopied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-      <span aria-live="polite">{isCopied ? gt("Copied") : label}</span>
+      <span aria-live="polite">{isCopied ? gt`Copied` : label}</span>
     </Button>
   );
 }
@@ -96,7 +96,7 @@ export function AutoswarmApprovalCard({
     </Badge>
   ) : approval.decision ? (
     <Badge size="sm" variant="secondary">
-      {approval.decision.decision ?? gt("Answered", { $context: "AutoSwarm interaction status" })}
+      {approval.decision.decision ?? gt({ context: "AutoSwarm interaction status" })`Answered`}
     </Badge>
   ) : (
     <Badge size="sm" variant="secondary">
@@ -160,7 +160,7 @@ export function AutoswarmApprovalCard({
         <div className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium text-foreground/85">
-              {gt("Decision by {actor}", { actor: approval.decision.actor })}
+              {gt`Decision by ${{ actor: approval.decision.actor }}`}
             </span>
             <AutoswarmRelativeTime value={approval.decision.at} />
           </div>
@@ -195,10 +195,10 @@ export function AutoswarmApprovalCard({
           <div className="flex flex-wrap items-center gap-1.5">
             <CliCopyButton
               command={cliHints.allowCommand}
-              label={isInteraction ? gt("Copy answer command") : gt("Copy allow command")}
+              label={isInteraction ? gt`Copy answer command` : gt`Copy allow command`}
             />
             {cliHints.denyCommand ? (
-              <CliCopyButton command={cliHints.denyCommand} label={gt("Copy deny command")} />
+              <CliCopyButton command={cliHints.denyCommand} label={gt`Copy deny command`} />
             ) : null}
           </div>
         </div>

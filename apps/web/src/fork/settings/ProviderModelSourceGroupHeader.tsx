@@ -10,11 +10,11 @@ import type { ModelSourceDescriptor, ModelSourceSummary } from "./providerSettin
 export function modelSourceLabel(source: ModelSourceDescriptor, resolve: MessageResolver): string {
   switch (source.kind) {
     case "default":
-      return resolve(msg("Default", { $context: "group of provider default model aliases" }));
+      return resolve(msg({ context: "group of provider default model aliases" })`Default`);
     case "custom":
-      return resolve(msg("Custom", { $context: "group of user-added models" }));
+      return resolve(msg({ context: "group of user-added models" })`Custom`);
     case "other":
-      return resolve(msg("Other", { $context: "group of models without a source" }));
+      return resolve(msg({ context: "group of models without a source" })`Other`);
     case "provider":
       return source.rawLabel ?? source.key;
   }
@@ -72,7 +72,7 @@ export function ProviderModelSourceGroupHeader({
           checked={!group.allBuiltInHidden}
           disabled={!canWritePreferences}
           onCheckedChange={onToggleGroup}
-          aria-label={gt("Show all models from {source}", { source: label })}
+          aria-label={gt`Show all models from ${{ source: label }}`}
         />
       ) : null}
     </div>

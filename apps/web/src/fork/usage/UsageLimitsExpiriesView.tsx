@@ -98,8 +98,9 @@ export function UsageLimitsExpiriesView({
           <span className="text-xl font-semibold text-foreground tabular-nums">
             {currencyEntries.length > 0
               ? currencyEntries
-                  .map(([currency, amount]) =>
-                    gt("{amount}/mo", { amount: formatCurrencyAmount(amount, currency, locale) }),
+                  .map(
+                    ([currency, amount]) =>
+                      gt`${{ amount: formatCurrencyAmount(amount, currency, locale) }}/mo`,
                   )
                   .join(" / ")
               : "-"}
@@ -141,9 +142,7 @@ export function UsageLimitsExpiriesView({
                 override?.monthlyCost !== undefined &&
                 override.monthlyCost > 0 &&
                 override.currency
-                  ? gt("{amount}/mo", {
-                      amount: formatCurrencyAmount(override.monthlyCost, override.currency, locale),
-                    })
+                  ? gt`${{ amount: formatCurrencyAmount(override.monthlyCost, override.currency, locale) }}/mo`
                   : null;
 
               return (
@@ -189,9 +188,9 @@ export function UsageLimitsExpiriesView({
                         {item.account.email ? (
                           <RedactedSensitiveText
                             value={item.account.email}
-                            ariaLabel={gt("Toggle account email visibility")}
-                            revealTooltip={gt("Click to reveal email")}
-                            hideTooltip={gt("Click to hide email")}
+                            ariaLabel={gt`Toggle account email visibility`}
+                            revealTooltip={gt`Click to reveal email`}
+                            hideTooltip={gt`Click to hide email`}
                           />
                         ) : null}
                         {meta.whereText ? <span className="truncate">{meta.whereText}</span> : null}
@@ -210,8 +209,8 @@ export function UsageLimitsExpiriesView({
                   <div className="flex items-center gap-2.5">
                     <span className={cn("text-xs font-medium tabular-nums", toneClass)}>
                       {isExpired
-                        ? gt("Expired")
-                        : gt("in {duration}", { duration: formatDuration(remainingMs, m) })}
+                        ? gt`Expired`
+                        : gt`in ${{ duration: formatDuration(remainingMs, m) }}`}
                     </span>
                     {item.kind === "subscription" ? (
                       <Button
@@ -269,9 +268,9 @@ export function UsageLimitsExpiriesView({
                           {account.email ? (
                             <RedactedSensitiveText
                               value={account.email}
-                              ariaLabel={gt("Toggle account email visibility")}
-                              revealTooltip={gt("Click to reveal email")}
-                              hideTooltip={gt("Click to hide email")}
+                              ariaLabel={gt`Toggle account email visibility`}
+                              revealTooltip={gt`Click to reveal email`}
+                              hideTooltip={gt`Click to hide email`}
                             />
                           ) : null}
                           {meta.whereText ? (

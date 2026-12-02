@@ -3,7 +3,7 @@ import type {
   ResetTimelineEntry,
   ResetTimelineGroup,
 } from "@t3tools/shared/usageLimitsIntelligence";
-import { msg, T, useGT, useLocale, useMessages } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { ClockIcon } from "lucide-react";
 
 import { usePrimarySettings } from "~/hooks/useSettings";
@@ -69,9 +69,7 @@ export function UsageLimitsResetsView({
                 {m(GROUP_TITLES[group])}
               </h3>
               <span className="text-2xs text-muted-foreground tabular-nums">
-                {gt("{count, plural, one {{count} window} other {{count} windows}}", {
-                  count: items.length,
-                })}
+                {gt`${plural({ count: items.length }, { one: part`${{ count: items.length }} window`, other: part`${{ count: items.length }} windows` })}`}
               </span>
             </div>
 
@@ -141,7 +139,7 @@ export function UsageLimitsResetsView({
                           </span>
                         ) : exhaustEta ? (
                           <span className="text-2xs font-medium text-warning-foreground tabular-nums">
-                            {gt("Projected to exhaust in {eta} before reset", { eta: exhaustEta })}
+                            {gt`Projected to exhaust in ${{ eta: exhaustEta }} before reset`}
                           </span>
                         ) : null}
                       </div>
@@ -151,12 +149,12 @@ export function UsageLimitsResetsView({
                       <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
                         <span className={cn("font-semibold", restrainedTextClass(tone))}>
                           {quotaDisplayMode === "used"
-                            ? gt("{percent}% used", { percent: displayedPercent })
-                            : gt("{percent}% left", { percent: displayedPercent })}
+                            ? gt`${{ percent: displayedPercent }}% used`
+                            : gt`${{ percent: displayedPercent }}% left`}
                         </span>
                         {usedRounded > 0 ? (
                           <span className="text-2xs text-muted-foreground">
-                            {gt("↻ +{percent}%", { percent: usedRounded })}
+                            {gt`↻ +${{ percent: usedRounded }}%`}
                           </span>
                         ) : null}
                       </div>
@@ -169,7 +167,7 @@ export function UsageLimitsResetsView({
                         className="inline-flex items-center gap-1 font-medium text-foreground"
                       >
                         <ClockIcon className="size-3 text-muted-foreground" aria-hidden />
-                        <span>{primaryTime ?? gt("Unscheduled")}</span>
+                        <span>{primaryTime ?? gt`Unscheduled`}</span>
                       </span>
                       {secondaryTime ? (
                         <span className="text-2xs text-muted-foreground">{secondaryTime}</span>

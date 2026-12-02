@@ -47,7 +47,7 @@ export function SidebarStatusLane(props: {
             render={
               <span
                 role="img"
-                aria-label={gt("Unsent draft")}
+                aria-label={gt`Unsent draft`}
                 data-testid={`sidebar-draft-indicator-${threadId}`}
                 className="inline-flex shrink-0 items-center"
               />

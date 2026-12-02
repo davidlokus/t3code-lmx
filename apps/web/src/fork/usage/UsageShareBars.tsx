@@ -93,25 +93,25 @@ export function UsageShareBars({
     >
       {metric === "tokens" ? (
         <UsageShareBar
-          label={gt("Tokens by type")}
+          label={gt`Tokens by type`}
           segments={semanticTokenSegments(merged)}
           format={formatTokens}
         />
       ) : (
         <>
           <UsageShareBar
-            label={gt("Cost by type")}
+            label={gt`Cost by type`}
             segments={semanticCostSegments(merged.categoryCost)}
             format={(value: number) => formatUsd(value, locale)}
           />
           <UsageShareBar
-            label={gt("Tokens by type")}
+            label={gt`Tokens by type`}
             segments={semanticTokenSegments(merged)}
             format={formatTokens}
           />
           {hasSpeedSplit ? (
             <UsageShareBar
-              label={gt("Cost by speed")}
+              label={gt`Cost by speed`}
               segments={semanticSpeedSegments(merged.speedCost)}
               format={(value: number) => formatUsd(value, locale)}
               aside={<SpeedPremium premiumUsd={merged.speedCost.premium} />}

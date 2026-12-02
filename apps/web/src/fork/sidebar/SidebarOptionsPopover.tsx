@@ -68,11 +68,9 @@ export function SidebarSectionToolbar(props: {
   };
 
   const collapseLabel =
-    props.collapseAllAction === "expand-all"
-      ? gt("Expand all projects")
-      : gt("Collapse all projects");
-  const attentionFilterLabel = gt("Show active and unread only");
-  const displayOptionsLabel = gt("Sidebar display options");
+    props.collapseAllAction === "expand-all" ? gt`Expand all projects` : gt`Collapse all projects`;
+  const attentionFilterLabel = gt`Show active and unread only`;
+  const displayOptionsLabel = gt`Sidebar display options`;
   const CollapseIcon =
     props.collapseAllAction === "expand-all" ? ChevronsUpDownIcon : ChevronsDownUpIcon;
 
@@ -186,18 +184,15 @@ export function SidebarSectionToolbar(props: {
                   </div>
                   <SidebarOptionSwitchRow
                     optionKey="compactSingleLine"
-                    label={gt("Compact single line")}
+                    label={gt`Compact single line`}
                   />
-                  <SidebarOptionSwitchRow optionKey="dimWhenRead" label={gt("Dim read titles")} />
-                  <SidebarOptionSwitchRow optionKey="showBranch" label={gt("Branch & worktree")} />
-                  <SidebarOptionSwitchRow optionKey="showModel" label={gt("Agent & model name")} />
-                  <SidebarOptionSwitchRow
-                    optionKey="showModeBadge"
-                    label={gt("Plan / Full mode")}
-                  />
+                  <SidebarOptionSwitchRow optionKey="dimWhenRead" label={gt`Dim read titles`} />
+                  <SidebarOptionSwitchRow optionKey="showBranch" label={gt`Branch & worktree`} />
+                  <SidebarOptionSwitchRow optionKey="showModel" label={gt`Agent & model name`} />
+                  <SidebarOptionSwitchRow optionKey="showModeBadge" label={gt`Plan / Full mode`} />
                   <SidebarOptionSwitchRow
                     optionKey="showFullAccessBadge"
-                    label={gt("Full access badge")}
+                    label={gt`Full access badge`}
                     disabled={!showModeBadge}
                   />
                 </div>

@@ -55,12 +55,8 @@ function QuotaWindowRow(props: {
             data-testid="hud-quota-row"
             aria-label={
               props.resetCountdown
-                ? gt("{label}: {left}% left, resets in {duration}", {
-                    label: props.label,
-                    left: props.remaining,
-                    duration: props.resetCountdown,
-                  })
-                : gt("{label}: {left}% left", { label: props.label, left: props.remaining })
+                ? gt`${{ label: props.label }}: ${{ left: props.remaining }}% left, resets in ${{ duration: props.resetCountdown }}`
+                : gt`${{ label: props.label }}: ${{ left: props.remaining }}% left`
             }
             className="group flex flex-col gap-1 rounded-lg px-1.5 py-1 outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
@@ -112,7 +108,7 @@ function QuotaWindowRow(props: {
       <TooltipPopup side="left" sideOffset={14}>
         <div className="flex flex-col gap-0.5">
           {props.tooltip}
-          <span className="text-muted-foreground">{gt("Open usage")}</span>
+          <span className="text-muted-foreground">{gt`Open usage`}</span>
         </div>
       </TooltipPopup>
     </Tooltip>
@@ -145,19 +141,16 @@ function InstanceWindowRow(props: {
       tooltip={
         <>
           <span className="text-foreground">
-            {gt("{label}: {left}% left", { label: window.label, left })}
+            {gt`${{ label: window.label }}: ${{ left }}% left`}
           </span>
           {pace && timeLeft !== null ? (
             <span className="text-muted-foreground">
-              {m(PACE_LABEL[pace])} · {gt("{timeLeft}% of the window left", { timeLeft })}
+              {m(PACE_LABEL[pace])} · {gt`${{ timeLeft }}% of the window left`}
             </span>
           ) : null}
           {window.resetsAt && countdown !== null ? (
             <span className="text-muted-foreground">
-              {gt("Resets in {duration} · {time}", {
-                duration: countdown,
-                time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m),
-              })}
+              {gt`Resets in ${{ duration: countdown }} · ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}`}
             </span>
           ) : null}
         </>
@@ -195,7 +188,7 @@ function PoolWindowRow(props: { readonly window: LimitPoolWindow; readonly now: 
   const left = window.remainingPercent;
   const accounts = window.members.length;
   const from = poolSources(window);
-  const sourceLabels = [...from.hubs, ...(from.signedIn ? [gt("Signed-in accounts")] : [])];
+  const sourceLabels = [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])];
   const next = nextPoolReset(window, now);
   const resetsAt = next?.member.window.resetsAt;
   const countdown = next && resetsAt ? formatDuration(next.at - now, m) : null;
@@ -217,12 +210,8 @@ function PoolWindowRow(props: { readonly window: LimitPoolWindow; readonly now: 
         <>
           <span className="text-foreground">
             {accounts > 1
-              ? gt("{label}: {left}% left across {accounts} accounts", {
-                  label: window.label,
-                  left,
-                  accounts,
-                })
-              : gt("{label}: {left}% left", { label: window.label, left })}
+              ? gt`${{ label: window.label }}: ${{ left }}% left across ${{ accounts }} accounts`
+              : gt`${{ label: window.label }}: ${{ left }}% left`}
           </span>
           {window.pace ? (
             <span className="text-muted-foreground">{m(PACE_LABEL[window.pace])}</span>
@@ -230,16 +219,13 @@ function PoolWindowRow(props: { readonly window: LimitPoolWindow; readonly now: 
           {next && reset ? (
             <span className="text-muted-foreground">
               {accounts > 1
-                ? gt("+{percent}% in {duration} · {time}", {
-                    percent: next.restoresPercent,
-                    ...reset,
-                  })
-                : gt("Resets in {duration} · {time}", reset)}
+                ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
+                : gt`Resets in ${{ duration: reset.duration }} · ${{ time: reset.time }}`}
             </span>
           ) : null}
           {sourceLabels.length > 0 ? (
             <span className="text-muted-foreground">
-              {gt("From {sources}", { sources: sourceLabels.join(", ") })}
+              {gt`From ${{ sources: sourceLabels.join(", ") }}`}
             </span>
           ) : null}
         </>
@@ -259,7 +245,7 @@ export function HudQuotaCard(props: {
 
   return (
     <section
-      aria-label={gt("Usage limits")}
+      aria-label={gt`Usage limits`}
       data-testid="hud-quota-card"
       className="flex flex-col gap-1.5 rounded-xl border border-border/65 bg-card/65 p-2.5"
     >
@@ -269,7 +255,7 @@ export function HudQuotaCard(props: {
         </span>
         <Link
           to="/usage"
-          aria-label={gt("Open usage")}
+          aria-label={gt`Open usage`}
           className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-3xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <span>

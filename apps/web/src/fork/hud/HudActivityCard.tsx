@@ -33,36 +33,36 @@ function toolDisplayName(name: string, gt: ReturnType<typeof useGT>): string {
     case "command_execution":
     case "bash":
     case "shell":
-      return gt("Shell", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Shell`;
     case "file_change":
     case "edit":
     case "multiedit":
-      return gt("Edit", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Edit`;
     case "read":
-      return gt("Read", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Read`;
     case "write":
-      return gt("Write", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Write`;
     case "file_search":
     case "grep":
-      return gt("Search", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Search`;
     case "find":
     case "glob":
-      return gt("Find", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Find`;
     case "web_search":
-      return gt("Web", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Web`;
     case "fetch":
     case "webfetch":
     case "web_fetch":
-      return gt("Fetch", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Fetch`;
     case "todo":
     case "todowrite":
     case "todo_write":
-      return gt("Todo", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Todo`;
     case "task":
     case "agent":
-      return gt("Task", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Task`;
     case "dynamic_tool":
-      return gt("Tool", { $context: "HUD tool activity chip" });
+      return gt({ context: "HUD tool activity chip" })`Tool`;
     default:
       return name;
   }
@@ -71,15 +71,15 @@ function toolDisplayName(name: string, gt: ReturnType<typeof useGT>): string {
 function subagentStatusLabel(status: HudSubagentStatus, gt: ReturnType<typeof useGT>): string {
   switch (status) {
     case "running":
-      return gt("Running", { $context: "HUD subagent status" });
+      return gt({ context: "HUD subagent status" })`Running`;
     case "waiting":
-      return gt("Waiting", { $context: "HUD subagent status" });
+      return gt({ context: "HUD subagent status" })`Waiting`;
     case "completed":
-      return gt("Completed", { $context: "HUD subagent status" });
+      return gt({ context: "HUD subagent status" })`Completed`;
     case "failed":
-      return gt("Failed", { $context: "HUD subagent status" });
+      return gt({ context: "HUD subagent status" })`Failed`;
     case "cancelled":
-      return gt("Cancelled", { $context: "HUD subagent status" });
+      return gt({ context: "HUD subagent status" })`Cancelled`;
   }
 }
 
@@ -228,7 +228,7 @@ export function HudActivityCard(props: {
 
   return (
     <section
-      aria-label={gt("Thread activity")}
+      aria-label={gt`Thread activity`}
       data-testid="hud-activity-card"
       className="flex flex-col gap-2 rounded-xl border border-border/65 bg-card/65 p-2.5"
     >
