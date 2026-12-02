@@ -18,7 +18,7 @@ Modeled after OpenSpec lifecycle hooks (`auto` = follow without asking; `suggest
    - `vp run check:changed origin/lmx-lab`
    - `vp test run packages/shared/src/forkIdentity.guard.test.ts`
    - When UI copy or translations change: `vp run i18n:check`
-   - If a local macOS run hits a known upstream macOS-only test quirk (e.g. `ChatView.browser.test.tsx:872` or `UsageService.test.ts` `/var` vs `/private/var`), check the baseline table in `LESSONS.md` instead of modifying unrelated upstream test harnesses; rely on Ubuntu `Fork CI` for final proof.
+   - If a local macOS run hits a known upstream macOS-only test quirk (e.g. `ChatView.browser.test.tsx` or `UsageService.test.ts` `/var` vs `/private/var`), check `LESSONS.md` #8c instead of modifying unrelated upstream test harnesses; rely on Ubuntu `Fork CI` for final proof.
 
 ## Dogfood-first gate (UI & Provider experience changes)
 

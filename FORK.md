@@ -48,11 +48,11 @@
    - 不删改继承的 `.github/workflows/*.yml`；Fork 自动化统一放在 `.github/workflows/fork-*.yml`。
    - 新增、调整或移除长期分叉时，同步更新 `FORK-LEDGER.md` 的「分叉改动台账」。
 3. **教训自进化飞轮**：
-   - 每次返工、真机拦截到的回归或 CI 故障，事后记入 [LESSONS.md](LESSONS.md)；
-   - 同类失误出现 ≥ 2 次，升级写入本文件硬条款，并尽量下沉为 [forkIdentity.guard.test.ts](packages/shared/src/forkIdentity.guard.test.ts) 或模块回归测试。
-4. **Provider 真实载荷先验门禁（升级自 `LESSONS.md #5`）**：
+   - 每次返工、真机拦截到的回归或 CI 故障，事后记入 [LESSONS.md](LESSONS.md)：一条规则一个条目，编号永久不复用；
+   - 同一规则的 `Seen`（拦截到违规的不同 PR 数）≥ 2，升级写入本文件硬条款，并尽量下沉为 [forkIdentity.guard.test.ts](packages/shared/src/forkIdentity.guard.test.ts) 或模块回归测试；已升级或有守卫的条目在 LESSONS.md 中缩为存根并写明守卫路径。
+4. **Provider 真实载荷先验门禁（升级自 `LESSONS.md #5a`）**：
    - 凡消费或解析外部 Provider CLI 输出、子命令、状态文件或 RPC 载荷，写正则、解析器或测试夹具前必须在隔离环境核对真实二进制/实测输出真值，严禁凭猜测编写匹配模式与 Fixture。
-5. **跨包断言复验与持久化缓存版本号防碰撞（升级自 `LESSONS.md #9 / #11`）**：
+5. **跨包断言复验与持久化缓存版本号防碰撞（升级自 `LESSONS.md #9c / #11c`）**：
    - 改动共享注册表、Provider 额度/用量元数据、RPC 连接握手或品牌名时，不可仅依赖 `check:changed` 的同目录测试发现，须跨包检索并复验下游 `driver.test.ts`、Replay 夹具（`OmpReplayFixtures` / `PiReplayFixtures`）与图表/品牌断言测试。
    - Fork 独立递增过的持久化缓存文件版本号（如 `usage-scan-cache-v*.json`）若在上游同步中与上游同号不同槽位碰撞，必须继续递增版本号、将旧版本列入 `LEGACY_*` 清理表，并保留按结构特征识别旧 Fork 缓存的无损迁移路径与回归单测。
 

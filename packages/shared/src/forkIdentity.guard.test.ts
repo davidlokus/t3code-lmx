@@ -26,9 +26,17 @@ const repoFileExists = (relativePath: string) =>
     return yield* fs.exists(path.join(repoRoot, relativePath));
   });
 
+const repoFileType = (relativePath: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const repoRoot = path.resolve(import.meta.dirname, "../../..");
+    return (yield* fs.stat(path.join(repoRoot, relativePath))).type;
+  });
+
 // Headroom absorbs small upstream AGENTS.md edits and a few new lesson lines. When the budget is hit,
 // move or compact text instead of raising it; a raise states its reason in the commit body.
-const EAGER_CONTEXT_BYTE_BUDGET = 65_000;
+const EAGER_CONTEXT_BYTE_BUDGET = 53_000;
 
 it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
   it.effect("keeps fork identity isolated from official T3 Code defaults", () =>
@@ -253,6 +261,64 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
         EAGER_CONTEXT_BYTE_BUDGET,
         `eager agent context is ${total} bytes, over EAGER_CONTEXT_BYTE_BUDGET ${EAGER_CONTEXT_BYTE_BUDGET} (${breakdown}); move or compact text instead of raising the budget`,
       );
+    }),
+  );
+
+  it.effect("keeps every LESSONS.md entry parseable and its guard files present", () =>
+    Effect.gen(function* () {
+      const lessons = yield* readRepoFile("LESSONS.md");
+      const entries = lessons.split(/^(?=### )/m).filter((block) => block.startsWith("### "));
+      assert.isAtLeast(
+        entries.length,
+        25,
+        "parsed fewer than 25 `### #<id>` entries from LESSONS.md",
+      );
+
+      const ids = new Set<string>();
+      const guardPaths = new Set<string>();
+      for (const entry of entries) {
+        const lines = entry.split("\n");
+        const id = lines[0]?.match(/^### #(\d+[a-z]?) \S/)?.[1];
+        if (id === undefined) {
+          assert.fail(`LESSONS.md heading must read "### #<number>[letter] <title>": ${lines[0]}`);
+        }
+        assert.isFalse(ids.has(id), `LESSONS.md #${id} is used by more than one entry`);
+        ids.add(id);
+
+        const field = (label: string) => lines.filter((line) => line.startsWith(`- ${label}：`));
+        assert.lengthOf(field("规则"), 1, `LESSONS.md #${id} needs exactly one "- 规则：" line`);
+        const seen = field("Seen");
+        assert.lengthOf(seen, 1, `LESSONS.md #${id} needs exactly one "- Seen：" line`);
+        assert.match(
+          seen[0] ?? "",
+          /^- Seen：[1-9]\d*(?!\d)/,
+          `LESSONS.md #${id} Seen must start with a positive integer`,
+        );
+        const guard = field("守卫");
+        assert.lengthOf(guard, 1, `LESSONS.md #${id} needs exactly one "- 守卫：" line`);
+
+        const guardValue = (guard[0] ?? "").slice("- 守卫：".length);
+        const tokens = Array.from(guardValue.matchAll(/`([^`]+)`/g), (match) => match[1] ?? "");
+        if (tokens.length === 0) {
+          assert.isTrue(
+            guardValue.startsWith("无"),
+            `LESSONS.md #${id} 守卫 must list backticked repo files or start with 无`,
+          );
+        }
+        for (const token of tokens) {
+          assert.isTrue(
+            yield* repoFileExists(token),
+            `LESSONS.md #${id} names missing guard path ${token}`,
+          );
+          assert.strictEqual(
+            yield* repoFileType(token),
+            "File",
+            `LESSONS.md #${id} guard path ${token} must be a file, not a directory`,
+          );
+          guardPaths.add(token);
+        }
+      }
+      assert.isAtLeast(guardPaths.size, 15, "LESSONS.md names fewer than 15 distinct guard paths");
     }),
   );
 
