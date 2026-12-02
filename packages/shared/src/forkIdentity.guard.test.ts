@@ -597,6 +597,88 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
     }),
   );
 
+  it.effect("runs every fork script test in both Fork CI modes, without a full run", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const repoRoot = path.resolve(import.meta.dirname, "../../..");
+      const require = NodeModule.createRequire(import.meta.url);
+      const ciChanges = require("../../../.github/scripts/ci-changes.cjs") as {
+        readonly readWorkspace: () => ReadonlyArray<unknown>;
+        readonly decide: (
+          files: ReadonlyArray<string>,
+          packages: ReadonlyArray<unknown>,
+          full: boolean,
+        ) => {
+          readonly affected: ReadonlyArray<string>;
+          readonly outputs: {
+            readonly test: boolean;
+            readonly test_packages: string;
+            readonly test_web: boolean;
+            readonly test_server: boolean;
+          };
+        };
+      };
+      const workspace = ciChanges.readWorkspace();
+      // The plan job's `everything`, which sends Fork CI to sharded mode.
+      const runsEverything = (file: string) => {
+        const { outputs } = ciChanges.decide([file], workspace, false);
+        return outputs.test && outputs.test_packages === "";
+      };
+      for (const file of ["fork/scripts/worktree-task.mjs", "fork/ci-twins.json"]) {
+        const { affected, outputs } = ciChanges.decide([file], workspace, false);
+        assert.deepStrictEqual(affected, [], `ci-changes.cjs: ${file} must affect no package`);
+        assert.isFalse(outputs.test, `ci-changes.cjs: ${file} must request no package tests`);
+        assert.isFalse(outputs.test_web || outputs.test_server, `${file} must not need Chromium`);
+        assert.isFalse(runsEverything(file), `ci-changes.cjs: ${file} must not run everything`);
+      }
+      assert.isTrue(
+        runsEverything("fork/unclassified/example.ts"),
+        "the ci-changes.cjs fork tooling hook must stay narrow: other fork/ paths run everything",
+      );
+
+      const command = "vp test run fork/scripts/*.test.mjs";
+      const forkCi = yield* readRepoFile(".github/workflows/fork-ci.yml");
+      for (const job of ["fast", "static"]) {
+        const block = forkCi.match(new RegExp(`^ {2}${job}:\\n(?:(?: {4}.*)?\\n)*`, "m"))?.[0];
+        const steps = block?.match(/^ {6}- name: .*\n(?:(?: {8}.*)?\n)*/gm) ?? [];
+        const index = steps.findIndex((step) =>
+          step.split("\n").includes(`        run: ${command}`),
+        );
+        const setupIndex = steps.findIndex((step) =>
+          step.includes("        uses: ./.github/actions/setup-ci-deps\n"),
+        );
+        assert.isAtLeast(index, 0, `Fork CI ${job} job must run \`${command}\``);
+        assert.isAtLeast(setupIndex, 0, `Fork CI ${job} job must install dependencies`);
+        assert.isAbove(index, setupIndex, `Fork CI ${job} job must install dependencies first`);
+        for (const loophole of [/^ {8}if:/m, /continue-on-error/, /working-directory/]) {
+          assert.notMatch(
+            steps[index] ?? "",
+            loophole,
+            `Fork CI ${job} job: \`${command}\` must always run`,
+          );
+        }
+      }
+
+      // `command`'s glob runs fork/scripts/*.test.mjs; a test file anywhere else in fork/ never runs.
+      const testFiles = (yield* fs.readDirectory(path.join(repoRoot, "fork"), { recursive: true }))
+        .map((entry) => `fork/${entry.replaceAll("\\", "/")}`)
+        .filter((file) => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file))
+        .sort();
+      assert.isAtLeast(testFiles.length, 3, "found fewer than 3 fork/scripts test files");
+      for (const file of testFiles) {
+        assert.match(file, /^fork\/scripts\/[^./][^/]*\.test\.mjs$/, `${command} skips ${file}`);
+        const source = yield* readRepoFile(file);
+        assert.match(
+          source,
+          /^import [^;]+ from "vite-plus\/test";$/m,
+          `${file} must import vite-plus/test: \`${command}\` runs it with Vitest`,
+        );
+        assert.notMatch(source, /["']node:test["']/, `${file} must not use node:test`);
+      }
+    }),
+  );
+
   it.effect(
     "keeps upstream telemetry, PostHog ingest, Axiom tracing, and agent feedback disabled by default",
     () =>

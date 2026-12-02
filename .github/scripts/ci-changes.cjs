@@ -9,6 +9,8 @@ const INERT = [
   /^docs\//,
   // fork: OpenSpec specs/changes are Fork planning docs and must not trigger full-repo CI rebuilds.
   /^openspec\//,
+  // fork: No workspace package imports fork tooling; Fork CI always runs its tests and the guard.
+  /^fork\/(scripts\/|ci-twins\.json$)/,
   /^\.(agents|cursor|vscode|devcontainer|macroscope|repos)\//,
   /^[^/]+\.md$/,
   /^LICENSE$/,

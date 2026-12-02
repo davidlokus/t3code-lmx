@@ -193,6 +193,9 @@ jobs:
       - name: Run Fork invariant guard
         run: vp test run packages/shared/src/forkIdentity.guard.test.ts
 
+      - name: Run Fork script tests
+        run: vp test run fork/scripts/*.test.mjs
+
       - name: Check pull request changes
         if: github.event_name == 'pull_request'
         run: |
@@ -245,6 +248,9 @@ jobs:
 
       - name: Run Fork invariant guard
         run: vp test run packages/shared/src/forkIdentity.guard.test.ts
+
+      - name: Run Fork script tests
+        run: vp test run fork/scripts/*.test.mjs
 
       - name: Check unused code
         run: vp run knip:check
