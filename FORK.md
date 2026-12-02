@@ -105,7 +105,7 @@
 3. **解决冲突与必过门禁**（在同步 worktree 内执行）：
    - `pnpm-lock.yaml` 若冲突或自动合并后报 `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`（残留旧 patch hash），先执行 `git checkout <target> -- pnpm-lock.yaml` 回到上游版本，再跑 `vp i` 重新对齐 workspace 依赖。
    - 保留 `AGENTS.md` 顶部 `FORK-OVERRIDE` 与所有 `// fork:` 钩子，同步更新 `FORK-LEDGER.md` 的「上游同步基线」表。
-   - 必跑：`vp test run packages/shared/src/forkIdentity.guard.test.ts`、`vp run check:changed origin/lmx-lab`、`vp run i18n:check`；若改动 `apps/desktop/` 或 `forkIdentity.ts`，补跑 `vp test run apps/desktop/scripts/main-process-bundle.test.mjs`。
+   - 必跑：「本地开发与验证门禁」中推送前必跑各项，外加 `vp run i18n:check`；若改动 `apps/desktop/` 或 `forkIdentity.ts`，补跑 `vp test run apps/desktop/scripts/main-process-bundle.test.mjs`。
 4. **提 PR、过 `Fork CI` 并以真 Merge Commit 合入**：
    - 提交合并、推送 `sync/upstream-*`、向 `davidlokus/t3code-lmx`（`--base lmx-lab`）开 PR 并等待 `Fork CI` 绿灯（>80 文件或涉及 `vite.config.ts`/`pnpm-lock.yaml` 时 `Fork CI` 自动切分片并行模式并由 `Fork checks` 汇总门禁）。
    - **严禁 `--squash` 或 `rebase`**，必须使用真 merge commit 推进 `merge-base`：
