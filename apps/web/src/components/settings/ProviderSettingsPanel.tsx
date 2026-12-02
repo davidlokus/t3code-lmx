@@ -136,6 +136,9 @@ import {
   resolveSelectedProviderEnvironmentId,
 } from "./ProviderSettingsPanel.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+// fork: list removal and bulk cleanup of disabled extra instances.
+import { ProviderDisabledInstancesCleanupRow } from "../../fork/settings/ProviderDisabledInstancesCleanupRow";
+import { findRemovableDisabledInstances } from "../../fork/settings/providerSettingsUx.logic";
 
 function providerInstanceName(instance: ProviderInstanceConfig): string {
   return (
@@ -884,35 +887,26 @@ export function EnvironmentProviderSettings({
       persistInstance(instanceId, next),
   );
 
-  const deleteInstance = useStableCallback(
+  // fork: shared by the confirmed single delete and the bulk cleanup; resolves the failure text.
+  const removeInstance = useStableCallback(
     async (instanceId: ProviderInstanceId, instance: ProviderInstanceConfig) => {
-      const confirmed = await confirmProviderInstanceRemoval(
-        gt("Remove the {provider} provider instance?", {
-          provider: providerInstanceName(instance),
-        }),
-      );
-      if (!confirmed) return;
       const updateResult = await persistProviderInstance({
         operation: "remove",
         instanceId,
       });
       if (updateResult._tag === "Failure") {
         const error = squashAtomCommandFailure(updateResult);
-        toastManager.add({
-          type: "error",
-          title: gt("Could not delete provider instance"),
-          description:
-            error instanceof Error
-              ? (thrownErrorMessage(error, resolveNow) ?? error.message)
-              : gt("The settings update failed."),
-        });
-        return;
+        return error instanceof Error
+          ? (thrownErrorMessage(error, resolveNow) ?? error.message)
+          : gt("The settings update failed.");
       }
+      // A removed selection would otherwise leave the editor on a missing instance.
+      setSelectedInstanceId((current) => (current === instanceId ? null : current));
 
-      if (instance.driver !== ProviderDriverKind.make("acpRegistry")) return;
-      if (providerConfigString(instance.config, "source") === "local") return;
+      if (instance.driver !== ProviderDriverKind.make("acpRegistry")) return null;
+      if (providerConfigString(instance.config, "source") === "local") return null;
       const agentId = providerConfigString(instance.config, "agentId");
-      if (agentId === null) return;
+      if (agentId === null) return null;
 
       // Concurrent removals race client snapshots; let the server decide whether the agent remains in use.
       const uninstallResult = await uninstallAcpRegistryManagedBinary({
@@ -930,6 +924,25 @@ export function EnvironmentProviderSettings({
               : gt("Managed binary cleanup failed."),
         });
       }
+      return null;
+    },
+  );
+
+  const deleteInstance = useStableCallback(
+    async (instanceId: ProviderInstanceId, instance: ProviderInstanceConfig) => {
+      const confirmed = await confirmProviderInstanceRemoval(
+        gt("Remove the {provider} provider instance?", {
+          provider: providerInstanceName(instance),
+        }),
+      );
+      if (!confirmed) return;
+      const failure = await removeInstance(instanceId, instance);
+      if (failure === null) return;
+      toastManager.add({
+        type: "error",
+        title: gt("Could not delete provider instance"),
+        description: failure,
+      });
     },
   );
 
@@ -1124,6 +1137,16 @@ export function EnvironmentProviderSettings({
             >
               <div className="divide-y divide-border/50">
                 {rows.map((row) => renderProviderInstance(row, "list"))}
+                {readOnly ? null : (
+                  <ProviderDisabledInstancesCleanupRow
+                    instances={findRemovableDisabledInstances(rows).map((row) => ({
+                      instanceId: row.instanceId,
+                      instance: row.explicitInstance,
+                      displayName: providerInstanceName(row.explicitInstance),
+                    }))}
+                    removeInstance={removeInstance}
+                  />
+                )}
                 {canAddProvider ? (
                   <button
                     type="button"
@@ -1474,6 +1497,11 @@ function ProviderInstanceRow({
       onUpdate={(next) => actions.updateInstance(instanceId, instance, next)}
       onDelete={
         mode === "editor" && !isDefault
+          ? () => actions.deleteInstance(instanceId, instance)
+          : undefined
+      }
+      onListDelete={
+        mode === "list" && !isDefault && !readOnly // fork:
           ? () => actions.deleteInstance(instanceId, instance)
           : undefined
       }

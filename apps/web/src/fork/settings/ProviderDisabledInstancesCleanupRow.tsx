@@ -1,0 +1,104 @@
+import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import type { ProviderInstanceConfig, ProviderInstanceId } from "@t3tools/contracts";
+import { T, useGT, Var } from "gt-react";
+import { Trash2Icon } from "lucide-react";
+import { useState } from "react";
+
+import { toastManager } from "~/components/ui/toast";
+import { ensureLocalApi } from "~/localApi";
+
+const LISTED_NAME_LIMIT = 8;
+
+export interface RemovableProviderInstance {
+  readonly instanceId: ProviderInstanceId;
+  readonly instance: ProviderInstanceConfig;
+  readonly displayName: string;
+}
+
+/**
+ * Removes every disabled extra instance after one confirmation. `removeInstance` resolves the
+ * failure text, or null once the instance and its managed files are gone.
+ */
+export function ProviderDisabledInstancesCleanupRow({
+  instances,
+  removeInstance,
+}: {
+  readonly instances: ReadonlyArray<RemovableProviderInstance>;
+  readonly removeInstance: (
+    instanceId: ProviderInstanceId,
+    instance: ProviderInstanceConfig,
+  ) => Promise<string | null>;
+}) {
+  const gt = useGT();
+  const [isCleaning, setIsCleaning] = useState(false);
+  const count = instances.length;
+
+  const cleanUp = async () => {
+    if (isCleaning || count === 0) return;
+    const targets = [...instances];
+    const names = targets.slice(0, LISTED_NAME_LIMIT).map((target) => `• ${target.displayName}`);
+    if (targets.length > LISTED_NAME_LIMIT) {
+      names.push(gt("+{count} more", { count: targets.length - LISTED_NAME_LIMIT }));
+    }
+    const message = [
+      gt(
+        "{count, plural, one {Remove {count} disabled provider instance?} other {Remove {count} disabled provider instances?}}",
+        { count: targets.length },
+      ),
+      ...names,
+      gt("Their saved settings will be removed. Default providers are not affected."),
+    ].join("\n");
+    setIsCleaning(true);
+    const confirmed = await settlePromise(() =>
+      ensureLocalApi().dialogs.confirm(message, { variant: "destructive" }),
+    );
+    if (confirmed._tag !== "Success" || !confirmed.value) {
+      setIsCleaning(false);
+      return;
+    }
+    const failures: string[] = [];
+    // One at a time: each removal writes the settings the next one starts from.
+    for (const target of targets) {
+      const failure = await removeInstance(target.instanceId, target.instance);
+      if (failure !== null) failures.push(`${target.displayName}: ${failure}`);
+    }
+    setIsCleaning(false);
+    const removed = targets.length - failures.length;
+    if (failures.length > 0) {
+      toastManager.add({
+        type: "error",
+        title: gt(
+          "{count, plural, one {Could not remove {count} provider instance} other {Could not remove {count} provider instances}}",
+          { count: failures.length },
+        ),
+        description: failures.join("\n"),
+      });
+    }
+    if (removed > 0) {
+      toastManager.add({
+        type: "success",
+        title: gt(
+          "{count, plural, one {Removed {count} disabled provider instance} other {Removed {count} disabled provider instances}}",
+          { count: removed },
+        ),
+      });
+    }
+  };
+
+  if (count === 0) return null;
+  return (
+    <button
+      type="button"
+      data-testid="provider-cleanup-disabled-instances"
+      disabled={isCleaning}
+      aria-busy={isCleaning}
+      className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left text-xs text-muted-foreground transition-colors outline-none hover:bg-destructive/8 hover:text-destructive focus-visible:bg-destructive/8 focus-visible:text-destructive disabled:cursor-default disabled:opacity-64 sm:px-4"
+      onClick={() => void cleanUp()}
+    >
+      <Trash2Icon aria-hidden className="size-3.5 shrink-0" />
+      <T>
+        Clean up disabled (<Var>{count}</Var>)
+      </T>
+    </button>
+  );
+}
