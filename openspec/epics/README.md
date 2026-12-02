@@ -37,6 +37,6 @@
 ## 3. 并行低冲突合流约定
 
 - **i18n 单写者**：同一 Wave 内最多 1 个 PR 编辑 `apps/web/src/i18n/translations/*.json`。
-- **共享文档推迟**：`FORK.md` 台账与 `LESSONS.md` 推迟至合入前 rebase 或 Wave 收尾 PR 统一更新。
+- **共享文档推迟**：`FORK-LEDGER.md` 台账与 `LESSONS.md` 推迟至合入前 rebase 或 Wave 收尾 PR 统一更新。
 - **Dogfood 门禁**：Wave 1 契约/主 UI 完成后可先本地试装，后续纯后端 Wave 统一在 Wave 收尾汇总一次 `bash fork/scripts/install-local-mac.sh <ver>`。
 ```

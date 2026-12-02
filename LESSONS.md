@@ -1,5 +1,3 @@
-<!-- reviewed-through: 73c12e6611 (2026-11-27) -->
-
 # Lessons from Fork Work (`davidlokus/t3code-lmx`)
 
 本文件记录本 Fork 在 Agent 编排开发、代码审查、本地真机验收与 CI/发版中真实踩过的坑，以及本应提前拦住它的规则。**动手改代码前先读一遍。**
@@ -68,7 +66,7 @@
 
 ## 8. 跨模型 Review 前先过本地编译与单测门禁，并区分已知上游 macOS 测试基线差异
 
-- **规则**：① 交给 `omp` 做 Group 3 只读跨模型 Review 前，Coordinator 必须先跑通 `vp fmt --check`、`vp lint`、`vp run --filter <affected> typecheck` 与受影响单测，绝不让高成本跨模型 Reviewer 当编译器用；迭代期先用局部 `typecheck` + 单测快循环，全绿后再跑一次完整 `vp run check:changed origin/lmx-lab`。② 启动 `hc` 后台子会话使用 `hc run --bg --name ...`（不是不存在的 `hc spawn`）。③ 遇到下表已知上游 macOS 基线测试差异时，先与干净 `origin/lmx-lab` 对照确认，严禁顺手修改无关上游测试脚手架。
+- **规则**：① 交给 `omp` 做 Group 3 只读跨模型 Review 前，Coordinator 必须先跑通 `vp fmt --check`、`vp lint`、`vp run --filter <affected> typecheck` 与受影响单测，绝不让高成本跨模型 Reviewer 当编译器用；迭代期先用局部 `typecheck` + 单测快循环，全绿后再跑一次 `fork-gates.md` 的推送前重门禁。② 启动 `hc` 后台子会话使用 `hc run --bg --name ...`（不是不存在的 `hc spawn`）。③ 遇到下表已知上游 macOS 基线测试差异时，先与干净 `origin/lmx-lab` 对照确认，严禁顺手修改无关上游测试脚手架。
 - **原因**：PR #11 Round 1 将未跑 `typecheck` 的测试文件交给 `omp` 审阅，导致 CRITICAL #1 消耗在 7 个本可 1 秒拦住的 TS 报错上；PR #12 迭代期因直接重跑全量 `check:changed` 浪费了多轮 50s+ 等待。
 - **已知上游 macOS 本地测试差异基线**：
   - `apps/web/src/components/ChatView.browser.test.tsx:872`（`a shortcut conditioned on rightPanelOpen sees the thread's open right panel`）：上游 `serverEnvironment.configProjection` 有 5 分钟 `idleTTL`，而 `apps/web/test/fakeEnvironment.ts` 在 `installFakeEnvironment` 时不会向活跃订阅者推送新 `keybindings`。Linux CI（`ubuntu-latest`）因默认 `mod+t === ctrl+t` 掩盖了该问题；macOS（`mod+t === Cmd+T`）仅单跑该用例通过，整文件连续跑会超时（在干净 `origin/lmx-lab` `c86d09f85b` 上稳定复现，Ubuntu `Fork CI` 绿灯）。

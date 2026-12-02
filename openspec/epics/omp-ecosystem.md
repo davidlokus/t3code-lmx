@@ -44,5 +44,5 @@
 ## 3. 并行低冲突合流约定
 
 - **i18n 单写者**：同一 Wave 内最多 1 个 PR 编辑 `apps/web/src/i18n/translations/*.json`（Wave 1 由 `feat/omp-ecosystem-wave1` 独占；Wave 2 由 `feat/omp-limits-budget` 独占；Wave 3 由 `feat/omp-orchestration-rich` 独占）。
-- **共享台账推迟**：`FORK.md` 文末「分叉改动台账」与 `LESSONS.md` 统一在各 PR 合并收尾或 Wave Closeout 同步更新，避免并行 PR 在根 Markdown 尾部冲突。
+- **共享台账推迟**：`FORK-LEDGER.md`「分叉改动台账」与 `LESSONS.md` 统一在各 PR 合并收尾或 Wave Closeout 同步更新，避免并行 PR 在根 Markdown 尾部冲突。
 - **Dogfood 门禁**：Wave 1 涉及设置表单、模型选项、Text Generation 与自更新体验，完成后在独立 worktree 执行 `bash fork/scripts/install-local-mac.sh <ver>` 真机验收；Wave 2 / Wave 3 各自在 Wave Closeout 汇总一次本地 DMG 真机验收。

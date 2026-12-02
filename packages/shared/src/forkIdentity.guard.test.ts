@@ -26,6 +26,10 @@ const repoFileExists = (relativePath: string) =>
     return yield* fs.exists(path.join(repoRoot, relativePath));
   });
 
+// Headroom absorbs small upstream AGENTS.md edits and a few new lesson lines. When the budget is hit,
+// move or compact text instead of raising it; a raise states its reason in the commit body.
+const EAGER_CONTEXT_BYTE_BUDGET = 65_000;
+
 it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
   it.effect("keeps fork identity isolated from official T3 Code defaults", () =>
     Effect.sync(() => {
@@ -124,6 +128,7 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
 
       for (const required of [
         "FORK.md",
+        "FORK-LEDGER.md",
         "LESSONS.md",
         ".github/workflows/fork-ci.yml",
         ".github/workflows/fork-release.yml",
@@ -166,6 +171,87 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
         forkRelease,
         'GITHUB_REPOSITORY: ""',
         "step-level GITHUB_REPOSITORY overrides are ignored by GitHub Actions runners",
+      );
+    }),
+  );
+
+  it.effect("keeps FORK.md macOS runner labels in sync with fork-release.yml build_mac_arm64", () =>
+    Effect.gen(function* () {
+      const forkRelease = yield* readRepoFile(".github/workflows/fork-release.yml");
+      const releaseRunner = forkRelease.match(
+        /^ {2}build_mac_arm64:[ \t]*\n(?:(?: {4}.*)?\n)*? {4}runs-on:[ \t]*["']?([\w.-]+)/m,
+      )?.[1];
+      assert.isDefined(
+        releaseRunner,
+        "cannot parse the job-level `runs-on` of `build_mac_arm64` in .github/workflows/fork-release.yml",
+      );
+
+      const forkDoc = yield* readRepoFile("FORK.md");
+      const docRunnerLabels = new Set(forkDoc.match(/\bmacos-\d+\b/g) ?? []);
+      assert.isAbove(
+        docRunnerLabels.size,
+        0,
+        `FORK.md must name the Fork Release runner label (fork-release.yml build_mac_arm64 runs-on ${releaseRunner})`,
+      );
+      for (const label of docRunnerLabels) {
+        assert.strictEqual(
+          label,
+          releaseRunner,
+          `FORK.md names stale runner label ${label}; fork-release.yml build_mac_arm64 runs-on ${releaseRunner}`,
+        );
+      }
+    }),
+  );
+
+  it.effect("keeps the sync baseline and divergence ledger in FORK-LEDGER.md, not FORK.md", () =>
+    Effect.gen(function* () {
+      const ledger = yield* readRepoFile("FORK-LEDGER.md");
+      assert.include(ledger, "## 分叉改动台账");
+      assert.include(ledger, "## 上游同步基线");
+
+      const forkDoc = yield* readRepoFile("FORK.md");
+      assert.notInclude(forkDoc, "## 分叉改动台账", "divergence ledger belongs in FORK-LEDGER.md");
+      assert.notInclude(
+        forkDoc,
+        "| PR / 分支",
+        "divergence ledger table belongs in FORK-LEDGER.md",
+      );
+      assert.notMatch(
+        forkDoc,
+        /^\| 日期\s*\| 上游基线/m,
+        "sync baseline table belongs in FORK-LEDGER.md",
+      );
+      assert.include(forkDoc, "FORK-LEDGER.md", "FORK.md must point agents at FORK-LEDGER.md");
+    }),
+  );
+
+  it.effect("keeps the CLAUDE.md eager agent context within EAGER_CONTEXT_BYTE_BUDGET", () =>
+    Effect.gen(function* () {
+      const claude = yield* readRepoFile("CLAUDE.md");
+      const imports = claude
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => /^@\S+$/.test(line))
+        .map((line) => line.slice(1));
+      assert.isAbove(imports.length, 0, "parsed zero `@<path>` import lines from CLAUDE.md");
+      assert.notInclude(
+        imports,
+        "FORK-LEDGER.md",
+        "FORK-LEDGER.md must stay out of the eager agent context",
+      );
+
+      const encoder = new TextEncoder();
+      const sizes = yield* Effect.forEach(["CLAUDE.md", ...imports], (file) =>
+        readRepoFile(file).pipe(
+          Effect.map((text) => ({ file, bytes: encoder.encode(text).byteLength })),
+        ),
+      );
+      const total = sizes.reduce((sum, { bytes }) => sum + bytes, 0);
+      const breakdown = sizes.map(({ file, bytes }) => `${file}: ${bytes}`).join(", ");
+      assert.isAtMost(
+        total,
+        EAGER_CONTEXT_BYTE_BUDGET,
+        `eager agent context is ${total} bytes, over EAGER_CONTEXT_BYTE_BUDGET ${EAGER_CONTEXT_BYTE_BUDGET} (${breakdown}); move or compact text instead of raising the budget`,
       );
     }),
   );

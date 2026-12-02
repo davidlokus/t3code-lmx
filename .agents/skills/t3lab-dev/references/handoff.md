@@ -34,7 +34,7 @@ For large features split into ≥ 2 PRs across sequential/parallel Waves:
 3. **Parallel Wave cap**: run at most **2–3 concurrent worktrees** per Wave, with one dedicated `hc` worker (`omp-<topic>`) per worktree and zero overlap across their File Ownership Fences.
 4. **Low-conflict merge discipline**:
    - **Single i18n writer per Wave**: at most **1 PR per Wave** edits `apps/web/src/i18n/translations/*.json`.
-   - **Defer shared ledgers**: defer `FORK.md`「分叉改动台账」and `LESSONS.md` edits until final pre-merge rebase or the Wave closeout PR so parallel PRs never collide on root markdown tails.
+   - **Defer shared ledgers**: defer `FORK-LEDGER.md`「分叉改动台账」and `LESSONS.md` edits until final pre-merge rebase or the Wave closeout PR so parallel PRs never collide on root markdown tails.
    - **Wave-level Dogfood**: run local macOS DMG overwrite install (`bash fork/scripts/install-local-mac.sh <ver>`) at **Wave closeout** rather than per pure-backend intermediate PR.
 
 ## 3. `hc` orchestration runbook

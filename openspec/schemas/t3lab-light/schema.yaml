@@ -31,10 +31,8 @@ artifacts:
       - Order groups by dependency.
       - Each task MUST include how to verify completion (a specific command, test file, or observable behavior).
       - Each implementation group MUST land its own unit/regression tests rather than deferring all tests to the end.
-      - Include a final `## Verification & Fork Closeout` group covering:
-        - `vp run check:changed origin/lmx-lab`
-        - `vp test run packages/shared/src/forkIdentity.guard.test.ts`
-        - Conditional gates when applicable (`vp run i18n:check`; desktop DMG build + `verify-mac-dmg.sh` + `smoke-desktop-app.ts` without `T3CODE_DESKTOP_UNTRUSTED_BUNDLE=true`)
+      - Keep the template's final `## Verification & Fork Closeout` group, covering:
+        - The Pre-Review / Pre-Push heavy gate plus any conditional gate that applies, with commands per `.agents/skills/t3lab-dev/references/fork-gates.md` (never set `T3CODE_DESKTOP_UNTRUSTED_BUNDLE=true`)
         - `Broken by hand` falsification for logic/bug fixes
         - Three-part audit evidence (`Verified`, `Broken by hand`, `Not tried`)
     requires:

@@ -32,5 +32,5 @@
 ## 3. 并行低冲突合流约定
 
 - **i18n 单写者**：同一 Wave 内最多 1 个 PR 编辑 `apps/web/src/i18n/translations/*.json`（Wave 1 由 PR 1 独占；Wave 2 仅 `feat/usage-sources-omp-cn` 改 `i18n`，PR 2a / 2b 纯后端 0 文案改动）。
-- **共享台账推迟**：并行 Wave 中 `FORK.md` 分叉改动台账与 `LESSONS.md` 推迟至合入前 rebase 或 Wave 收尾 PR 统一更新，避免并行冲突。
+- **共享台账推迟**：并行 Wave 中 `FORK-LEDGER.md` 分叉改动台账与 `LESSONS.md` 推迟至合入前 rebase 或 Wave 收尾 PR 统一更新，避免并行冲突。
 - **Dogfood 门禁**：Wave 1 完成后跑一次本地试装（`bash fork/scripts/install-local-mac.sh <ver>`）验收四视角 UI；Wave 2 / Wave 3 纯后端 PR 合并完再按 Wave 收尾汇总验收。
