@@ -49,7 +49,6 @@ import {
   GitBranchIcon,
   PinIcon,
   PinOffIcon,
-  SquarePenIcon,
   TerminalIcon,
   Undo2Icon,
   XIcon,
@@ -737,6 +736,8 @@ type SidebarThreadRowProps = {
   environmentMachine: EnvironmentMachineKind;
   project: EnvironmentProject | null;
   projectDisplayName: string | null;
+  // fork: the folder header already shows this branch, so matching checkout rows omit it.
+  folderCommonBranch?: string | null | undefined;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
   timestampFormat: TimestampFormat;
   onThreadClick: (event: ReactMouseEvent, threadRef: ScopedThreadRef) => void;
@@ -923,6 +924,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const showBranch = useSidebarOptionsStore((state) => state.showBranch);
   const showModel = useSidebarOptionsStore((state) => state.showModel);
   const showModeBadge = useSidebarOptionsStore((state) => state.showModeBadge);
+  const showFullAccessBadge = useSidebarOptionsStore((state) => state.showFullAccessBadge);
   const isRegeneratingTitle = thread.titleRegeneration != null;
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
   const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt);
@@ -1254,10 +1256,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       dimReadTitle &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
     props.isActive
-      ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
+      ? // fork: a restrained accent bar marks the open thread, inside the row's own box.
+        "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70 after:pointer-events-none after:absolute after:inset-y-2 after:left-0.5 after:w-0.5 after:rounded-full after:bg-foreground/50"
       : isSelected || props.sweepAction !== null
         ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
-        : hasUnsentDraft
+        : hasUnsentDraft && variantAction !== "unsettle"
           ? cn(draftSurfaceClassName, "text-sidebar-foreground")
           : dimReadTitle
             ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
@@ -1501,35 +1504,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
   );
 
-  const draftIndicator = hasUnsentDraft ? (
-    <SharedTooltipTrigger
-      render={
-        <span
-          role="img"
-          aria-label={gt("Unsent draft")}
-          data-testid={`sidebar-draft-indicator-${thread.id}`}
-          className="inline-flex shrink-0 items-center"
-        />
-      }
-      label={
-        <>
-          <T>Unsent draft</T>
-        </>
-      }
-    >
-      <SquarePenIcon aria-hidden className={draftPenClassName} />
-    </SharedTooltipTrigger>
-  ) : null;
   const compactModelName = formatCompactModelName(thread.modelSelection.model);
   const modeBadges = resolveSidebarModeBadges({
     showModeBadge,
+    showFullAccessBadge,
     interactionMode: thread.interactionMode,
     runtimeMode: thread.runtimeMode,
   });
   const branchOrWorktreeLabel =
     checkoutThread.branch ?? formatCompactWorktreeLabel(checkoutThread.worktreePath);
-  const visibleBranch = showBranch ? branchOrWorktreeLabel : null;
   const isWorktree = checkoutThread.worktreePath !== null;
+  // fork: a mismatched or worktree branch stays on the row even when the folder header lifts it.
+  const visibleBranch = !showBranch
+    ? null
+    : !isWorktree &&
+        branchMismatch === null &&
+        props.folderCommonBranch != null &&
+        branchOrWorktreeLabel === props.folderCommonBranch
+      ? null
+      : branchOrWorktreeLabel;
   const environmentIcon = (
     <EnvironmentMachineIcon
       aria-hidden
@@ -1677,10 +1670,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             className={cn(
               "flex items-center gap-1.5 text-secondary-label text-xs",
+              branchMismatch && "text-warning-foreground",
               sidebarRowItemFlexClassName(token, titleStretches),
             )}
           >
-            {worktreeIndicator}
+            {isWorktree ? (
+              worktreeIndicator
+            ) : (
+              <GitBranchIcon
+                aria-hidden
+                className={cn(
+                  "size-3 shrink-0",
+                  branchMismatch ? "text-warning-foreground" : "text-icon-muted",
+                )}
+              />
+            )}
             <span className="flex min-w-0">{branchName}</span>
           </span>
         );
@@ -1706,7 +1710,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   "min-w-0 truncate rounded-sm px-1 py-px text-3xs font-medium leading-none",
                   badge === "plan"
                     ? "bg-info/12 text-info-foreground dark:bg-info/16"
-                    : "bg-warning/15 text-warning-foreground",
+                    : "border border-sidebar-border/60 bg-sidebar-row-hover text-sidebar-muted-foreground",
                 )}
               >
                 {badge === "plan" ? (
@@ -1719,7 +1723,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {showModel && compactModelName !== null ? (
               <span
                 aria-hidden
-                className="min-w-0 max-w-20 truncate font-mono text-2xs text-muted-foreground/80"
+                className="min-w-0 max-w-28 truncate font-mono text-2xs text-muted-foreground/80"
               >
                 {compactModelName}
               </span>
@@ -1862,7 +1866,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
+          // fork: settled rows are a denser history list.
+          !inFolder && "[contain-intrinsic-size:auto_--spacing(8)]",
           renderFolderSecondRow && "[contain-intrinsic-size:auto_--spacing(13.5)]",
+          // fork: folder rows hang off a 1px tree rail centered under the folder icon.
+          inFolder &&
+            "relative ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-4.5 before:w-px before:bg-sidebar-border/45",
+          inFolder && sortable?.isDragging && "before:hidden",
           sortable?.isDragging && "relative z-20",
         )}
       >
@@ -1884,10 +1894,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 rowSurfaceClassName,
                 inFolder
                   ? cn(
-                      "flex flex-col justify-center ps-3 pe-2.5 py-1.5",
+                      "flex flex-col justify-center ps-1 pe-2 py-1.5",
                       !renderFolderSecondRow && "min-h-9",
                     )
-                  : "flex h-9 items-center gap-2 px-2.5",
+                  : "flex h-8 items-center gap-1.5 px-2",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1900,11 +1910,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           }
         >
           {inFolder ? (
-            <div className="flex min-w-0 items-start gap-1.5">
+            <div className="flex min-w-0 items-start gap-1">
               <SidebarStatusLane kind={statusLaneKind} threadId={thread.id} className="h-5" />
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex h-5 min-w-0 items-center gap-1.5">
-                  {draftIndicator}
                   {title}
                   {renderFolderSecondRow ? titleLineItems : titleLineIcons}
                   {pinIndicator}
@@ -2050,13 +2059,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   <ProjectFavicon project={props.project} className="size-4" />
                 ) : null}
               </span>
-              {draftIndicator}
               {title}
               {props.environmentLabel !== null ? (
                 <SidebarCompactHostPill
                   label={props.environmentLabel}
                   machineKind={props.environmentMachine}
                 />
+              ) : null}
+              {props.projectDisplayName ? (
+                <span
+                  data-slot="sidebar-slim-project-name"
+                  className="min-w-0 max-w-14 shrink-[2] truncate text-2xs text-sidebar-muted-foreground/55"
+                >
+                  {props.projectDisplayName}
+                </span>
               ) : null}
               <span aria-hidden className="inline-flex shrink-0 items-center">
                 {providerStackNode}
@@ -2224,7 +2240,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 LINE_BADGE_ROOM_CLASS_NAME,
               )}
             >
-              {draftIndicator}
               {renderLine("top", topTokens.slice(0, leadingTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the
                   label for the wider row controls. */}
