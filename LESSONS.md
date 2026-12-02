@@ -1,5 +1,3 @@
-<!-- reviewed-through: 73c12e6611 (2026-11-27) -->
-
 # Lessons from Fork Work (`davidlokus/t3code-lmx`)
 
 本文件记录本 Fork 在 Agent 编排开发、代码审查、本地真机验收与 CI/发版中真实踩过的坑，以及本应提前拦住它的规则。**动手改代码前先读一遍。**

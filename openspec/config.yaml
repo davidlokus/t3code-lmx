@@ -31,5 +31,5 @@ operations:
       - "[auto / apply.completed] 先用局部 typecheck/test 快循环，通过后统一跑一次 check:changed，并按 FORK.md 输出三段式审计证据：Verified、Broken by hand、Not tried。"
   archive:
     guidance:
-      - "[suggest / archive.before] 若本次变更引入、调整或移除长期分叉能力，询问是否同步更新 FORK.md 文末「分叉改动台账」（并行 Wave PR 可推迟到合入前 rebase 或 Wave 收尾 PR）。"
-      - "[auto / archive.completed] 显式复盘本次实施/Review/真机验收是否产生新教训，提炼 0–2 条记入 LESSONS.md 并推进 reviewed-through（若无则显式写无新教训；同类 ≥ 2 次升级为 FORK.md 硬条款并下沉守卫测试）；PR 合入后用 node fork/scripts/worktree-task.mjs close <topic> 回收 worktree。"
+      - "[suggest / archive.before] 若本次变更引入、调整或移除长期分叉能力，询问是否同步更新 FORK-LEDGER.md「分叉改动台账」（并行 Wave PR 可推迟到合入前 rebase 或 Wave 收尾 PR）。"
+      - "[auto / archive.completed] 显式复盘本次实施/Review/真机验收是否产生新教训，提炼 0–2 条记入 LESSONS.md（若无则显式写无新教训；同类 ≥ 2 次升级为 FORK.md 硬条款并下沉守卫测试）；PR 合入后用 node fork/scripts/worktree-task.mjs close <topic> 回收 worktree。"
