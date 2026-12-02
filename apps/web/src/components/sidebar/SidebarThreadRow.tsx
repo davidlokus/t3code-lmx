@@ -1954,8 +1954,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                           hasHoverActions &&
                             !isWoke &&
                             rightSignal.kind !== "loud-pill" &&
-                            "group-any-hover/sidebar-row:opacity-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0",
-                          snoozeMenuOpen && "opacity-0",
+                            "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:opacity-0 group-has-[:focus-visible]/sidebar-status-slot:pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:opacity-0",
+                          snoozeMenuOpen && "pointer-events-none opacity-0",
                         )}
                       >
                         {sharedRightSignal}
