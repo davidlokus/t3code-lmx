@@ -1,5 +1,5 @@
 import { formatCount, formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
-import { T, useGT, useLocale } from "gt-react";
+import { T, useGT, useLocale, plural, part } from "gt-react";
 import { FlameIcon } from "lucide-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -99,21 +99,18 @@ export function UsageKpiCards({
 
   const costSourceLabel =
     kpis.providerReportedShare > 0 && kpis.modelPricedShare > 0
-      ? gt("Reported {reported} · Est. {estimated}", {
-          reported: formatPercent(kpis.providerReportedShare, 0),
-          estimated: formatPercent(kpis.modelPricedShare, 0),
-        })
+      ? gt`Reported ${{ reported: formatPercent(kpis.providerReportedShare, 0) }} · Est. ${{ estimated: formatPercent(kpis.modelPricedShare, 0) }}`
       : kpis.providerReportedShare > 0
-        ? gt("Provider reported")
+        ? gt`Provider reported`
         : kpis.modelPricedShare > 0
-          ? gt("API estimate")
+          ? gt`API estimate`
           : kpis.unpricedShare > 0
-            ? gt("Unpriced")
-            : gt("API estimate");
+            ? gt`Unpriced`
+            : gt`API estimate`;
 
   return (
     <section
-      aria-label={gt("Usage key metrics")}
+      aria-label={gt`Usage key metrics`}
       data-testid="usage-kpi-cards"
       className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
     >
@@ -143,8 +140,8 @@ export function UsageKpiCards({
               </TooltipTrigger>
               <TooltipPopup side="top">
                 {primaryDelta.percentChange === null
-                  ? gt("No baseline usage in previous period")
-                  : gt("Previous period: {value}", { value: previousFormatted ?? "-" })}
+                  ? gt`No baseline usage in previous period`
+                  : gt`Previous period: ${{ value: previousFormatted ?? "-" }}`}
               </TooltipPopup>
             </Tooltip>
           ) : null}
@@ -170,15 +167,13 @@ export function UsageKpiCards({
                   onClick={onOpenModelPrices}
                   className="cursor-pointer rounded bg-warning/15 px-1.5 py-0.5 font-medium text-warning-foreground transition-colors outline-none hover:bg-warning/25 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
                 >
-                  {gt("{share} records unpriced · Set price", {
-                    share: formatPercent(kpis.unpricedShare, 0),
-                  })}
+                  {gt`${{ share: formatPercent(kpis.unpricedShare, 0) }} records unpriced · Set price`}
                 </button>
               ) : null}
             </>
           ) : (
             <span className="tabular-nums">
-              {gt("Est. {cost}", { cost: formatUsd(kpis.costUsd, locale) })}
+              {gt`Est. ${{ cost: formatUsd(kpis.costUsd, locale) }}`}
             </span>
           )}
         </div>
@@ -196,7 +191,7 @@ export function UsageKpiCards({
                 className="cursor-pointer truncate text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
               >
                 {budgetStatus.periodKind === "daily" ? <T>Daily budget</T> : <T>Monthly budget</T>}
-                {budgetStatus.scope === "reportedOnly" ? ` · ${gt("Reported")}` : ""}
+                {budgetStatus.scope === "reportedOnly" ? ` · ${gt`Reported`}` : ""}
               </button>
               <span
                 className={cn(
@@ -240,26 +235,19 @@ export function UsageKpiCards({
                 <FlameIcon className="size-3" aria-hidden />
                 <span>
                   {streak.reachesWindowStart
-                    ? gt("{days}+d streak", { days: streak.currentDays })
-                    : gt("{days}d streak", { days: streak.currentDays })}
+                    ? gt`${{ days: streak.currentDays }}+d streak`
+                    : gt`${{ days: streak.currentDays }}d streak`}
                 </span>
               </TooltipTrigger>
               <TooltipPopup side="top">
                 <div className="flex flex-col gap-0.5 text-xs">
                   <span>
                     {streak.reachesWindowStart
-                      ? gt("Streak reaches the start of this window ({days}+ days)", {
-                          days: streak.currentDays,
-                        })
-                      : gt("Current streak: {days} consecutive days", {
-                          days: streak.currentDays,
-                        })}
+                      ? gt`Streak reaches the start of this window (${{ days: streak.currentDays }}+ days)`
+                      : gt`Current streak: ${{ days: streak.currentDays }} consecutive days`}
                   </span>
                   <span className="text-muted-foreground">
-                    {gt("Longest in window: {longest}d · Active days: {active}", {
-                      longest: streak.longestDays,
-                      active: streak.activeDays,
-                    })}
+                    {gt`Longest in window: ${{ longest: streak.longestDays }}d · Active days: ${{ active: streak.activeDays }}`}
                   </span>
                 </div>
               </TooltipPopup>
@@ -277,15 +265,12 @@ export function UsageKpiCards({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted-foreground tabular-nums">
           <span>
             {kpis.costPerMillionTokens !== null
-              ? gt("{rate}/1M tok", { rate: formatUsd(kpis.costPerMillionTokens, locale) })
+              ? gt`${{ rate: formatUsd(kpis.costPerMillionTokens, locale) }}/1M tok`
               : "-"}
           </span>
           <span aria-hidden>·</span>
           <span>
-            {gt("{count, plural, one {{formatted} session} other {{formatted} sessions}}", {
-              count: kpis.sessions,
-              formatted: formatCount(kpis.sessions, locale),
-            })}
+            {gt`${plural({ count: kpis.sessions }, { one: part`${{ formatted: formatCount(kpis.sessions, locale) }} session`, other: part`${{ formatted: formatCount(kpis.sessions, locale) }} sessions` })}`}
           </span>
         </div>
       </div>
@@ -307,7 +292,7 @@ export function UsageKpiCards({
         </p>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted-foreground tabular-nums">
           <span>
-            {gt("Saved {amount}", { amount: formatUsd(kpis.cacheSavingsUsd, locale) })}
+            {gt`Saved ${{ amount: formatUsd(kpis.cacheSavingsUsd, locale) }}`}
             {kpis.cacheSavingsUsd > 0 &&
             kpis.cacheSavingsMultiplier !== null &&
             kpis.cacheSavingsMultiplier > 1.05
@@ -316,10 +301,7 @@ export function UsageKpiCards({
           </span>
           <span aria-hidden>·</span>
           <span>
-            {gt("R {read} · W {write}", {
-              read: formatTokens(kpis.cachedInputTokens),
-              write: formatTokens(kpis.cacheCreationTokens),
-            })}
+            {gt`R ${{ read: formatTokens(kpis.cachedInputTokens) }} · W ${{ write: formatTokens(kpis.cacheCreationTokens) }}`}
           </span>
         </div>
       </div>
@@ -342,10 +324,7 @@ export function UsageKpiCards({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted-foreground tabular-nums">
           {kpis.reasoningTokens > 0 ? (
             <span data-testid="usage-kpi-reasoning">
-              {gt("Reasoning {tokens} ({share})", {
-                tokens: formatTokens(kpis.reasoningTokens),
-                share: kpis.reasoningShare !== null ? formatPercent(kpis.reasoningShare, 0) : "0%",
-              })}
+              {gt`Reasoning ${{ tokens: formatTokens(kpis.reasoningTokens) }} (${{ share: kpis.reasoningShare !== null ? formatPercent(kpis.reasoningShare, 0) : "0%" }})`}
             </span>
           ) : (
             <span>
@@ -356,7 +335,7 @@ export function UsageKpiCards({
             <>
               <span aria-hidden>·</span>
               <span className="text-warning-foreground">
-                {gt("Speed +{amount}", { amount: formatUsd(kpis.speedPremiumUsd, locale) })}
+                {gt`Speed +${{ amount: formatUsd(kpis.speedPremiumUsd, locale) }}`}
               </span>
             </>
           ) : null}

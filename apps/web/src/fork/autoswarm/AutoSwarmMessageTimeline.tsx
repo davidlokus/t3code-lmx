@@ -1,5 +1,5 @@
 import type { AutoswarmMessageDeliveryState, AutoswarmMessageSummary } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
   AlertCircleIcon,
   ArrowRightIcon,
@@ -10,11 +10,11 @@ import {
 import { Badge } from "~/components/ui/badge";
 import { AutoswarmRelativeTime } from "./AutoSwarmStatusBadge";
 
-const DELIVERY_LABELS: Record<AutoswarmMessageDeliveryState, string> = {
-  queued: msg("Queued", { $context: "AutoSwarm message delivery state" }),
-  submitted: msg("Submitted", { $context: "AutoSwarm message delivery state" }),
-  delivered: msg("Delivered", { $context: "AutoSwarm message delivery state" }),
-  needs_attention: msg("Needs attention", { $context: "AutoSwarm message delivery state" }),
+const DELIVERY_LABELS: Record<AutoswarmMessageDeliveryState, string | Msg> = {
+  queued: msg({ context: "AutoSwarm message delivery state" })`Queued`,
+  submitted: msg({ context: "AutoSwarm message delivery state" })`Submitted`,
+  delivered: msg({ context: "AutoSwarm message delivery state" })`Delivered`,
+  needs_attention: msg({ context: "AutoSwarm message delivery state" })`Needs attention`,
 };
 
 function deliveryBadgeVariant(
@@ -87,7 +87,7 @@ export function AutoSwarmMessageTimeline({
   return (
     <ol
       data-testid="autoswarm-message-timeline"
-      aria-label={gt("Peer-to-peer messages")}
+      aria-label={gt`Peer-to-peer messages`}
       className="flex flex-col gap-2.5 p-3"
     >
       {messages.map((message) => {
@@ -142,9 +142,7 @@ export function AutoSwarmMessageTimeline({
             {message.replyTo ? (
               <div className="flex items-center gap-1 text-2xs text-muted-foreground">
                 <CornerDownRightIcon aria-hidden className="size-3 shrink-0" />
-                <span className="font-mono">
-                  {gt("Reply to {messageId}", { messageId: message.replyTo })}
-                </span>
+                <span className="font-mono">{gt`Reply to ${{ messageId: message.replyTo }}`}</span>
               </div>
             ) : null}
 

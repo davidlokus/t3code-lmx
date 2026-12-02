@@ -390,11 +390,11 @@ export function UsageTrendChart({
           <h2 className="text-sm font-medium text-foreground">
             {resolution === "hour"
               ? metric === "tokens"
-                ? gt("Hourly processed tokens")
-                : gt("Hourly cost")
+                ? gt`Hourly processed tokens`
+                : gt`Hourly cost`
               : metric === "tokens"
-                ? gt("Daily processed tokens")
-                : gt("Daily cost")}
+                ? gt`Daily processed tokens`
+                : gt`Daily cost`}
           </h2>
           {lockedPeriod !== null ? (
             <button
@@ -403,12 +403,12 @@ export function UsageTrendChart({
               onClick={() => onToggleLockedPeriod(lockedPeriod)}
               className="cursor-pointer rounded-full bg-info/12 px-2 py-0.5 text-2xs font-medium text-info-foreground transition-colors outline-none hover:bg-info/20 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              {gt("Pinned: {period} ×", { period: formatTooltipPeriod(lockedPeriod) })}
+              {gt`Pinned: ${{ period: formatTooltipPeriod(lockedPeriod) }} ×`}
             </button>
           ) : null}
         </div>
         <ToggleGroup
-          aria-label={gt("Chart style")}
+          aria-label={gt`Chart style`}
           variant="segmented"
           value={[chartMode]}
           onValueChange={(next) => {
@@ -445,7 +445,7 @@ export function UsageTrendChart({
             ref={plotRef}
             role="group"
             tabIndex={0}
-            aria-label={gt("Usage trend chart; use arrow keys and Enter to pin a bucket")}
+            aria-label={gt`Usage trend chart; use arrow keys and Enter to pin a bucket`}
             className="relative min-h-56 flex-1 cursor-pointer rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             onMouseMove={handleMove}
             onMouseLeave={() => {
@@ -616,15 +616,15 @@ export function UsageTrendChart({
             <caption>
               {resolution === "hour"
                 ? metric === "tokens"
-                  ? gt("Hourly processed tokens by provider")
-                  : gt("Hourly cost by provider")
+                  ? gt`Hourly processed tokens by provider`
+                  : gt`Hourly cost by provider`
                 : metric === "tokens"
-                  ? gt("Daily processed tokens by provider")
-                  : gt("Daily cost by provider")}
+                  ? gt`Daily processed tokens by provider`
+                  : gt`Daily cost by provider`}
             </caption>
             <thead>
               <tr>
-                <th scope="col">{resolution === "hour" ? gt("Hour") : gt("Day")}</th>
+                <th scope="col">{resolution === "hour" ? gt`Hour` : gt`Day`}</th>
                 {providers.map((provider) => (
                   <th key={provider} scope="col">
                     {PROVIDER_PRESENTATION[provider].label}

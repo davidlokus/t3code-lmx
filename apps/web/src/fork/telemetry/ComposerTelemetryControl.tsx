@@ -22,7 +22,7 @@ import {
   Minimize2Icon,
 } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { T, useGT, useLocale, useMessages } from "gt-react";
+import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 
 import { ComposerControl, type ComposerControlSize } from "~/components/chat/ComposerControl";
 import { useComposerMenuProps } from "~/components/chat/composerEventScope";
@@ -364,13 +364,13 @@ function SubagentContextCardBody(props: {
   if (totalTokens !== undefined) {
     statBits.push({
       key: "tokens",
-      label: gt("Total {tokens}", { tokens: formatTokenCount(totalTokens) }),
+      label: gt`Total ${{ tokens: formatTokenCount(totalTokens) }}`,
     });
   }
   if (cacheRate !== null) {
     statBits.push({
       key: "cache",
-      label: gt("Cache {percent}", { percent: formatPercent(cacheRate) }),
+      label: gt`Cache ${{ percent: formatPercent(cacheRate) }}`,
     });
   }
   if (speed !== null) {
@@ -382,9 +382,7 @@ function SubagentContextCardBody(props: {
   if (statBits.length < 3 && usage?.toolUses !== undefined && usage.toolUses > 0) {
     statBits.push({
       key: "tools",
-      label: gt("{count, plural, one {{count} tool} other {{count} tools}}", {
-        count: usage.toolUses,
-      }),
+      label: gt`${plural({ count: usage.toolUses }, { one: part`${{ count: usage.toolUses }} tool`, other: part`${{ count: usage.toolUses }} tools` })}`,
     });
   }
   if (statBits.length === 0 && agent.durationMs !== null) {
@@ -588,19 +586,19 @@ function ComposerTelemetryPopoverContent(props: {
   const bucketLabel = (key: BreakdownBucketKey): string => {
     switch (key) {
       case "messages":
-        return gt("Messages", { $context: "context breakdown bucket" });
+        return gt({ context: "context breakdown bucket" })`Messages`;
       case "systemBase":
         return contextBreakdown?.hasCompaction
-          ? gt("Compaction base", { $context: "context breakdown bucket" })
-          : gt("System base", { $context: "context breakdown bucket" });
+          ? gt({ context: "context breakdown bucket" })`Compaction base`
+          : gt({ context: "context breakdown bucket" })`System base`;
       case "tools":
-        return gt("Tools", { $context: "context breakdown bucket" });
+        return gt({ context: "context breakdown bucket" })`Tools`;
       case "mcpTools":
-        return gt("MCP tools", { $context: "context breakdown bucket" });
+        return gt({ context: "context breakdown bucket" })`MCP tools`;
       case "subagents":
-        return gt("Subagents", { $context: "context breakdown bucket" });
+        return gt({ context: "context breakdown bucket" })`Subagents`;
       case "remaining":
-        return gt("Remaining space", { $context: "context breakdown bucket" });
+        return gt({ context: "context breakdown bucket" })`Remaining space`;
     }
   };
 
@@ -650,7 +648,7 @@ function ComposerTelemetryPopoverContent(props: {
           <Button
             size="icon-xs"
             variant="ghost-muted"
-            aria-label={gt("Hide composer telemetry ring")}
+            aria-label={gt`Hide composer telemetry ring`}
             data-testid="composer-telemetry-hide"
             onClick={() => {
               props.onHideRing();
@@ -661,7 +659,7 @@ function ComposerTelemetryPopoverContent(props: {
       >
         <EyeOffIcon aria-hidden />
       </TooltipTrigger>
-      <TooltipPopup side="top">{gt("Hide composer telemetry ring")}</TooltipPopup>
+      <TooltipPopup side="top">{gt`Hide composer telemetry ring`}</TooltipPopup>
     </Tooltip>
   );
 
@@ -673,7 +671,7 @@ function ComposerTelemetryPopoverContent(props: {
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
         <div
           role="tablist"
-          aria-label={gt("Telemetry view")}
+          aria-label={gt`Telemetry view`}
           className="inline-flex rounded-lg bg-muted/65 p-0.5"
         >
           <button
@@ -723,12 +721,8 @@ function ComposerTelemetryPopoverContent(props: {
                         className="text-sm font-semibold text-foreground tabular-nums"
                       >
                         {contextBreakdown.usedPercentage !== null
-                          ? gt("Used {percent}", {
-                              percent: formatPercent(contextBreakdown.usedPercentage),
-                            })
-                          : gt("Used {tokens}", {
-                              tokens: formatTokenCount(contextBreakdown.usedTokens),
-                            })}
+                          ? gt`Used ${{ percent: formatPercent(contextBreakdown.usedPercentage) }}`
+                          : gt`Used ${{ tokens: formatTokenCount(contextBreakdown.usedTokens) }}`}
                       </span>
                       {contextBreakdown.over200k ? (
                         <span className="rounded bg-warning/15 px-1 py-0.5 text-3xs font-semibold text-warning-foreground tabular-nums">
@@ -748,14 +742,8 @@ function ComposerTelemetryPopoverContent(props: {
                     aria-label={
                       contextBreakdown.maxTokens !== null &&
                       contextBreakdown.usedPercentage !== null
-                        ? gt("Context window {percent} used, {used} of {max} tokens", {
-                            percent: formatPercent(contextBreakdown.usedPercentage),
-                            used: formatTokenCount(contextBreakdown.usedTokens),
-                            max: formatTokenCount(contextBreakdown.maxTokens),
-                          })
-                        : gt("Context window {used} tokens used", {
-                            used: formatTokenCount(contextBreakdown.usedTokens),
-                          })
+                        ? gt`Context window ${{ percent: formatPercent(contextBreakdown.usedPercentage) }} used, ${{ used: formatTokenCount(contextBreakdown.usedTokens) }} of ${{ max: formatTokenCount(contextBreakdown.maxTokens) }} tokens`
+                        : gt`Context window ${{ used: formatTokenCount(contextBreakdown.usedTokens) }} tokens used`
                     }
                     className="relative flex h-2 w-full overflow-hidden rounded-full bg-muted/80"
                   >
@@ -973,17 +961,17 @@ function ComposerTelemetryPopoverContent(props: {
             <div className="flex flex-col gap-0.5">
               <StatRow
                 testId="composer-telemetry-stat-turns"
-                label={gt("Turns / steps")}
+                label={gt`Turns / steps`}
                 value={`${session.turns} / ${session.steps}`}
               />
               <StatRow
                 testId="composer-telemetry-stat-total-tokens"
-                label={gt("Total tokens")}
+                label={gt`Total tokens`}
                 value={formatTokenCount(mainTotalTokens)}
               />
               <StatRow
                 testId="composer-telemetry-stat-cost"
-                label={isReferenceCost ? gt("API reference cost") : gt("Session cost")}
+                label={isReferenceCost ? gt`API reference cost` : gt`Session cost`}
                 value={
                   typeof session.cost.amount === "number" &&
                   typeof session.cost.currency === "string"
@@ -993,17 +981,17 @@ function ComposerTelemetryPopoverContent(props: {
               />
               <StatRow
                 testId="composer-telemetry-stat-avg-speed"
-                label={gt("Average speed")}
+                label={gt`Average speed`}
                 value={formatSpeed(session.speed.average)}
               />
               <StatRow
                 testId="composer-telemetry-stat-peak-speed"
-                label={gt("Peak speed")}
+                label={gt`Peak speed`}
                 value={formatSpeed(session.speed.peak)}
               />
               <StatRow
                 testId="composer-telemetry-stat-latest-speed"
-                label={gt("Latest speed")}
+                label={gt`Latest speed`}
                 value={
                   session.speed.liveTurnOutputTokens !== null &&
                   session.speed.liveTurnStartedAtMs !== null ? (
@@ -1019,12 +1007,12 @@ function ComposerTelemetryPopoverContent(props: {
               />
               <StatRow
                 testId="composer-telemetry-stat-cache-hit"
-                label={gt("Cache hit rate")}
+                label={gt`Cache hit rate`}
                 value={formatPercent(session.cache.hitRate)}
               />
               <StatRow
                 testId="composer-telemetry-stat-cache-status"
-                label={gt("Cache status")}
+                label={gt`Cache status`}
                 value={
                   session.cache.expiresAtMs !== null ? (
                     <LiveCacheCountdownValue expiresAtMs={session.cache.expiresAtMs} />
@@ -1066,34 +1054,34 @@ function ComposerTelemetryPopoverContent(props: {
                   <StatRow
                     indented
                     testId="composer-telemetry-stat-input"
-                    label={gt("Input", { $context: "uncached input token count" })}
+                    label={gt({ context: "uncached input token count" })`Input`}
                     value={formatTokenCount(session.cumulativeTokens.uncachedInput)}
                   />
                   <StatRow
                     indented
                     testId="composer-telemetry-stat-cache-read"
-                    label={gt("Cache read")}
+                    label={gt`Cache read`}
                     value={formatTokenCount(session.cumulativeTokens.cacheRead)}
                   />
                   {session.cumulativeTokens.cacheWrite > 0 ? (
                     <StatRow
                       indented
                       testId="composer-telemetry-stat-cache-write"
-                      label={gt("Cache write")}
+                      label={gt`Cache write`}
                       value={formatTokenCount(session.cumulativeTokens.cacheWrite)}
                     />
                   ) : null}
                   <StatRow
                     indented
                     testId="composer-telemetry-stat-output"
-                    label={gt("Output", { $context: "output token count" })}
+                    label={gt({ context: "output token count" })`Output`}
                     value={formatTokenCount(session.cumulativeTokens.output)}
                   />
                   {session.cumulativeTokens.reasoning > 0 ? (
                     <StatRow
                       indented
                       testId="composer-telemetry-stat-reasoning"
-                      label={gt("Reasoning tokens")}
+                      label={gt`Reasoning tokens`}
                       value={formatTokenCount(session.cumulativeTokens.reasoning)}
                     />
                   ) : null}
@@ -1101,20 +1089,20 @@ function ComposerTelemetryPopoverContent(props: {
                     <StatRow
                       indented
                       testId="composer-telemetry-stat-requests"
-                      label={gt("Requests")}
+                      label={gt`Requests`}
                       value={session.counts.requests}
                     />
                   ) : null}
                   <StatRow
                     indented
                     testId="composer-telemetry-stat-errors"
-                    label={gt("Errors")}
+                    label={gt`Errors`}
                     value={session.counts.errors}
                   />
                   <StatRow
                     indented
                     testId="composer-telemetry-stat-tools"
-                    label={gt("Tool calls")}
+                    label={gt`Tool calls`}
                     value={session.counts.toolCalls}
                   />
                 </div>
@@ -1124,7 +1112,7 @@ function ComposerTelemetryPopoverContent(props: {
             <div className="flex flex-col gap-0.5 border-t border-border/60 pt-2">
               <StatRow
                 testId="composer-telemetry-stat-model-time"
-                label={gt("Model time")}
+                label={gt`Model time`}
                 value={
                   session.timing.activeRunStartedAtMs !== null ? (
                     <LiveModelDurationValue
@@ -1141,12 +1129,12 @@ function ComposerTelemetryPopoverContent(props: {
               />
               <StatRow
                 testId="composer-telemetry-stat-tool-time"
-                label={gt("Tool time")}
+                label={gt`Tool time`}
                 value={formatHudCompactDuration(session.timing.toolDurationMs, m)}
               />
               <StatRow
                 testId="composer-telemetry-stat-ttft"
-                label={gt("First token latency")}
+                label={gt`First token latency`}
                 value={
                   session.timing.ttftMs !== null
                     ? formatHudCompactDuration(session.timing.ttftMs, m)
@@ -1172,14 +1160,14 @@ function ComposerTelemetryPopoverContent(props: {
                 {session.subagentSummary.totalTokens !== null ? (
                   <StatRow
                     testId="composer-telemetry-subagent-tokens"
-                    label={gt("Subagent tokens")}
+                    label={gt`Subagent tokens`}
                     value={formatTokenCount(session.subagentSummary.totalTokens)}
                   />
                 ) : null}
                 {combinedTotalTokens !== null ? (
                   <StatRow
                     testId="composer-telemetry-combined-tokens"
-                    label={gt("Total with subagents")}
+                    label={gt`Total with subagents`}
                     value={formatTokenCount(combinedTotalTokens)}
                   />
                 ) : null}
@@ -1187,28 +1175,28 @@ function ComposerTelemetryPopoverContent(props: {
                 session.subagentSummary.toolUses !== null ? (
                   <StatRow
                     testId="composer-telemetry-subagent-ops"
-                    label={gt("Requests / tool calls")}
+                    label={gt`Requests / tool calls`}
                     value={`${session.subagentSummary.requests ?? "–"} / ${session.subagentSummary.toolUses ?? "–"}`}
                   />
                 ) : null}
                 {subagentCacheHitRate !== null ? (
                   <StatRow
                     testId="composer-telemetry-subagent-cache"
-                    label={gt("Subagent cache hit")}
+                    label={gt`Subagent cache hit`}
                     value={formatWholePercent(subagentCacheHitRate)}
                   />
                 ) : null}
                 {session.subagentSummary.costUsd !== null ? (
                   <StatRow
                     testId="composer-telemetry-subagent-cost"
-                    label={gt("Subagent cost")}
+                    label={gt`Subagent cost`}
                     value={formatCurrency(session.subagentSummary.costUsd, "USD", locale)}
                   />
                 ) : null}
                 {combinedCostUsd !== null ? (
                   <StatRow
                     testId="composer-telemetry-combined-cost"
-                    label={gt("Total cost with subagents")}
+                    label={gt`Total cost with subagents`}
                     value={formatCurrency(combinedCostUsd, "USD", locale)}
                   />
                 ) : null}
@@ -1253,15 +1241,11 @@ function ComposerTelemetryControlInner(props: ComposerTelemetryControlProps) {
       ? formatPercent(usedPercentage)
       : usedTokens !== null
         ? formatTokenCount(usedTokens)
-        : gt("{count, plural, one {{count} turn} other {{count} turns}}", {
-            count: deliveredTurnCount,
-          });
+        : gt`${plural({ count: deliveredTurnCount }, { one: part`${{ count: deliveredTurnCount }} turn`, other: part`${{ count: deliveredTurnCount }} turns` })}`;
   const ariaLabel =
     usedPercentage !== null
-      ? gt("Context window {percent} used, open telemetry", {
-          percent: formatPercent(usedPercentage),
-        })
-      : gt("Open context and session telemetry");
+      ? gt`Context window ${{ percent: formatPercent(usedPercentage) }} used, open telemetry`
+      : gt`Open context and session telemetry`;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -1284,7 +1268,7 @@ function ComposerTelemetryControlInner(props: ComposerTelemetryControlProps) {
           <TelemetryRingSvg percent={usedPercentage} tone={usageTone} />
           <span data-composer-control-label>{compactLabel}</span>
         </TooltipTrigger>
-        <TooltipPopup side="top">{gt("Context window & session stats")}</TooltipPopup>
+        <TooltipPopup side="top">{gt`Context window & session stats`}</TooltipPopup>
       </Tooltip>
       <PopoverPopup
         side="top"

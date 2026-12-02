@@ -165,7 +165,7 @@ const PROVIDER_LOOKUP = (() => {
   return map;
 })();
 
-const UNKNOWN_PROVIDER_LABEL = msg("Unknown", { $context: "unknown AutoSwarm provider name" });
+const UNKNOWN_PROVIDER_LABEL = msg({ context: "unknown AutoSwarm provider name" })`Unknown`;
 
 function fallbackLabel(raw: string, resolve: MessageResolver): string {
   const cleaned = raw.trim();

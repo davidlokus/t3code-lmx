@@ -25,15 +25,15 @@ import { useHudOptionsStore } from "./hudOptionsStore";
 function categoryLabel(key: HudSystemCategoryKey, gt: ReturnType<typeof useGT>): string {
   switch (key) {
     case "provider":
-      return gt("Provider", { $context: "system process category" });
+      return gt({ context: "system process category" })`Provider`;
     case "terminal":
-      return gt("Terminal", { $context: "system process category" });
+      return gt({ context: "system process category" })`Terminal`;
     case "server":
-      return gt("Server", { $context: "system process category" });
+      return gt({ context: "system process category" })`Server`;
     case "desktop":
-      return gt("Desktop", { $context: "system process category" });
+      return gt({ context: "system process category" })`Desktop`;
     case "other":
-      return gt("Other", { $context: "system process category" });
+      return gt({ context: "system process category" })`Other`;
   }
 }
 
@@ -79,7 +79,7 @@ function HudSystemPorts(props: {
           ) : (
             <span
               key={`${port.pid ?? "p"}:${port.port}`}
-              aria-label={gt("Port {port}", { port: port.port })}
+              aria-label={gt`Port ${{ port: port.port }}`}
               className="inline-flex items-center gap-1 rounded-md border border-border/65 bg-muted/45 px-1.5 py-0.5 text-3xs font-medium text-muted-foreground tabular-nums"
             >
               <GlobeIcon aria-hidden className="size-3" />
@@ -119,7 +119,7 @@ function HudSystemTelemetryContent(props: {
 
   return (
     <section
-      aria-label={gt("System resources")}
+      aria-label={gt`System resources`}
       data-testid="hud-system-card"
       className="flex flex-col rounded-xl border border-border/65 bg-card/65 p-2"
     >
@@ -169,9 +169,7 @@ function HudSystemTelemetryContent(props: {
             </div>
           ) : (
             <span className="text-muted-foreground">
-              {telemetry.isPending
-                ? gt("Waiting for telemetry…")
-                : gt("Process telemetry unavailable")}
+              {telemetry.isPending ? gt`Waiting for telemetry…` : gt`Process telemetry unavailable`}
             </span>
           )}
 
@@ -197,9 +195,7 @@ function HudSystemTelemetryContent(props: {
                   Σ {formatContextWindowTokens(metrics.totalProcessedTokens)}
                 </TooltipTrigger>
                 <TooltipPopup side="left" sideOffset={12}>
-                  {gt("{tokens} total tokens processed", {
-                    tokens: metrics.totalProcessedTokens.toLocaleString(locale),
-                  })}
+                  {gt`${{ tokens: metrics.totalProcessedTokens.toLocaleString(locale) }} total tokens processed`}
                 </TooltipPopup>
               </Tooltip>
             </div>

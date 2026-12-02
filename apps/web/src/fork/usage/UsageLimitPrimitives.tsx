@@ -41,21 +41,21 @@ export function useSourceKindLabel() {
       case "cliproxy":
         return null;
       case "http":
-        return gt("HTTP source");
+        return gt`HTTP source`;
       case "omp":
-        return gt("OMP cache");
+        return gt`OMP cache`;
       case "kimi":
-        return gt("Kimi Code");
+        return gt`Kimi Code`;
       case "zai":
-        return gt("Z.ai");
+        return gt`Z.ai`;
       case "openrouter":
-        return gt("OpenRouter");
+        return gt`OpenRouter`;
       case "copilot":
-        return gt("GitHub Copilot");
+        return gt`GitHub Copilot`;
       case "ollama":
-        return gt("Ollama Cloud");
+        return gt`Ollama Cloud`;
       case "openaiApi":
-        return gt("OpenAI API");
+        return gt`OpenAI API`;
       case "claudeSwap":
         return "claude-swap";
     }
@@ -203,8 +203,8 @@ export function BurnPaceTag({
         <FlameIcon className="size-2.5 shrink-0" aria-hidden />
         <span>
           {compact || !eta
-            ? gt("{ratio}× pace", { ratio: pace.paceRatio ?? "-" })
-            : gt("{ratio}× empty in {eta}", { ratio: pace.paceRatio ?? "-", eta })}
+            ? gt`${{ ratio: pace.paceRatio ?? "-" }}× pace`
+            : gt`${{ ratio: pace.paceRatio ?? "-" }}× empty in ${{ eta }}`}
         </span>
       </span>
     );
@@ -217,7 +217,7 @@ export function BurnPaceTag({
         data-pace="ahead"
         className="inline-flex shrink-0 items-center rounded bg-warning/12 px-1.5 py-0.5 text-3xs font-medium text-warning-foreground tabular-nums"
       >
-        {gt("{ratio}× pace", { ratio: pace.paceRatio ?? "-" })}
+        {gt`${{ ratio: pace.paceRatio ?? "-" }}× pace`}
       </span>
     );
   }

@@ -59,9 +59,7 @@ export function UsageSessionDialog({
   };
 
   const localizedProjectLabel =
-    session.projectKey === UNATTRIBUTED_USAGE_PROJECT_KEY
-      ? gt("Unattributed")
-      : session.projectLabel;
+    session.projectKey === UNATTRIBUTED_USAGE_PROJECT_KEY ? gt`Unattributed` : session.projectLabel;
 
   return (
     <Dialog
@@ -94,7 +92,7 @@ export function UsageSessionDialog({
                   <T>Cost</T>
                 </dt>
                 <dd className="text-lg font-semibold text-foreground tabular-nums">
-                  {unpriced ? gt("Unpriced") : formatUsd(session.costUsd, locale)}
+                  {unpriced ? gt`Unpriced` : formatUsd(session.costUsd, locale)}
                 </dd>
               </div>
               <div className="flex flex-col gap-0.5">

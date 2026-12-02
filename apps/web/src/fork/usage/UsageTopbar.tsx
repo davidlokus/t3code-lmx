@@ -19,7 +19,7 @@ import {
   TagIcon,
   XIcon,
 } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 
 import { AppRouteModalClose } from "~/components/AppRouteModal";
 import { ProviderInstanceIcon } from "~/components/chat/ProviderInstanceIcon";
@@ -101,10 +101,7 @@ function UsageCoverageNotice({
     <div className="flex flex-col gap-1 border-t border-border px-2 py-2 text-xs text-muted-foreground">
       {failed.map((environment) => (
         <span key={environment.label}>
-          {gt("{environment}: {error}", {
-            environment: environment.label,
-            error: environment.error,
-          })}
+          {gt`${{ environment: environment.label }}: ${{ error: environment.error }}`}
         </span>
       ))}
       {incompatible.map(({ environment, mismatch }) => (
@@ -114,9 +111,7 @@ function UsageCoverageNotice({
       ))}
       {duplicateSources.length > 0 ? (
         <span>
-          {gt("Counted once across environments sharing a transcript directory: {sources}", {
-            sources: duplicateSources.join(", "),
-          })}
+          {gt`Counted once across environments sharing a transcript directory: ${{ sources: duplicateSources.join(", ") }}`}
         </span>
       ) : null}
     </div>
@@ -148,12 +143,10 @@ function EnvironmentFilterMenu({
   const m = useMessages();
   const allSelected = selectedEnvironmentIds === null;
   const label = allSelected
-    ? gt("All environments")
+    ? gt`All environments`
     : selectedEnvironments.length === 1
       ? selectedEnvironments[0]!.label
-      : gt("{count, plural, one {{count} environments} other {{count} environments}}", {
-          count: selectedEnvironments.length,
-        });
+      : gt`${plural({ count: selectedEnvironments.length }, { one: part`${{ count: selectedEnvironments.length }} environments`, other: part`${{ count: selectedEnvironments.length }} environments` })}`;
   const hasIssue =
     selectedEnvironments.some((environment) => environment.error !== null) ||
     contractMismatches.length > 0;
@@ -166,7 +159,7 @@ function EnvironmentFilterMenu({
           {showUsageStatus && hasIssue ? (
             <CircleAlertIcon
               className="size-3.5 text-warning-foreground"
-              aria-label={gt("Some environments could not report usage")}
+              aria-label={gt`Some environments could not report usage`}
             />
           ) : (
             <ChevronDownIcon
@@ -192,22 +185,22 @@ function EnvironmentFilterMenu({
           const progress = usageEnvironmentProgress(environment, refreshing);
           const status =
             environment.error !== null
-              ? gt("Unavailable")
+              ? gt`Unavailable`
               : environment.summary !== null &&
                   !isCompatibleUsageContractVersion(
                     environment.summary.contractVersion,
                     USAGE_CONTRACT_VERSION,
                   )
-                ? gt("Update required")
+                ? gt`Update required`
                 : !environment.isConnected
-                  ? gt("Connecting…")
+                  ? gt`Connecting…`
                   : progress.phase === "loading"
-                    ? gt("Scanning…")
+                    ? gt`Scanning…`
                     : progress.phase === "stale"
-                      ? gt("Refreshing…")
+                      ? gt`Refreshing…`
                       : progress.phase === "partway"
                         ? updatingProvidersLabel(progress.providers, providerLabel, m)
-                        : gt("Ready", { $context: "environment usage status" });
+                        : gt({ context: "environment usage status" })`Ready`;
           return (
             <MenuCheckboxItem
               key={environment.environmentId}
@@ -269,14 +262,12 @@ function ProviderFilterMenu({
   const visible = PROVIDER_ORDER.filter((provider) => !hiddenProviders.has(provider));
   const label =
     visible.length === PROVIDER_ORDER.length
-      ? gt("All providers")
+      ? gt`All providers`
       : visible.length === 0
-        ? gt("No providers")
+        ? gt`No providers`
         : visible.length === 1
           ? PROVIDER_PRESENTATION[visible[0]!].label
-          : gt("{count, plural, one {{count} providers} other {{count} providers}}", {
-              count: visible.length,
-            });
+          : gt`${plural({ count: visible.length }, { one: part`${{ count: visible.length }} providers`, other: part`${{ count: visible.length }} providers` })}`;
 
   return (
     <Menu>
@@ -335,7 +326,7 @@ function UsageDisplayOptionsMenu({
   const gt = useGT();
   const options = useUsageOptionsStore();
   const isDefault = isDefaultUsageUiOptions(options);
-  const label = gt("Usage display & budget options");
+  const label = gt`Usage display & budget options`;
 
   return (
     <Menu>
@@ -445,7 +436,7 @@ function UsageDisplayOptionsMenu({
               >
                 <span className="flex items-center justify-between gap-2">
                   <span className="tabular-nums">
-                    {gt("{used}% used ({left}% left)", { used: preset, left: 100 - preset })}
+                    {gt`${{ used: preset }}% used (${{ left: 100 - preset }}% left)`}
                   </span>
                   <MenuRadioItemIndicator />
                 </span>
@@ -550,7 +541,7 @@ export function UsageTopbar({
     <div className="shrink-0 border-b">
       <header className="@container/usage-header flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1.5 ps-4 pe-2 py-1.5 sm:ps-5 @4xl/usage-header:flex-nowrap @4xl/usage-header:py-0">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <WorkspaceBreadcrumb ariaLabel={gt("Usage breadcrumb")} className="min-w-0">
+          <WorkspaceBreadcrumb ariaLabel={gt`Usage breadcrumb`} className="min-w-0">
             <WorkspaceBreadcrumbItem>
               <h1>
                 <T>Usage</T>
@@ -595,7 +586,7 @@ export function UsageTopbar({
             <>
               <div className="hidden @6xl/usage-header:flex">
                 <ToggleGroup
-                  aria-label={gt("Usage period")}
+                  aria-label={gt`Usage period`}
                   variant="segmented"
                   value={[period]}
                   onValueChange={(next) => {
@@ -626,7 +617,7 @@ export function UsageTopbar({
                   }}
                 >
                   <SelectTrigger
-                    aria-label={gt("Usage period")}
+                    aria-label={gt`Usage period`}
                     size="compact"
                     variant="ghost"
                     className="w-auto min-w-0"
@@ -644,7 +635,7 @@ export function UsageTopbar({
               </div>
 
               <ToggleGroup
-                aria-label={gt("Usage metric")}
+                aria-label={gt`Usage metric`}
                 variant="segmented"
                 value={[metric]}
                 onValueChange={(next) => {
@@ -663,7 +654,7 @@ export function UsageTopbar({
           ) : null}
 
           <ToggleGroup
-            aria-label={gt("Usage view")}
+            aria-label={gt`Usage view`}
             variant="segmented"
             value={[view]}
             onValueChange={(next) => {
@@ -685,7 +676,7 @@ export function UsageTopbar({
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={gt("Model prices")}
+                  aria-label={gt`Model prices`}
                   data-testid="usage-topbar-prices"
                   onClick={onOpenModelPrices}
                 />
@@ -709,7 +700,7 @@ export function UsageTopbar({
                           size="icon-sm"
                           variant="ghost"
                           disabled={exportDisabled}
-                          aria-label={gt("Export usage")}
+                          aria-label={gt`Export usage`}
                           data-testid="usage-export-trigger"
                         />
                       }
@@ -740,7 +731,7 @@ export function UsageTopbar({
               render={
                 <Button
                   onClick={onRefresh}
-                  aria-label={showingLimits ? gt("Refresh limits") : gt("Refresh usage")}
+                  aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
                   aria-busy={isRefreshing}
                   disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
                   size="icon-sm"
@@ -775,9 +766,7 @@ export function UsageTopbar({
               onClick={onClearSoloProvider}
               className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-info/12 px-2 py-0.5 font-medium text-info-foreground transition-colors outline-none hover:bg-info/20 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <span>
-                {gt("Provider: {name}", { name: PROVIDER_PRESENTATION[soloProvider].label })}
-              </span>
+              <span>{gt`Provider: ${{ name: PROVIDER_PRESENTATION[soloProvider].label }}`}</span>
               <XIcon className="size-3" aria-hidden />
             </button>
           ) : null}
@@ -789,9 +778,7 @@ export function UsageTopbar({
               className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-info/12 px-2 py-0.5 font-medium text-info-foreground transition-colors outline-none hover:bg-info/20 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <span>
-                {gt("Project: {name}", {
-                  name: projectFilterLabel ?? projectFilter.projectKey,
-                })}
+                {gt`Project: ${{ name: projectFilterLabel ?? projectFilter.projectKey }}`}
               </span>
               <XIcon className="size-3" aria-hidden />
             </button>
@@ -803,7 +790,7 @@ export function UsageTopbar({
               onClick={onClearLockedPeriod}
               className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-info/12 px-2 py-0.5 font-medium text-info-foreground transition-colors outline-none hover:bg-info/20 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <span>{gt("Bucket: {period}", { period: lockedPeriodLabel })}</span>
+              <span>{gt`Bucket: ${{ period: lockedPeriodLabel }}`}</span>
               <XIcon className="size-3" aria-hidden />
             </button>
           ) : null}

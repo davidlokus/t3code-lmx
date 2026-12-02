@@ -4,7 +4,7 @@ import type {
   AutoswarmToolKind,
   EnvironmentId,
 } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import {
   AlertTriangleIcon,
   BrainIcon,
@@ -27,14 +27,14 @@ import {
   type AutoswarmDisplayBlock,
 } from "./autoswarmTurns.logic";
 
-const TOOL_KIND_LABELS: Record<AutoswarmToolKind, string> = {
-  read: msg("Read", { $context: "AutoSwarm tool kind badge" }),
-  search: msg("Search", { $context: "AutoSwarm tool kind badge" }),
-  edit: msg("Edit", { $context: "AutoSwarm tool kind badge" }),
-  execute: msg("Execute", { $context: "AutoSwarm tool kind badge" }),
-  fetch: msg("Fetch", { $context: "AutoSwarm tool kind badge" }),
-  think: msg("Think", { $context: "AutoSwarm tool kind badge" }),
-  other: msg("Tool", { $context: "AutoSwarm tool kind badge" }),
+const TOOL_KIND_LABELS: Record<AutoswarmToolKind, string | Msg> = {
+  read: msg({ context: "AutoSwarm tool kind badge" })`Read`,
+  search: msg({ context: "AutoSwarm tool kind badge" })`Search`,
+  edit: msg({ context: "AutoSwarm tool kind badge" })`Edit`,
+  execute: msg({ context: "AutoSwarm tool kind badge" })`Execute`,
+  fetch: msg({ context: "AutoSwarm tool kind badge" })`Fetch`,
+  think: msg({ context: "AutoSwarm tool kind badge" })`Think`,
+  other: msg({ context: "AutoSwarm tool kind badge" })`Tool`,
 };
 
 function toolStatusVariant(status: string | undefined): "info" | "success" | "error" | "secondary" {
@@ -97,8 +97,7 @@ function ToolBlock({
   const [open, setOpen] = useState(false);
   const hasDetails = Boolean(block.input || block.output);
   const Icon = block.toolKind === "execute" ? TerminalIcon : WrenchIcon;
-  const displayTitle =
-    block.title || gt("Tool", { $context: "AutoSwarm fallback tool call title" });
+  const displayTitle = block.title || gt({ context: "AutoSwarm fallback tool call title" })`Tool`;
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
@@ -337,17 +336,13 @@ export function AutoSwarmStreamView({
                     className="flex flex-wrap items-center gap-2 px-1 font-mono text-3xs text-muted-foreground tabular-nums"
                   >
                     {block.inputTokens !== undefined ? (
-                      <span>{gt("In {count}", { count: block.inputTokens.toLocaleString() })}</span>
+                      <span>{gt`In ${{ count: block.inputTokens.toLocaleString() }}`}</span>
                     ) : null}
                     {block.outputTokens !== undefined ? (
-                      <span>
-                        {gt("Out {count}", { count: block.outputTokens.toLocaleString() })}
-                      </span>
+                      <span>{gt`Out ${{ count: block.outputTokens.toLocaleString() }}`}</span>
                     ) : null}
                     {block.cachedTokens !== undefined && block.cachedTokens > 0 ? (
-                      <span>
-                        {gt("Cached {count}", { count: block.cachedTokens.toLocaleString() })}
-                      </span>
+                      <span>{gt`Cached ${{ count: block.cachedTokens.toLocaleString() }}`}</span>
                     ) : null}
                     {block.costUsd !== undefined ? <span>${block.costUsd.toFixed(4)}</span> : null}
                   </div>
@@ -360,9 +355,7 @@ export function AutoSwarmStreamView({
                   >
                     <span className="h-px flex-1 bg-border/60" />
                     <span>
-                      {block.status
-                        ? gt("Turn {status}", { status: block.status })
-                        : gt("Turn complete")}
+                      {block.status ? gt`Turn ${{ status: block.status }}` : gt`Turn complete`}
                     </span>
                     <span className="h-px flex-1 bg-border/60" />
                   </div>

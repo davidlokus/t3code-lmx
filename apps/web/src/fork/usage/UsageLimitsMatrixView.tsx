@@ -74,9 +74,7 @@ export function UsageLimitsMatrixView({
           meta.sourceBadgeKind !== null ? sourceKindLabel(meta.sourceBadgeKind) : null;
         const balances = account.limits.balances ?? [];
         const credits = account.limits.resetCredits?.availableCount ?? 0;
-        const renewalActionLabel = account.manualOverride
-          ? gt("Edit details")
-          : gt("Track renewal");
+        const renewalActionLabel = account.manualOverride ? gt`Edit details` : gt`Track renewal`;
         const hasSubtitle =
           Boolean(account.email) ||
           Boolean(meta.whereText) ||
@@ -123,9 +121,9 @@ export function UsageLimitsMatrixView({
                       {account.email ? (
                         <RedactedSensitiveText
                           value={account.email}
-                          ariaLabel={gt("Toggle account email visibility")}
-                          revealTooltip={gt("Click to reveal email")}
-                          hideTooltip={gt("Click to hide email")}
+                          ariaLabel={gt`Toggle account email visibility`}
+                          revealTooltip={gt`Click to reveal email`}
+                          hideTooltip={gt`Click to hide email`}
                         />
                       ) : null}
                       {meta.whereText ? <span className="truncate">{meta.whereText}</span> : null}
@@ -137,7 +135,7 @@ export function UsageLimitsMatrixView({
                       {credits > 0 ? (
                         <span className="inline-flex items-center gap-0.5 font-medium text-foreground/80 tabular-nums">
                           <TicketIcon className="size-3 text-muted-foreground" aria-hidden />
-                          {gt("{count} reset credits", { count: credits })}
+                          {gt`${{ count: credits }} reset credits`}
                         </span>
                       ) : null}
                     </div>
@@ -183,7 +181,7 @@ export function UsageLimitsMatrixView({
               <div className="mx-3.5 mb-2 flex items-center gap-1.5 rounded-md bg-warning/12 px-2.5 py-1.5 text-2xs text-warning-foreground">
                 <AlertTriangleIcon className="size-3 shrink-0" aria-hidden />
                 <span className="break-words">
-                  {account.limits.unavailable.message ?? gt("Could not read limits.")}
+                  {account.limits.unavailable.message ?? gt`Could not read limits.`}
                 </span>
               </div>
             ) : null}
@@ -219,10 +217,9 @@ export function UsageLimitsMatrixView({
                   const primaryReset =
                     resetTimeMode === "exact"
                       ? exactTime
-                        ? gt("Resets {time}", { time: exactTime })
+                        ? gt`Resets ${{ time: exactTime }}`
                         : countdown
-                      : (countdown ??
-                        (exactTime ? gt("Resets {time}", { time: exactTime }) : null));
+                      : (countdown ?? (exactTime ? gt`Resets ${{ time: exactTime }}` : null));
                   const amountsLabel = formatWindowAmounts(window, quotaDisplayMode, locale);
                   const scopeLabel = dedupeWindowScopeLabel(window.scopeLabel, {
                     displayLabel: meta.displayLabel,
@@ -256,8 +253,8 @@ export function UsageLimitsMatrixView({
                           )}
                         >
                           {quotaDisplayMode === "used"
-                            ? gt("{percent}% used", { percent: displayedPercent })
-                            : gt("{percent}% left", { percent: displayedPercent })}
+                            ? gt`${{ percent: displayedPercent }}% used`
+                            : gt`${{ percent: displayedPercent }}% left`}
                         </span>
                       </div>
 
@@ -270,7 +267,7 @@ export function UsageLimitsMatrixView({
 
                       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-2xs text-muted-foreground/85 tabular-nums">
                         <span data-testid="usage-matrix-window-reset" className="truncate">
-                          {primaryReset ?? gt("No reset schedule")}
+                          {primaryReset ?? gt`No reset schedule`}
                         </span>
                         <div className="flex items-center gap-1.5">
                           {amountsLabel ? (

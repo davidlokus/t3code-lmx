@@ -6,6 +6,7 @@ import {
   TrimmedString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { mFallback, type Msg } from "gt-react";
 
 import { providerClients } from "./providerDriverMeta";
 import type { MessageResolver } from "../../i18n/messages";
@@ -127,10 +128,15 @@ describe("ProviderSettingsForm helpers", () => {
     expect(omp).toBeDefined();
 
     const translated: string[] = [];
-    const resolve = ((value: string | null | undefined) => {
+    const resolve = ((value: string | Msg | null | undefined) => {
       if (typeof value === "string") {
         translated.push(value);
         return `t:${value}`;
+      }
+      if (value != null) {
+        const english = mFallback(value);
+        translated.push(english);
+        return `t:${english}`;
       }
       return value;
     }) as MessageResolver;

@@ -81,7 +81,7 @@ export function AutoSwarmLabsSettingsRows() {
           onCheckedChange={(checked) =>
             updateSettings({ autoswarmObserver: { enabled: Boolean(checked) } })
           }
-          aria-label={gt("AutoSwarm observer")}
+          aria-label={gt`AutoSwarm observer`}
         />
       }
     >
@@ -93,13 +93,11 @@ export function AutoSwarmLabsSettingsRows() {
             settingKeys={["autoswarmObserver"]}
             mixed={homePathMixed}
             className="px-0 py-2 sm:px-0"
-            description={gt(
-              "Optional custom AUTOSWARM_HOME directory on this machine. Leave empty to use the AUTOSWARM_HOME environment variable or the default platform path.",
-            )}
+            description={gt`Optional custom AUTOSWARM_HOME directory on this machine. Leave empty to use the AUTOSWARM_HOME environment variable or the default platform path.`}
             resetAction={
               homePathMixed || homePath !== "" ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset AutoSwarm home path to default")}
+                  ariaLabel={gt`Reset AutoSwarm home path to default`}
                   onClick={() => updateSettings({ autoswarmObserver: { homePath: "" } })}
                 />
               ) : null
@@ -109,10 +107,10 @@ export function AutoSwarmLabsSettingsRows() {
                 key={`${scopeKey}:${homePathMixed}:${homePath}`}
                 size="sm"
                 font="mono"
-                aria-label={gt("AutoSwarm home path")}
+                aria-label={gt`AutoSwarm home path`}
                 autoCapitalize="none"
                 spellCheck={false}
-                placeholder={homePathMixed ? gt("Mixed") : gt("Default platform path")}
+                placeholder={homePathMixed ? gt`Mixed` : gt`Default platform path`}
                 defaultValue={homePathMixed ? "" : homePath}
                 onFocus={(event) => {
                   draft.current = event.target.value;

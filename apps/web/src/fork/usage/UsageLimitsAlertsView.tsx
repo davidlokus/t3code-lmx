@@ -71,7 +71,7 @@ export function UsageLimitsAlertsView({
   ): { readonly title: string; readonly detail: string } => {
     const subject = alert.account
       ? accountDisplayLabel(alert.account)
-      : (alert.sourceLabel ?? gt("Usage limit source"));
+      : (alert.sourceLabel ?? gt`Usage limit source`);
     const windowLabel = alert.window?.label ?? "";
     const remainingRounded =
       alert.window !== undefined
@@ -86,10 +86,10 @@ export function UsageLimitsAlertsView({
     switch (alert.kind) {
       case "window-exhausted":
         return {
-          title: gt("{subject}: {window} exhausted", { subject, window: windowLabel }),
+          title: gt`${{ subject }}: ${{ window: windowLabel }} exhausted`,
           detail: resetsIn
-            ? gt("100% used ({resetsIn}).", { resetsIn })
-            : gt("100% of this quota window has been used."),
+            ? gt`100% used (${{ resetsIn }}).`
+            : gt`100% of this quota window has been used.`,
         };
       case "burn-exhaustion": {
         const eta =
@@ -99,29 +99,25 @@ export function UsageLimitsAlertsView({
             : null;
         const pct =
           quotaDisplayMode === "used"
-            ? gt("{percent}% used", { percent: usedRounded })
-            : gt("{percent}% left", { percent: remainingRounded });
+            ? gt`${{ percent: usedRounded }}% used`
+            : gt`${{ percent: remainingRounded }}% left`;
         return {
-          title: gt("{subject}: {window} burning fast", { subject, window: windowLabel }),
+          title: gt`${{ subject }}: ${{ window: windowLabel }} burning fast`,
           detail: eta
-            ? gt("{pct}, {ratio}× pace, projected to run out in {eta}.", {
-                pct,
-                ratio: alert.window?.pace?.paceRatio ?? "-",
-                eta,
-              })
-            : gt("{pct}, projected to exhaust before the window resets.", { pct }),
+            ? gt`${{ pct }}, ${{ ratio: alert.window?.pace?.paceRatio ?? "-" }}× pace, projected to run out in ${{ eta }}.`
+            : gt`${{ pct }}, projected to exhaust before the window resets.`,
         };
       }
       case "window-low": {
         const pct =
           quotaDisplayMode === "used"
-            ? gt("{percent}% used", { percent: usedRounded })
-            : gt("{percent}% left", { percent: remainingRounded });
+            ? gt`${{ percent: usedRounded }}% used`
+            : gt`${{ percent: remainingRounded }}% left`;
         return {
-          title: gt("{subject}: {window} running low", { subject, window: windowLabel }),
+          title: gt`${{ subject }}: ${{ window: windowLabel }} running low`,
           detail: resetsIn
-            ? gt("{pct} ({resetsIn}).", { pct, resetsIn })
-            : gt("{pct} remaining in this window.", { pct }),
+            ? gt`${{ pct }} (${{ resetsIn }}).`
+            : gt`${{ pct }} remaining in this window.`,
         };
       }
       case "subscription-expiring": {
@@ -129,47 +125,39 @@ export function UsageLimitsAlertsView({
         return {
           title:
             remainingMs <= 0
-              ? gt("{subject} subscription expired", { subject })
-              : gt("{subject} subscription expiring soon", { subject }),
+              ? gt`${{ subject }} subscription expired`
+              : gt`${{ subject }} subscription expiring soon`,
           detail:
             remainingMs <= 0
-              ? gt("Renewal date has passed. Update subscription details or renew your plan.")
-              : gt("Expires in {duration}.", { duration: formatDuration(remainingMs, m) }),
+              ? gt`Renewal date has passed. Update subscription details or renew your plan.`
+              : gt`Expires in ${{ duration: formatDuration(remainingMs, m) }}.`,
         };
       }
       case "credit-expiring": {
         const remainingMs = alert.expiry ? Math.max(0, alert.expiry.expiresAtMs - now) : 0;
         return {
-          title: gt("{subject} reset credit expiring soon", { subject }),
+          title: gt`${{ subject }} reset credit expiring soon`,
           detail: alert.expiry?.label
-            ? gt("{label} expires in {duration}.", {
-                label: alert.expiry.label,
-                duration: formatDuration(remainingMs, m),
-              })
-            : gt("Banked reset credit expires in {duration}.", {
-                duration: formatDuration(remainingMs, m),
-              }),
+            ? gt`${{ label: alert.expiry.label }} expires in ${{ duration: formatDuration(remainingMs, m) }}.`
+            : gt`Banked reset credit expires in ${{ duration: formatDuration(remainingMs, m) }}.`,
         };
       }
       case "balance-expiring": {
         const remainingMs = alert.expiry ? Math.max(0, alert.expiry.expiresAtMs - now) : 0;
         return {
-          title: gt("{subject} balance expiring soon", { subject }),
-          detail: gt("{label} expires in {duration}.", {
-            label: alert.expiry?.label ?? gt("Credit balance"),
-            duration: formatDuration(remainingMs, m),
-          }),
+          title: gt`${{ subject }} balance expiring soon`,
+          detail: gt`${{ label: alert.expiry?.label ?? gt`Credit balance` }} expires in ${{ duration: formatDuration(remainingMs, m) }}.`,
         };
       }
       case "probe-failed":
         return {
-          title: gt("{subject} limits unavailable", { subject }),
-          detail: alert.message ?? gt("Could not read subscription limits."),
+          title: gt`${{ subject }} limits unavailable`,
+          detail: alert.message ?? gt`Could not read subscription limits.`,
         };
       case "service-notice":
         return {
-          title: gt("{subject} notice", { subject }),
-          detail: alert.message ?? gt("Provider reported an account notice."),
+          title: gt`${{ subject }} notice`,
+          detail: alert.message ?? gt`Provider reported an account notice.`,
         };
     }
   };
@@ -182,15 +170,12 @@ export function UsageLimitsAlertsView({
             <T>Low-quota warning threshold</T>
           </span>
           <span className="text-2xs text-muted-foreground">
-            {gt("Warn once a window reaches {used}% used ({left}% left).", {
-              used: alertThresholdPercent,
-              left: 100 - alertThresholdPercent,
-            })}
+            {gt`Warn once a window reaches ${{ used: alertThresholdPercent }}% used (${{ left: 100 - alertThresholdPercent }}% left).`}
           </span>
         </div>
 
         <ToggleGroup
-          aria-label={gt("Alert threshold percentage")}
+          aria-label={gt`Alert threshold percentage`}
           variant="segmented"
           value={[String(alertThresholdPercent)]}
           onValueChange={(next) => {
@@ -206,7 +191,7 @@ export function UsageLimitsAlertsView({
               value={String(preset)}
               data-testid={`usage-alert-threshold-${preset}`}
             >
-              {gt("{percent}% used", { percent: preset })}
+              {gt`${{ percent: preset }}% used`}
             </Toggle>
           ))}
         </ToggleGroup>

@@ -1,6 +1,6 @@
 import { secondTick } from "@t3tools/client-runtime/clock";
 import { useSyncExternalStore } from "react";
-import { T, useGT, useLocale, useMessages } from "gt-react";
+import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { formatHudCompactDuration, type HudSessionMetrics } from "./hudMetrics.logic";
@@ -39,19 +39,19 @@ function formatSpeed(tokensPerSecond: number | null): string {
 function formatThinkingEffortLabel(effort: string, gt: ReturnType<typeof useGT>): string {
   switch (effort.toLowerCase()) {
     case "enabled":
-      return gt("Thinking", { $context: "thinking enabled tag" });
+      return gt({ context: "thinking enabled tag" })`Thinking`;
     case "minimal":
-      return gt("Minimal", { $context: "thinking effort level" });
+      return gt({ context: "thinking effort level" })`Minimal`;
     case "low":
-      return gt("Low", { $context: "thinking effort level" });
+      return gt({ context: "thinking effort level" })`Low`;
     case "medium":
-      return gt("Medium", { $context: "thinking effort level" });
+      return gt({ context: "thinking effort level" })`Medium`;
     case "high":
-      return gt("High", { $context: "thinking effort level" });
+      return gt({ context: "thinking effort level" })`High`;
     case "xhigh":
-      return gt("XHigh", { $context: "thinking effort level" });
+      return gt({ context: "thinking effort level" })`XHigh`;
     case "max":
-      return gt("Max", { $context: "thinking effort level" });
+      return gt({ context: "thinking effort level" })`Max`;
     default:
       return effort;
   }
@@ -86,13 +86,13 @@ function formatRuntimeModeLabel(
 ): string | null {
   switch (runtimeMode) {
     case "full-access":
-      return gt("Full", { $context: "runtime access mode" });
+      return gt({ context: "runtime access mode" })`Full`;
     case "auto":
-      return gt("Auto", { $context: "runtime access mode" });
+      return gt({ context: "runtime access mode" })`Auto`;
     case "auto-accept-edits":
-      return gt("Auto-edit", { $context: "runtime access mode" });
+      return gt({ context: "runtime access mode" })`Auto-edit`;
     case "approval-required":
-      return gt("Approval", { $context: "runtime access mode" });
+      return gt({ context: "runtime access mode" })`Approval`;
     default:
       return null;
   }
@@ -123,9 +123,7 @@ function HudLiveSessionDuration(props: {
         {formatHudCompactDuration(activeMs, m)}
       </span>
       <span className="truncate text-3xs text-muted-foreground tabular-nums">
-        {spanMs !== null
-          ? gt("Span {duration}", { duration: formatHudCompactDuration(spanMs, m) })
-          : "–"}
+        {spanMs !== null ? gt`Span ${{ duration: formatHudCompactDuration(spanMs, m) }}` : "–"}
       </span>
     </>
   );
@@ -143,14 +141,14 @@ export function HudSessionCard(props: { readonly metrics: HudSessionMetrics }) {
     metrics.activeDurationMs !== null ? formatHudCompactDuration(metrics.activeDurationMs, m) : "–";
   const spanLabel =
     metrics.wallClockSpanMs !== null
-      ? gt("Span {duration}", { duration: formatHudCompactDuration(metrics.wallClockSpanMs, m) })
+      ? gt`Span ${{ duration: formatHudCompactDuration(metrics.wallClockSpanMs, m) }}`
       : null;
 
   const billingValue =
     metrics.billingMode === "cost" && metrics.cost !== null
       ? formatCostAmount(metrics.cost, locale)
       : metrics.billingMode === "subscription"
-        ? gt("Subscription")
+        ? gt`Subscription`
         : "–";
 
   const modelValue = metrics.servedModel ?? metrics.requestedModel ?? "–";
@@ -159,7 +157,7 @@ export function HudSessionCard(props: { readonly metrics: HudSessionMetrics }) {
     modeBits.push(formatThinkingEffortLabel(metrics.thinkingEffort, gt));
   }
   if (metrics.interactionMode === "plan") {
-    modeBits.push(gt("Plan", { $context: "interaction mode" }));
+    modeBits.push(gt({ context: "interaction mode" })`Plan`);
   }
   const runtimeLabel = formatRuntimeModeLabel(metrics.runtimeMode, gt);
   if (runtimeLabel !== null) modeBits.push(runtimeLabel);
@@ -167,7 +165,7 @@ export function HudSessionCard(props: { readonly metrics: HudSessionMetrics }) {
 
   return (
     <section
-      aria-label={gt("Session KPIs")}
+      aria-label={gt`Session KPIs`}
       data-testid="hud-session-card"
       className="flex flex-col gap-2 rounded-xl border border-border/65 bg-card/65 p-2.5"
     >
@@ -180,9 +178,7 @@ export function HudSessionCard(props: { readonly metrics: HudSessionMetrics }) {
             data-testid="hud-session-turns"
             className="text-3xs text-muted-foreground tabular-nums"
           >
-            {gt("{count, plural, one {{count} turn} other {{count} turns}}", {
-              count: metrics.turnCount,
-            })}
+            {gt`${plural({ count: metrics.turnCount }, { one: part`${{ count: metrics.turnCount }} turn`, other: part`${{ count: metrics.turnCount }} turns` })}`}
           </span>
         ) : null}
       </div>
@@ -248,9 +244,9 @@ export function HudSessionCard(props: { readonly metrics: HudSessionMetrics }) {
           </span>
           <span className="truncate text-3xs text-muted-foreground">
             {metrics.billingMode === "subscription"
-              ? gt("Quota plan")
+              ? gt`Quota plan`
               : metrics.billingMode === "cost"
-                ? gt("Reported")
+                ? gt`Reported`
                 : "–"}
           </span>
         </div>
@@ -277,10 +273,7 @@ export function HudSessionCard(props: { readonly metrics: HudSessionMetrics }) {
                 <span className="truncate">{metrics.modelDelta.to}</span>
               </TooltipTrigger>
               <TooltipPopup side="left" sideOffset={12}>
-                {gt("Requested {from}, served by {to}", {
-                  from: metrics.modelDelta.from,
-                  to: metrics.modelDelta.to,
-                })}
+                {gt`Requested ${{ from: metrics.modelDelta.from }}, served by ${{ to: metrics.modelDelta.to }}`}
               </TooltipPopup>
             </Tooltip>
           ) : (

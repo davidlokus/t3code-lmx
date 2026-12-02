@@ -70,17 +70,17 @@ const STATUS_DOT_CLASS: Record<HudThreadStatusKind, string> = {
 function statusLabel(kind: HudThreadStatusKind, gt: ReturnType<typeof useGT>): string {
   switch (kind) {
     case "running":
-      return gt("Running", { $context: "HUD thread status badge" });
+      return gt({ context: "HUD thread status badge" })`Running`;
     case "approval":
-      return gt("Approval", { $context: "HUD thread status badge" });
+      return gt({ context: "HUD thread status badge" })`Approval`;
     case "input":
-      return gt("Input", { $context: "HUD thread status badge" });
+      return gt({ context: "HUD thread status badge" })`Input`;
     case "error":
-      return gt("Error", { $context: "HUD thread status badge" });
+      return gt({ context: "HUD thread status badge" })`Error`;
     case "waiting":
-      return gt("Waiting", { $context: "HUD thread status badge" });
+      return gt({ context: "HUD thread status badge" })`Waiting`;
     case "idle":
-      return gt("Idle", { $context: "HUD thread status badge" });
+      return gt({ context: "HUD thread status badge" })`Idle`;
   }
 }
 
@@ -128,7 +128,7 @@ function HudOptionsMenu() {
     showSystem,
     systemExpanded,
   });
-  const optionsLabel = gt("HUD display options");
+  const optionsLabel = gt`HUD display options`;
 
   return (
     <Menu>
@@ -158,12 +158,12 @@ function HudOptionsMenu() {
           <MenuGroupLabel>
             <T context="HUD options popover title">T3 Lab HUD</T>
           </MenuGroupLabel>
-          <HudOptionSwitchRow optionKey="showComposerRing" label={gt("Composer telemetry ring")} />
-          <HudOptionSwitchRow optionKey="showContext" label={gt("Context lens")} />
-          <HudOptionSwitchRow optionKey="showSession" label={gt("Session KPIs")} />
-          <HudOptionSwitchRow optionKey="showQuota" label={gt("Quota limits")} />
-          <HudOptionSwitchRow optionKey="showActivity" label={gt("Activity")} />
-          <HudOptionSwitchRow optionKey="showSystem" label={gt("System resources")} />
+          <HudOptionSwitchRow optionKey="showComposerRing" label={gt`Composer telemetry ring`} />
+          <HudOptionSwitchRow optionKey="showContext" label={gt`Context lens`} />
+          <HudOptionSwitchRow optionKey="showSession" label={gt`Session KPIs`} />
+          <HudOptionSwitchRow optionKey="showQuota" label={gt`Quota limits`} />
+          <HudOptionSwitchRow optionKey="showActivity" label={gt`Activity`} />
+          <HudOptionSwitchRow optionKey="showSystem" label={gt`System resources`} />
         </MenuGroup>
         <MenuSeparator />
         <MenuItem
@@ -308,10 +308,7 @@ export function ThreadHudHeader(props: {
                 {identityText}
               </TooltipTrigger>
               <TooltipPopup side="left" sideOffset={12}>
-                {gt("Requested {from}, served by {to}", {
-                  from: summary.requestedModel,
-                  to: summary.servedModel,
-                })}
+                {gt`Requested ${{ from: summary.requestedModel }}, served by ${{ to: summary.servedModel }}`}
               </TooltipPopup>
             </Tooltip>
           ) : (

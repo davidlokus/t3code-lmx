@@ -19,7 +19,7 @@ import {
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, FolderGit2Icon } from "lucide-react";
-import { T, useGT, useLocale } from "gt-react";
+import { T, useGT, useLocale, plural, part } from "gt-react";
 import { useState } from "react";
 
 import { ProviderInstanceIcon } from "~/components/chat/ProviderInstanceIcon";
@@ -248,7 +248,7 @@ export function UsageBreakdownSection({
             <T>Breakdown</T>
           </h2>
           <ToggleGroup
-            aria-label={gt("Usage breakdown")}
+            aria-label={gt`Usage breakdown`}
             variant="segmented"
             value={[breakdownTab]}
             onValueChange={(next) => {
@@ -278,12 +278,12 @@ export function UsageBreakdownSection({
               value={query}
               placeholder={
                 breakdownTab === "model"
-                  ? gt("Filter models…")
+                  ? gt`Filter models…`
                   : breakdownTab === "project"
-                    ? gt("Filter projects…")
-                    : gt("Filter sessions…")
+                    ? gt`Filter projects…`
+                    : gt`Filter sessions…`
               }
-              aria-label={gt("Filter breakdown rows")}
+              aria-label={gt`Filter breakdown rows`}
               data-testid="usage-breakdown-search"
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -298,42 +298,42 @@ export function UsageBreakdownSection({
               <tr className="border-b border-border text-right text-xs text-muted-foreground">
                 <th className="py-2 pr-3 pl-2 text-left font-normal">#</th>
                 <SortableHead
-                  label={gt("Model")}
+                  label={gt`Model`}
                   active={modelSort.key === "model"}
                   direction={modelSort.direction}
                   align="left"
                   onClick={() => toggleModelSort("model")}
                 />
                 <SortableHead
-                  label={gt("Cost")}
+                  label={gt`Cost`}
                   active={modelSort.key === "cost"}
                   direction={modelSort.direction}
                   className="pl-5"
                   onClick={() => toggleModelSort("cost")}
                 />
                 <SortableHead
-                  label={gt("Share", { $context: "column heading, percentage share" })}
+                  label={gt({ context: "column heading, percentage share" })`Share`}
                   active={modelSort.key === "share"}
                   direction={modelSort.direction}
                   className="hidden pl-5 sm:table-cell"
                   onClick={() => toggleModelSort("share")}
                 />
                 <SortableHead
-                  label={gt("Tokens")}
+                  label={gt`Tokens`}
                   active={modelSort.key === "tokens"}
                   direction={modelSort.direction}
                   className="pl-5"
                   onClick={() => toggleModelSort("tokens")}
                 />
                 <SortableHead
-                  label={gt("Cache hit")}
+                  label={gt`Cache hit`}
                   active={modelSort.key === "cacheHit"}
                   direction={modelSort.direction}
                   className="hidden pl-5 md:table-cell"
                   onClick={() => toggleModelSort("cacheHit")}
                 />
                 <SortableHead
-                  label={gt("$/1M")}
+                  label={gt`$/1M`}
                   active={modelSort.key === "perMillion"}
                   direction={modelSort.direction}
                   className="hidden pr-2 pl-5 lg:table-cell"
@@ -443,7 +443,7 @@ export function UsageBreakdownSection({
                 <tr className="border-b border-border text-right text-xs text-muted-foreground">
                   <th className="py-2 pr-3 pl-2 text-left font-normal">#</th>
                   <SortableHead
-                    label={gt("Project")}
+                    label={gt`Project`}
                     active={projectSort.key === "label"}
                     direction={projectSort.direction}
                     align="left"
@@ -453,28 +453,28 @@ export function UsageBreakdownSection({
                     <T>Top model</T>
                   </th>
                   <SortableHead
-                    label={gt("Cost")}
+                    label={gt`Cost`}
                     active={projectSort.key === "cost"}
                     direction={projectSort.direction}
                     className="pl-5"
                     onClick={() => toggleProjectSort("cost")}
                   />
                   <SortableHead
-                    label={gt("Share", { $context: "column heading, percentage share" })}
+                    label={gt({ context: "column heading, percentage share" })`Share`}
                     active={projectSort.key === "share"}
                     direction={projectSort.direction}
                     className="hidden pl-5 sm:table-cell"
                     onClick={() => toggleProjectSort("share")}
                   />
                   <SortableHead
-                    label={gt("Tokens")}
+                    label={gt`Tokens`}
                     active={projectSort.key === "tokens"}
                     direction={projectSort.direction}
                     className="pl-5"
                     onClick={() => toggleProjectSort("tokens")}
                   />
                   <SortableHead
-                    label={gt("Sessions")}
+                    label={gt`Sessions`}
                     active={projectSort.key === "sessions"}
                     direction={projectSort.direction}
                     className="pr-2 pl-5"
@@ -519,14 +519,11 @@ export function UsageBreakdownSection({
                             }
                             className="flex cursor-pointer flex-wrap items-center gap-1.5 text-left font-medium text-foreground outline-none hover:underline focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
                           >
-                            <span>{project.unattributed ? gt("Unattributed") : project.label}</span>
+                            <span>{project.unattributed ? gt`Unattributed` : project.label}</span>
                             {project.worktreeCount > 0 ? (
                               <span className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-2xs font-normal text-muted-foreground">
                                 <FolderGit2Icon className="size-3" aria-hidden />
-                                {gt(
-                                  "{count, plural, one {{count} worktree} other {{count} worktrees}}",
-                                  { count: project.worktreeCount },
-                                )}
+                                {gt`${plural({ count: project.worktreeCount }, { one: part`${{ count: project.worktreeCount }} worktree`, other: part`${{ count: project.worktreeCount }} worktrees` })}`}
                               </span>
                             ) : null}
                             <span className="inline-flex items-center gap-1">
@@ -562,7 +559,7 @@ export function UsageBreakdownSection({
                         <td
                           className={cn("py-2.5 pl-5 text-foreground", figureClass(loadingPartial))}
                         >
-                          {unpriced ? gt("Unpriced") : formatUsd(project.costUsd, locale)}
+                          {unpriced ? gt`Unpriced` : formatUsd(project.costUsd, locale)}
                         </td>
                         <td
                           className={cn(
@@ -603,7 +600,7 @@ export function UsageBreakdownSection({
               <thead>
                 <tr className="border-b border-border text-right text-xs text-muted-foreground">
                   <SortableHead
-                    label={gt("Session")}
+                    label={gt`Session`}
                     active={sessionSort.key === "title"}
                     direction={sessionSort.direction}
                     align="left"
@@ -614,28 +611,28 @@ export function UsageBreakdownSection({
                     <T>Model</T>
                   </th>
                   <SortableHead
-                    label={gt("Cost")}
+                    label={gt`Cost`}
                     active={sessionSort.key === "cost"}
                     direction={sessionSort.direction}
                     className="pl-5"
                     onClick={() => toggleSessionSort("cost")}
                   />
                   <SortableHead
-                    label={gt("Tokens")}
+                    label={gt`Tokens`}
                     active={sessionSort.key === "tokens"}
                     direction={sessionSort.direction}
                     className="pl-5"
                     onClick={() => toggleSessionSort("tokens")}
                   />
                   <SortableHead
-                    label={gt("Cache hit")}
+                    label={gt`Cache hit`}
                     active={sessionSort.key === "cacheHit"}
                     direction={sessionSort.direction}
                     className="hidden pl-5 sm:table-cell"
                     onClick={() => toggleSessionSort("cacheHit")}
                   />
                   <SortableHead
-                    label={gt("Last active")}
+                    label={gt`Last active`}
                     active={sessionSort.key === "lastActive"}
                     direction={sessionSort.direction}
                     className="hidden pr-2 pl-5 lg:table-cell"
@@ -665,7 +662,7 @@ export function UsageBreakdownSection({
                       hasThread && connectedEnvironmentIds.has(session.environmentId);
                     const sessionProjectLabel =
                       session.projectKey === UNATTRIBUTED_USAGE_PROJECT_KEY
-                        ? gt("Unattributed")
+                        ? gt`Unattributed`
                         : session.projectLabel;
                     return (
                       <tr
@@ -695,7 +692,7 @@ export function UsageBreakdownSection({
                             {canJumpToThread ? (
                               <ArrowUpRightIcon
                                 className="size-3.5 shrink-0 text-info-foreground"
-                                aria-label={gt("Open T3 thread")}
+                                aria-label={gt`Open T3 thread`}
                               />
                             ) : null}
                           </button>
@@ -720,7 +717,7 @@ export function UsageBreakdownSection({
                           {session.models.length > 1 ? ` +${session.models.length - 1}` : ""}
                         </td>
                         <td className="py-2.5 pl-5 text-foreground">
-                          {unpriced ? gt("Unpriced") : formatUsd(session.costUsd, locale)}
+                          {unpriced ? gt`Unpriced` : formatUsd(session.costUsd, locale)}
                         </td>
                         <td className="py-2.5 pl-5">{formatTokens(session.totalTokens)}</td>
                         <td className="hidden py-2.5 pl-5 sm:table-cell">
@@ -746,13 +743,13 @@ export function UsageBreakdownSection({
         <div
           className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           role="region"
-          aria-label={gt("Usage breakdown by time")}
+          aria-label={gt`Usage breakdown by time`}
           tabIndex={0}
         >
           <table className="w-full text-sm whitespace-nowrap" data-testid="usage-time-table">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th className="py-2 pl-2 font-normal">{shownHourly ? gt("Hour") : gt("Day")}</th>
+                <th className="py-2 pl-2 font-normal">{shownHourly ? gt`Hour` : gt`Day`}</th>
                 {activeProviders.map((provider) => (
                   <th key={provider} className="py-2 pl-4 text-right font-normal">
                     {PROVIDER_PRESENTATION[provider].label}

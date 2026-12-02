@@ -123,9 +123,7 @@ export function UsageSubscriptionOverrideDialog({
     >
       <DialogPopup className="max-w-md" data-testid="usage-subscription-override-dialog">
         <DialogHeader>
-          <DialogTitle>
-            {gt("Subscription details: {account}", { account: accountLabel })}
-          </DialogTitle>
+          <DialogTitle>{gt`Subscription details: ${{ account: accountLabel }}`}</DialogTitle>
           <DialogDescription>
             <T>
               Stored locally on this device to track renewal dates and monthly plan costs when a
@@ -163,7 +161,7 @@ export function UsageSubscriptionOverrideDialog({
                   id="usage-override-cost"
                   inputMode="decimal"
                   font="mono"
-                  placeholder={gt("e.g. 20")}
+                  placeholder={gt`e.g. 20`}
                   value={monthlyCostDraft}
                   aria-invalid={!costValid || undefined}
                   onChange={(event) => setMonthlyCostDraft(event.target.value)}
@@ -185,7 +183,7 @@ export function UsageSubscriptionOverrideDialog({
                     if (typeof value === "string" && value.length === 3) setCurrencyDraft(value);
                   }}
                 >
-                  <SelectTrigger aria-label={gt("Subscription currency")}>
+                  <SelectTrigger aria-label={gt`Subscription currency`}>
                     <SelectValue>{currencyDraft}</SelectValue>
                   </SelectTrigger>
                   <SelectPopup align="end">
@@ -205,7 +203,7 @@ export function UsageSubscriptionOverrideDialog({
               </Label>
               <Input
                 id="usage-override-plan"
-                placeholder={gt("e.g. Pro, Max 20x")}
+                placeholder={gt`e.g. Pro, Max 20x`}
                 value={planLabelDraft}
                 onChange={(event) => setPlanLabelDraft(event.target.value)}
               />
@@ -217,7 +215,7 @@ export function UsageSubscriptionOverrideDialog({
               </Label>
               <Input
                 id="usage-override-notes"
-                placeholder={gt("Optional billing or workspace note")}
+                placeholder={gt`Optional billing or workspace note`}
                 value={notesDraft}
                 onChange={(event) => setNotesDraft(event.target.value)}
               />

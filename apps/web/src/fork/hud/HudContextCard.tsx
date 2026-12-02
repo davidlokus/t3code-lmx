@@ -75,7 +75,7 @@ function HudPromptCacheCountdown(props: { readonly expiresAtMs: number }) {
       data-testid="hud-prompt-cache-status"
       data-cache-state="warm"
       className="inline-flex items-center gap-1 rounded bg-success/12 px-1.5 py-0.5 text-3xs font-medium text-success-foreground tabular-nums"
-      aria-label={gt("Prompt cache warm, expires in {duration}", { duration: remainingLabel })}
+      aria-label={gt`Prompt cache warm, expires in ${{ duration: remainingLabel }}`}
     >
       <span aria-hidden className="size-1.5 rounded-full bg-success" />
       <span>{remainingLabel}</span>
@@ -89,13 +89,13 @@ function breakdownLabel(
 ): string {
   switch (key) {
     case "input":
-      return gt("In", { $context: "token count label: input" });
+      return gt({ context: "token count label: input" })`In`;
     case "cachedInput":
-      return gt("Cache", { $context: "token count label: cached input" });
+      return gt({ context: "token count label: cached input" })`Cache`;
     case "output":
-      return gt("Out", { $context: "token count label: output" });
+      return gt({ context: "token count label: output" })`Out`;
     case "reasoning":
-      return gt("Think", { $context: "token count label: reasoning" });
+      return gt({ context: "token count label: reasoning" })`Think`;
   }
 }
 
@@ -114,13 +114,13 @@ export function HudContextCard(props: {
   const bucketLabel = (key: HudContextBucketKey): string => {
     switch (key) {
       case "systemBase":
-        return metrics.hasCompaction ? gt("Compaction base") : gt("System base");
+        return metrics.hasCompaction ? gt`Compaction base` : gt`System base`;
       case "tools":
-        return gt("Tools");
+        return gt`Tools`;
       case "assistant":
-        return gt("Assistant");
+        return gt`Assistant`;
       case "user":
-        return gt("User");
+        return gt`User`;
     }
   };
 
@@ -147,7 +147,7 @@ export function HudContextCard(props: {
 
   return (
     <section
-      aria-label={gt("Context lens")}
+      aria-label={gt`Context lens`}
       data-testid="hud-context-card"
       className="flex flex-col gap-2 rounded-xl border border-border/65 bg-card/65 p-2.5"
     >
@@ -192,12 +192,8 @@ export function HudContextCard(props: {
         role="img"
         aria-label={
           percentLabel !== null && maxLabel !== null
-            ? gt("Context window {percent} used, {used} of {max} tokens", {
-                percent: percentLabel,
-                used: usedLabel,
-                max: maxLabel,
-              })
-            : gt("Context window {used} tokens used", { used: usedLabel })
+            ? gt`Context window ${{ percent: percentLabel }} used, ${{ used: usedLabel }} of ${{ max: maxLabel }} tokens`
+            : gt`Context window ${{ used: usedLabel }} tokens used`
         }
         className="relative flex h-1.5 w-full overflow-hidden rounded-full bg-muted/80"
       >
@@ -248,11 +244,7 @@ export function HudContextCard(props: {
             </TooltipTrigger>
             <TooltipPopup side="left" sideOffset={12}>
               <span>
-                {gt("{label}: approximately {tokens} tokens ({percent}% of used)", {
-                  label: bucketLabel(bucket.key),
-                  tokens: bucket.tokens.toLocaleString(locale),
-                  percent: Math.round(bucket.percentOfUsed),
-                })}
+                {gt`${{ label: bucketLabel(bucket.key) }}: approximately ${{ tokens: bucket.tokens.toLocaleString(locale) }} tokens (${{ percent: Math.round(bucket.percentOfUsed) }}% of used)`}
               </span>
             </TooltipPopup>
           </Tooltip>

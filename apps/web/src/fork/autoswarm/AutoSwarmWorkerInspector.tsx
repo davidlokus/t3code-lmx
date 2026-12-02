@@ -52,7 +52,7 @@ function CopyTextButton({
   return (
     <Button size="xs" variant="ghost-muted" onClick={() => copyToClipboard(text)}>
       {isCopied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-      <span aria-live="polite">{isCopied ? gt("Copied") : label}</span>
+      <span aria-live="polite">{isCopied ? gt`Copied` : label}</span>
     </Button>
   );
 }
@@ -248,13 +248,13 @@ export function AutoSwarmWorkerInspector({
           <div className="flex shrink-0 items-center gap-1">
             <CopyTextButton
               text={detail.call.callId}
-              label={gt("Copy ID")}
-              errorTitle={gt("Could not copy call ID")}
+              label={gt`Copy ID`}
+              errorTitle={gt`Could not copy call ID`}
             />
             <Button
               size="icon-xs"
               variant="ghost-muted"
-              aria-label={gt("Refresh worker details")}
+              aria-label={gt`Refresh worker details`}
               onClick={detailQuery.refresh}
             >
               <RefreshCwIcon aria-hidden />
@@ -266,12 +266,10 @@ export function AutoSwarmWorkerInspector({
           <code className="font-mono text-foreground/80">{detail.call.callId}</code>
           {duration ? <span className="tabular-nums">{duration}</span> : null}
           {detail.handle ? (
-            <span className="font-mono tabular-nums">
-              {gt("PID {pid}", { pid: detail.handle.pid })}
-            </span>
+            <span className="font-mono tabular-nums">{gt`PID ${{ pid: detail.handle.pid }}`}</span>
           ) : null}
           {exitCode !== null ? (
-            <span className="font-mono tabular-nums">{gt("Exit {code}", { code: exitCode })}</span>
+            <span className="font-mono tabular-nums">{gt`Exit ${{ code: exitCode }}`}</span>
           ) : null}
           <AutoswarmRelativeTime value={detail.call.finishedAt ?? detail.call.createdAt} />
         </div>
@@ -358,8 +356,8 @@ export function AutoSwarmWorkerInspector({
                 {detail.result.content.trim() ? (
                   <CopyTextButton
                     text={detail.result.content}
-                    label={gt("Copy result")}
-                    errorTitle={gt("Could not copy result")}
+                    label={gt`Copy result`}
+                    errorTitle={gt`Could not copy result`}
                   />
                 ) : null}
               </div>

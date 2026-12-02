@@ -24,25 +24,25 @@ import { useProject } from "~/state/entities";
 import { environmentThreadDetails } from "~/state/threads";
 
 const STATUS = {
-  pending: { label: msg("Queued", { $context: "subagent status" }), variant: "info" },
-  running: { label: msg("Running", { $context: "subagent status" }), variant: "info" },
-  waiting: { label: msg("Waiting", { $context: "subagent status" }), variant: "warning" },
-  idle: { label: msg("Idle · resumable", { $context: "subagent status" }), variant: "secondary" },
-  completed: { label: msg("Completed", { $context: "subagent status" }), variant: "success" },
-  failed: { label: msg("Failed", { $context: "subagent status" }), variant: "error" },
-  cancelled: { label: msg("Stopped", { $context: "subagent status" }), variant: "secondary" },
-  interrupted: { label: msg("Stopped", { $context: "subagent status" }), variant: "secondary" },
+  pending: { label: msg({ context: "subagent status" })`Queued`, variant: "info" },
+  running: { label: msg({ context: "subagent status" })`Running`, variant: "info" },
+  waiting: { label: msg({ context: "subagent status" })`Waiting`, variant: "warning" },
+  idle: { label: msg({ context: "subagent status" })`Idle · resumable`, variant: "secondary" },
+  completed: { label: msg({ context: "subagent status" })`Completed`, variant: "success" },
+  failed: { label: msg({ context: "subagent status" })`Failed`, variant: "error" },
+  cancelled: { label: msg({ context: "subagent status" })`Stopped`, variant: "secondary" },
+  interrupted: { label: msg({ context: "subagent status" })`Stopped`, variant: "secondary" },
 } as const satisfies Record<OrchestrationV2Subagent["status"], object>;
 
 function CopyOutput({ result }: { result: string }) {
   const gt = useGT();
   const { copyToClipboard, isCopied } = useCopyToClipboard({
-    onError: () => toastManager.add({ type: "error", title: gt("Could not copy") }),
+    onError: () => toastManager.add({ type: "error", title: gt`Could not copy` }),
   });
   return (
     <Button size="xs" variant="ghost-muted" onClick={() => copyToClipboard(result)}>
       {isCopied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-      <span aria-live="polite">{isCopied ? gt("Copied") : gt("Copy output")}</span>
+      <span aria-live="polite">{isCopied ? gt`Copied` : gt`Copy output`}</span>
     </Button>
   );
 }

@@ -29,7 +29,7 @@ import { useNavigate } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import { Atom } from "effect/reactivity";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { T, useGT, useLocale, useMessages } from "gt-react";
+import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
@@ -681,14 +681,8 @@ export function UsageDashboard() {
 
   const windowLabel =
     shownHourly && shownWindow.sinceTime !== undefined && shownWindow.untilTime !== undefined
-      ? gt("{start} to {end}", {
-          start: formatDateTimeShort(shownWindow.sinceTime, shownWindow.timeZone, hour12, locale),
-          end: formatDateTimeShort(shownWindow.untilTime, shownWindow.timeZone, hour12, locale),
-        })
-      : gt("{start} to {end}", {
-          start: formatDayShort(shownWindow.sinceDay, locale),
-          end: formatDayShort(shownWindow.untilDay, locale),
-        });
+      ? gt`${{ start: formatDateTimeShort(shownWindow.sinceTime, shownWindow.timeZone, hour12, locale) }} to ${{ end: formatDateTimeShort(shownWindow.untilTime, shownWindow.timeZone, hour12, locale) }}`
+      : gt`${{ start: formatDayShort(shownWindow.sinceDay, locale) }} to ${{ end: formatDayShort(shownWindow.untilDay, locale) }}`;
 
   const lockedPeriodLabel =
     lockedPeriod === null
@@ -818,7 +812,7 @@ export function UsageDashboard() {
   ).eligible;
 
   return (
-    <AppRouteModal label={gt("Usage")} actionsRef={modalActionsRef}>
+    <AppRouteModal label={gt`Usage`} actionsRef={modalActionsRef}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <UsageTopbar
           view={view}
@@ -839,7 +833,7 @@ export function UsageDashboard() {
           projectFilter={projectFilter}
           projectFilterLabel={
             activeProjectEntry?.unattributed
-              ? gt("Unattributed")
+              ? gt`Unattributed`
               : (activeProjectEntry?.label ?? null)
           }
           onClearProjectFilter={() => setProjectSelection(null)}
@@ -867,11 +861,11 @@ export function UsageDashboard() {
               <p className="py-12 text-center text-sm text-muted-foreground">
                 {environments.length === 0
                   ? showingLimits
-                    ? gt("Connect an environment to see limits.")
-                    : gt("Connect an environment to see usage.")
+                    ? gt`Connect an environment to see limits.`
+                    : gt`Connect an environment to see usage.`
                   : showingLimits
-                    ? gt("Select an environment to see limits.")
-                    : gt("Select an environment to see usage.")}
+                    ? gt`Select an environment to see limits.`
+                    : gt`Select an environment to see usage.`}
               </p>
             ) : showingLimits ? (
               <UsageLimitsEnhanced
@@ -896,10 +890,7 @@ export function UsageDashboard() {
                     {selectedEnvironments.map((environment) => (
                       <p key={environment.environmentId}>
                         {selectedEnvironments.length > 1
-                          ? gt("{environment}: {error}", {
-                              environment: environment.label,
-                              error: environment.error,
-                            })
+                          ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
                           : environment.error}
                       </p>
                     ))}
@@ -914,14 +905,11 @@ export function UsageDashboard() {
                         data-testid="usage-excluded-legacy-notice"
                         className="max-w-xl rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground"
                       >
-                        {gt(
-                          "Project filter excludes environments on older servers: {environments}",
-                          {
-                            environments: excludedLegacyEnvironments
-                              .map((env) => env.label)
-                              .join(", "),
-                          },
-                        )}
+                        {gt`Project filter excludes environments on older servers: ${{
+                          environments: excludedLegacyEnvironments
+                            .map((env) => env.label)
+                            .join(", "),
+                        }}`}
                       </p>
                     ) : null}
                     {selectedEnvironments
@@ -929,10 +917,7 @@ export function UsageDashboard() {
                       .map((environment) => (
                         <p key={environment.environmentId}>
                           {selectedEnvironments.length > 1
-                            ? gt("{environment}: {error}", {
-                                environment: environment.label,
-                                error: environment.error,
-                              })
+                            ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
                             : environment.error}
                         </p>
                       ))}
@@ -967,14 +952,11 @@ export function UsageDashboard() {
                         data-testid="usage-excluded-legacy-notice"
                         className="rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground"
                       >
-                        {gt(
-                          "Project filter excludes environments on older servers: {environments}",
-                          {
-                            environments: excludedLegacyEnvironments
-                              .map((env) => env.label)
-                              .join(", "),
-                          },
-                        )}
+                        {gt`Project filter excludes environments on older servers: ${{
+                          environments: excludedLegacyEnvironments
+                            .map((env) => env.label)
+                            .join(", "),
+                        }}`}
                       </p>
                     ) : null}
 
@@ -1149,23 +1131,11 @@ export function UsageDashboard() {
                                   >
                                     <span>
                                       {metric === "cost"
-                                        ? gt("{share} · {tokens} tok", {
-                                            share: formatPercent(share),
-                                            tokens: formatTokens(totals?.totalTokens ?? 0),
-                                          })
-                                        : gt("{share} · {cost}", {
-                                            share: formatPercent(share),
-                                            cost: formatUsd(totals?.costUsd ?? 0, locale),
-                                          })}
+                                        ? gt`${{ share: formatPercent(share) }} · ${{ tokens: formatTokens(totals?.totalTokens ?? 0) }} tok`
+                                        : gt`${{ share: formatPercent(share) }} · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
                                     </span>
                                     <span>
-                                      {gt(
-                                        "{count, plural, one {{formatted} session} other {{formatted} sessions}}",
-                                        {
-                                          count: providerSessions,
-                                          formatted: formatCount(providerSessions, locale),
-                                        },
-                                      )}
+                                      {gt`${plural({ count: providerSessions }, { one: part`${{ formatted: formatCount(providerSessions, locale) }} session`, other: part`${{ formatted: formatCount(providerSessions, locale) }} sessions` })}`}
                                     </span>
                                   </div>
                                 </button>

@@ -21,15 +21,12 @@ function SidebarSwarmUtilityItemButton({
 
   const label =
     counts.needsYou > 0 && counts.running > 0
-      ? gt("AutoSwarm ({needsYou} waiting, {running} running)", {
-          needsYou: counts.needsYou,
-          running: counts.running,
-        })
+      ? gt`AutoSwarm (${{ needsYou: counts.needsYou }} waiting, ${{ running: counts.running }} running)`
       : counts.needsYou > 0
-        ? gt("AutoSwarm ({count} waiting)", { count: counts.needsYou })
+        ? gt`AutoSwarm (${{ count: counts.needsYou }} waiting)`
         : counts.running > 0
-          ? gt("AutoSwarm ({count} running)", { count: counts.running })
-          : gt("AutoSwarm", { $context: "sidebar utility button to open AutoSwarm observer" });
+          ? gt`AutoSwarm (${{ count: counts.running }} running)`
+          : gt({ context: "sidebar utility button to open AutoSwarm observer" })`AutoSwarm`;
 
   return (
     <SidebarMenuItem className="shrink-0">

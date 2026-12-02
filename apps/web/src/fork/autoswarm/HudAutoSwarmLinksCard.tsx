@@ -41,7 +41,7 @@ function HudAutoSwarmLinksList({
   return (
     <section
       data-testid="hud-autoswarm-links-card"
-      aria-label={gt("AutoSwarm workers")}
+      aria-label={gt`AutoSwarm workers`}
       className="flex flex-col gap-1.5 rounded-lg border border-border/65 bg-card/45 px-2.5 py-2"
     >
       <div className="flex items-center justify-between gap-1.5">
@@ -109,7 +109,7 @@ function HudAutoSwarmLinksList({
             search={{ env: environmentId }}
             className="px-1.5 text-3xs text-muted-foreground hover:text-foreground tabular-nums"
           >
-            {gt("+{count} more", { count: overflowCount })}
+            {gt`+${{ count: overflowCount }} more`}
           </Link>
         ) : null}
       </div>

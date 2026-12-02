@@ -5,7 +5,7 @@ import {
   type AutoswarmSessionSummary,
 } from "@t3tools/contracts";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var, plural, part, type Msg } from "gt-react";
 import { AlertTriangleIcon, ChevronDownIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -70,20 +70,21 @@ import {
 } from "./autoswarmTurns.logic";
 import { AutoSwarmWorkerInspector } from "./AutoSwarmWorkerInspector";
 
-const LIST_TABS: ReadonlyArray<{ readonly value: AutoswarmListTab; readonly label: string }> = [
-  {
-    value: "needs-you",
-    label: msg("Needs you", { $context: "tab: AutoSwarm sessions waiting on the user" }),
-  },
-  {
-    value: "running",
-    label: msg("Running", { $context: "tab: active AutoSwarm sessions" }),
-  },
-  {
-    value: "all",
-    label: msg("All", { $context: "tab: every AutoSwarm session" }),
-  },
-];
+const LIST_TABS: ReadonlyArray<{ readonly value: AutoswarmListTab; readonly label: string | Msg }> =
+  [
+    {
+      value: "needs-you",
+      label: msg({ context: "tab: AutoSwarm sessions waiting on the user" })`Needs you`,
+    },
+    {
+      value: "running",
+      label: msg({ context: "tab: active AutoSwarm sessions" })`Running`,
+    },
+    {
+      value: "all",
+      label: msg({ context: "tab: every AutoSwarm session" })`All`,
+    },
+  ];
 
 const EMPTY_TAB_COPY: Record<AutoswarmListTab, string> = {
   "needs-you": msg("No sessions are waiting on you."),
@@ -166,9 +167,7 @@ function SessionListItem({
           ) : null}
 
           <span className="text-2xs text-muted-foreground tabular-nums">
-            {gt("{count, plural, one {{count} worker} other {{count} workers}}", {
-              count: session.counts.total,
-            })}
+            {gt`${plural({ count: session.counts.total }, { one: part`${{ count: session.counts.total }} worker`, other: part`${{ count: session.counts.total }} workers` })}`}
           </span>
 
           <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -178,7 +177,7 @@ function SessionListItem({
               </Badge>
             ) : activeCount > 0 ? (
               <Badge size="sm" variant="info">
-                {gt("{count} active", { count: activeCount })}
+                {gt`${{ count: activeCount }} active`}
               </Badge>
             ) : (
               <AutoswarmStateBadge state={session.root.state} />
@@ -213,7 +212,7 @@ function AutoSwarmEnvironmentView({
   if (snapshot === null && sessionsQuery.error !== null) {
     return (
       <AutoSwarmEmptyState
-        title={gt("Could not load AutoSwarm sessions")}
+        title={gt`Could not load AutoSwarm sessions`}
         description={
           <div className="flex flex-col items-center gap-3">
             <span>{sessionsQuery.error}</span>
@@ -238,7 +237,7 @@ function AutoSwarmEnvironmentView({
   if (!snapshot.enabled) {
     return (
       <AutoSwarmEmptyState
-        title={gt("AutoSwarm observer is off")}
+        title={gt`AutoSwarm observer is off`}
         description={
           <T>
             Enable it for this environment in{" "}
@@ -297,7 +296,7 @@ function AutoSwarmEnvironmentView({
   if (!snapshot.exists) {
     return (
       <AutoSwarmEmptyState
-        title={gt("AutoSwarm directory not found")}
+        title={gt`AutoSwarm directory not found`}
         description={
           <div className="flex flex-col items-center gap-2">
             <p>
@@ -391,7 +390,7 @@ function AutoSwarmEnvironmentView({
           <span className="min-w-0 flex-1">
             {sessionsQuery.error ??
               (snapshot.truncated
-                ? gt("Showing the most recent sessions (observer scan limit reached).")
+                ? gt`Showing the most recent sessions (observer scan limit reached).`
                 : snapshot.warnings[0]?.message)}
           </span>
           <Button size="xs" variant="ghost" onClick={sessionsQuery.refresh}>
@@ -402,12 +401,12 @@ function AutoSwarmEnvironmentView({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
         <aside
-          aria-label={gt("AutoSwarm sessions")}
+          aria-label={gt`AutoSwarm sessions`}
           className="flex min-h-0 w-full shrink-0 flex-col border-b border-border/70 bg-background md:w-80 md:border-r md:border-b-0 lg:w-88"
         >
           <div className="flex flex-col gap-2 border-b border-border/60 p-2.5">
             <ToggleGroup
-              aria-label={gt("Filter sessions")}
+              aria-label={gt`Filter sessions`}
               className="w-full *:flex-1"
               value={[activeTab]}
               onValueChange={(next) => {
@@ -436,8 +435,8 @@ function AutoSwarmEnvironmentView({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={gt("Filter by session, provider, workspace, or call ID")}
-              aria-label={gt("Filter AutoSwarm sessions")}
+              placeholder={gt`Filter by session, provider, workspace, or call ID`}
+              aria-label={gt`Filter AutoSwarm sessions`}
             />
           </div>
 
@@ -445,7 +444,7 @@ function AutoSwarmEnvironmentView({
             <div className="flex flex-col gap-2 p-2">
               {filteredSessions.length === 0 ? (
                 <p className="px-2 py-6 text-center text-xs text-muted-foreground">
-                  {query.trim() ? gt("No matching sessions.") : m(EMPTY_TAB_COPY[activeTab])}
+                  {query.trim() ? gt`No matching sessions.` : m(EMPTY_TAB_COPY[activeTab])}
                 </p>
               ) : (
                 <ul className="flex flex-col gap-0.5">
@@ -547,8 +546,8 @@ function AutoSwarmEnvironmentView({
             />
           ) : selectedSession === null ? (
             <AutoSwarmEmptyState
-              title={gt("No AutoSwarm sessions yet")}
-              description={gt("Run an AutoSwarm task on this environment to observe its workers.")}
+              title={gt`No AutoSwarm sessions yet`}
+              description={gt`Run an AutoSwarm task on this environment to observe its workers.`}
             />
           ) : (
             <>
@@ -566,7 +565,7 @@ function AutoSwarmEnvironmentView({
                 </div>
 
                 <ToggleGroup
-                  aria-label={gt("Session view")}
+                  aria-label={gt`Session view`}
                   value={[activeView]}
                   onValueChange={(next) => {
                     const value = next[0];
@@ -635,10 +634,8 @@ function AutoSwarmEnvironmentView({
                       />
                     ) : (
                       <AutoSwarmEmptyState
-                        title={gt("Select a worker call")}
-                        description={gt(
-                          "Pick a worker node from the hierarchy to inspect its prompt, approvals, result, and event stream.",
-                        )}
+                        title={gt`Select a worker call`}
+                        description={gt`Pick a worker node from the hierarchy to inspect its prompt, approvals, result, and event stream.`}
                       />
                     )}
                   </div>
@@ -721,7 +718,7 @@ export function AutoSwarmPage() {
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <WorkspacePageHeader electron={isElectron} reserveNativeControls className="border-b">
-          <WorkspaceBreadcrumb ariaLabel={gt("AutoSwarm breadcrumb")} className="flex-1">
+          <WorkspaceBreadcrumb ariaLabel={gt`AutoSwarm breadcrumb`} className="flex-1">
             <WorkspaceBreadcrumbItem current>
               <h1 className="truncate">
                 <T>AutoSwarm</T>
@@ -742,7 +739,7 @@ export function AutoSwarmPage() {
             >
               <SelectTrigger
                 size="sm"
-                aria-label={gt("Environment", { $context: "a T3 Code server to pick" })}
+                aria-label={gt({ context: "a T3 Code server to pick" })`Environment`}
               >
                 <SelectValue>{awayLabel ?? activeEnvironment?.label ?? askedId}</SelectValue>
               </SelectTrigger>
@@ -770,28 +767,22 @@ export function AutoSwarmPage() {
 
         {awayLabel !== null ? (
           <AutoSwarmEmptyState
-            title={gt("{name} is not connected", { name: awayLabel })}
-            description={gt(
-              "AutoSwarm sessions for this environment will appear once it reconnects.",
-            )}
+            title={gt`${{ name: awayLabel }} is not connected`}
+            description={gt`AutoSwarm sessions for this environment will appear once it reconnects.`}
           />
         ) : activeEnvironment === null ? (
           <AutoSwarmEmptyState
-            title={gt("No environment connected")}
-            description={gt("Connect an environment to observe its AutoSwarm sessions.")}
+            title={gt`No environment connected`}
+            description={gt`Connect an environment to observe its AutoSwarm sessions.`}
           />
         ) : !activeCapable ? (
           <AutoSwarmEmptyState
-            title={gt("AutoSwarm observer is not supported on {name}", {
-              name: activeEnvironment.label,
-            })}
-            description={gt(
-              "Update this server to a version with AutoSwarm observer support, or switch to another environment.",
-            )}
+            title={gt`AutoSwarm observer is not supported on ${{ name: activeEnvironment.label }}`}
+            description={gt`Update this server to a version with AutoSwarm observer support, or switch to another environment.`}
           />
         ) : !activeEnabled ? (
           <AutoSwarmEmptyState
-            title={gt("AutoSwarm observer is off")}
+            title={gt`AutoSwarm observer is off`}
             description={
               <T>
                 Enable read-only AutoSwarm observation for this environment in{" "}

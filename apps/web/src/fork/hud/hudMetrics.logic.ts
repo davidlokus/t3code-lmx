@@ -1799,36 +1799,31 @@ export function deriveHudSystemMetrics(input: {
 export function formatHudCompactDuration(ms: number, resolve?: MessageResolver): string {
   if (!Number.isFinite(ms) || ms < 0) return "–";
   if (!resolve) return ms === 0 ? "0ms" : formatDuration(ms);
-  if (ms === 0)
-    return resolve(msg("{seconds}s", { seconds: 0, $context: "elapsed time, seconds" }));
+  if (ms === 0) return resolve(msg({ context: "elapsed time, seconds" })`${{ seconds: 0 }}s`);
   if (ms < 1_000) return `${Math.max(1, Math.round(ms))}ms`;
   if (ms < 10_000) {
     return resolve(
-      msg("{seconds}s", { seconds: Math.round(ms / 100) / 10, $context: "elapsed time, seconds" }),
+      msg({ context: "elapsed time, seconds" })`${{ seconds: Math.round(ms / 100) / 10 }}s`,
     );
   }
   const totalSeconds = Math.round(ms / 1_000);
   if (totalSeconds < 60) {
-    return resolve(msg("{seconds}s", { seconds: totalSeconds, $context: "elapsed time, seconds" }));
+    return resolve(msg({ context: "elapsed time, seconds" })`${{ seconds: totalSeconds }}s`);
   }
   const hours = Math.floor(totalSeconds / 3_600);
   const minutes = Math.floor((totalSeconds % 3_600) / 60);
   const seconds = totalSeconds % 60;
   if (hours === 0) {
     return resolve(
-      msg("{minutes}m {seconds}s", {
-        minutes,
-        seconds: String(seconds).padStart(2, "0"),
-        $context: "elapsed time, minutes and seconds",
-      }),
+      msg({
+        context: "elapsed time, minutes and seconds",
+      })`${{ minutes }}m ${{ seconds: String(seconds).padStart(2, "0") }}s`,
     );
   }
   return resolve(
-    msg("{hours}h {minutes}m", {
-      hours,
-      minutes: String(minutes).padStart(2, "0"),
-      $context: "elapsed time, hours and minutes",
-    }),
+    msg({
+      context: "elapsed time, hours and minutes",
+    })`${{ hours }}h ${{ minutes: String(minutes).padStart(2, "0") }}m`,
   );
 }
 

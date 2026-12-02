@@ -47,21 +47,21 @@ export function UsageProviderSettings({
       case "cliproxy":
         return CLI_PROXY_NAME;
       case "http":
-        return gt("HTTP quota source");
+        return gt`HTTP quota source`;
       case "omp":
-        return gt("OMP local cache");
+        return gt`OMP local cache`;
       case "kimi":
-        return gt("Kimi Code");
+        return gt`Kimi Code`;
       case "zai":
-        return gt("Z.ai / BigModel");
+        return gt`Z.ai / BigModel`;
       case "openrouter":
-        return gt("OpenRouter");
+        return gt`OpenRouter`;
       case "copilot":
-        return gt("GitHub Copilot");
+        return gt`GitHub Copilot`;
       case "ollama":
-        return gt("Ollama Cloud");
+        return gt`Ollama Cloud`;
       case "openaiApi":
-        return gt("OpenAI API");
+        return gt`OpenAI API`;
     }
   };
 
@@ -97,7 +97,7 @@ export function UsageProviderSettings({
         }
       >
         {entries.length === 0 ? (
-          <SettingsRow title={gt("No usage sources configured.")} />
+          <SettingsRow title={gt`No usage sources configured.`} />
         ) : (
           entries.map(([id, source]) => {
             const typeLabel = kindLabel(source.kind);
@@ -105,9 +105,7 @@ export function UsageProviderSettings({
             const label =
               source.label?.trim() ||
               (source.kind !== "cliproxy" && source.kind !== "http" ? typeLabel : target);
-            const statusLabel = source.enabled
-              ? typeLabel
-              : gt("{name} · Disabled", { name: typeLabel });
+            const statusLabel = source.enabled ? typeLabel : gt`${{ name: typeLabel }} · Disabled`;
             const description =
               source.enabled && label === typeLabel
                 ? target
