@@ -37,7 +37,7 @@ When splitting L1/L2 work across `agy` and `omp` (with heterogeneous **Author â‰
 
 When the user asks where active work stands or what to do next:
 
-1. Run `node fork/scripts/worktree-task.mjs status` (or check `git status -sb`, `git worktree list`, and `openspec list --json`).
+1. Run `node fork/scripts/worktree-task.mjs status` (or check `git status -sb`, `git worktree list`, and `openspec list --json`); it exits 1 when the main clone is dirty on `lmx-lab`/`main` or behind its upstream, a prompt to sync the main clone, not a failed gate.
 2. Report active branch/worktree state, any Epic Charter progress, and active OpenSpec changes with their concrete next command, without modifying files until confirmed.
 
 The OpenSpec part of a status answer may come from `/openspec`; worktree and Epic status still come from step 1.

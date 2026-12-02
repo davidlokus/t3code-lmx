@@ -38,6 +38,33 @@ const repoFileType = (relativePath: string) =>
 // move or compact text instead of raising it; a raise states its reason in the commit body.
 const EAGER_CONTEXT_BYTE_BUDGET = 53_000;
 
+// `LESSONS.md #<id>` citations in fork-ci.yml comments: 8 checkouts (#3) and 5 #11a settings.
+// Removing an annotation on purpose lowers this in the same commit.
+const FORK_CI_LESSON_CITATIONS = 13;
+
+const lessonEntries = (lessons: string) =>
+  lessons.split(/^(?=### )/m).filter((block) => block.startsWith("### "));
+const LESSON_HEADING = /^### #(\d+[a-z]?) \S/;
+
+// Each `run:` scalar of a workflow (single-line or block): the rest of its line plus every following
+// line that is blank or indented deeper than the `run:` key.
+const runScalars = (workflow: string) => {
+  const lines = workflow.split("\n");
+  return lines.flatMap((line, index) => {
+    const key = line.match(/^(\s*(?:-\s+)?)run:(?:\s|$)/);
+    if (key === null) return [];
+    const keyIndent = key[1]?.length ?? 0;
+    const body = [line.slice(keyIndent + "run:".length)];
+    for (const next of lines.slice(index + 1)) {
+      if (next.trim() !== "" && next.search(/\S/) <= keyIndent) break;
+      body.push(next);
+    }
+    return [{ line: index + 1, text: body.join("\n") }];
+  });
+};
+const UNTRUSTED_IN_EXPRESSION =
+  /\$\{\{(?:(?!\}\})[\s\S])*?\b(?:github\.event\.pull_request\.(?:body|title|head\.ref)|github\.head_ref)\b(?:(?!\}\})[\s\S])*?\}\}/i;
+
 it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
   it.effect("keeps fork identity isolated from official T3 Code defaults", () =>
     Effect.sync(() => {
@@ -267,7 +294,7 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
   it.effect("keeps every LESSONS.md entry parseable and its guard files present", () =>
     Effect.gen(function* () {
       const lessons = yield* readRepoFile("LESSONS.md");
-      const entries = lessons.split(/^(?=### )/m).filter((block) => block.startsWith("### "));
+      const entries = lessonEntries(lessons);
       assert.isAtLeast(
         entries.length,
         25,
@@ -278,7 +305,7 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
       const guardPaths = new Set<string>();
       for (const entry of entries) {
         const lines = entry.split("\n");
-        const id = lines[0]?.match(/^### #(\d+[a-z]?) \S/)?.[1];
+        const id = lines[0]?.match(LESSON_HEADING)?.[1];
         if (id === undefined) {
           assert.fail(`LESSONS.md heading must read "### #<number>[letter] <title>": ${lines[0]}`);
         }
@@ -675,6 +702,101 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
           `${file} must import vite-plus/test: \`${command}\` runs it with Vitest`,
         );
         assert.notMatch(source, /["']node:test["']/, `${file} must not use node:test`);
+      }
+    }),
+  );
+
+  it.effect("checks PR body sections in the Fork CI plan job, body passed only by env", () =>
+    Effect.gen(function* () {
+      assert.isTrue(yield* repoFileExists("fork/scripts/check-pr-body.mjs"));
+      const forkCi = yield* readRepoFile(".github/workflows/fork-ci.yml");
+      const planJob = forkCi.match(/^ {2}plan:\n(?:(?: {4}.*)?\n)*/m)?.[0] ?? "";
+      assert.match(
+        planJob,
+        /^ {10}sparse-checkout: \|\n(?: {12}.*\n)*? {12}\/fork\/scripts\/check-pr-body\.mjs\n/m,
+        "plan job sparse checkout must include fork/scripts/check-pr-body.mjs",
+      );
+
+      const steps = planJob.match(/^ {6}- name: .*\n(?:(?: {8}.*)?\n)*/gm) ?? [];
+      const bodyIndex = steps.findIndex((step) =>
+        step.split("\n").includes("        run: node fork/scripts/check-pr-body.mjs"),
+      );
+      const modeIndex = steps.findIndex((step) => step.includes("- name: Decide fast vs sharded"));
+      const body = steps[bodyIndex] ?? "";
+      assert.isAtLeast(
+        bodyIndex,
+        0,
+        "plan job must run exactly `node fork/scripts/check-pr-body.mjs`",
+      );
+      assert.isBelow(bodyIndex, modeIndex, "the PR body check must run before the mode decision");
+      assert.match(
+        body,
+        /^ {8}if: github\.event_name == 'pull_request'\n/m,
+        "the PR body check must run on every pull request event, and only there",
+      );
+      assert.match(
+        body,
+        /^ {8}env:\n(?: {10}.*\n)*? {10}PR_BODY: \$\{\{ github\.event\.pull_request\.body \}\}\n/m,
+        "the PR body check must receive the body as PR_BODY through env",
+      );
+      assert.notMatch(body, /continue-on-error/, "a failing PR body check must fail the plan job");
+
+      // Text check for `${{ }}` holding PR-controlled text inside a run: script, where the runner
+      // substitutes it before the shell parses it. It cannot catch other spellings (index syntax such as
+      // github.event['pull_request'].body, toJSON(github.event)), other untrusted fields, values relayed
+      // through step outputs or GITHUB_ENV, or run: keys in flow mappings or other files.
+      for (const snippet of [
+        '      - run: echo "${{ github.event.pull_request.body }}" | node x.mjs\n',
+        "      - name: x\n        run: |\n          set -e\n\n          echo ${{ format('{0}', GitHub.Head_Ref) }}\n",
+      ]) {
+        assert.isTrue(
+          runScalars(snippet).some(({ text }) => UNTRUSTED_IN_EXPRESSION.test(text)),
+          `the run: scanner must flag ${JSON.stringify(snippet)}`,
+        );
+      }
+      assert.isFalse(
+        runScalars("        env:\n          PR_BODY: ${{ github.event.pull_request.body }}\n").some(
+          ({ text }) => UNTRUSTED_IN_EXPRESSION.test(text),
+        ),
+      );
+      for (const workflow of [
+        ".github/workflows/fork-ci.yml",
+        ".github/workflows/fork-release.yml",
+      ]) {
+        const scripts = runScalars(yield* readRepoFile(workflow));
+        assert.isAtLeast(scripts.length, 5, `parsed fewer than 5 run: scripts from ${workflow}`);
+        for (const { line, text } of scripts) {
+          assert.notMatch(
+            text,
+            UNTRUSTED_IN_EXPRESSION,
+            `${workflow}:${line}: a run: script interpolates PR-controlled text; pass it through env instead`,
+          );
+        }
+      }
+    }),
+  );
+
+  it.effect("keeps Fork CI incident annotations pointing at existing LESSONS.md entries", () =>
+    Effect.gen(function* () {
+      const lessons = yield* readRepoFile("LESSONS.md");
+      const ids = new Set(lessonEntries(lessons).map((entry) => entry.match(LESSON_HEADING)?.[1]));
+      const forkCi = yield* readRepoFile(".github/workflows/fork-ci.yml");
+      const citationsIn = (text: string) =>
+        Array.from(text.matchAll(/LESSONS\.md\s*#([\w-]*)/g), (match) => match[1] ?? "");
+      const commentCitations = forkCi
+        .split("\n")
+        .filter((line) => /^\s*#/.test(line))
+        .flatMap(citationsIn);
+      assert.isAtLeast(
+        commentCitations.length,
+        FORK_CI_LESSON_CITATIONS,
+        `fork-ci.yml comments cite LESSONS.md ${commentCitations.length} times, below FORK_CI_LESSON_CITATIONS ${FORK_CI_LESSON_CITATIONS}`,
+      );
+      for (const id of citationsIn(forkCi)) {
+        assert.isTrue(
+          ids.has(id),
+          `fork-ci.yml cites LESSONS.md #${id}, which is no LESSONS.md entry`,
+        );
       }
     }),
   );

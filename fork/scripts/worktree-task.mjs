@@ -133,6 +133,87 @@ function readActiveOpenSpecChanges(worktreePath) {
     .sort();
 }
 
+// The branch's configured upstream, when its remote-tracking ref exists: { name, behind }, where
+// behind counts the upstream commits missing from `head`, as of the last fetch. Otherwise null.
+function readUpstream(worktreePath, branch, head) {
+  if (!branch || !head) return null;
+  const format = "--format=%(upstream) %(upstream:short)";
+  const configured = run("git", ["for-each-ref", format, `refs/heads/${branch}`], {
+    cwd: worktreePath,
+    allowFail: true,
+  });
+  const [ref, name] = (configured ?? "").split(" ");
+  if (!ref || !name) return null;
+  const upstreamSha = run("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
+    cwd: worktreePath,
+    allowFail: true,
+  });
+  if (!upstreamSha) return null;
+  const behind = run("git", ["rev-list", "--count", `${head}..${upstreamSha}`], {
+    cwd: worktreePath,
+    allowFail: true,
+  });
+  return behind === null ? null : { name, behind: Number.parseInt(behind, 10) };
+}
+
+const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+// A stale main clone: the main checkout or a worktree on a protected branch that is dirty while on a
+// protected branch, or behind its upstream. Sessions reading it see stale or uncommitted files.
+function findStaleMainClones(rows) {
+  return rows.flatMap((row) => {
+    if (row.prunable) return [];
+    const onProtected = row.branch !== null && PROTECTED_BRANCHES.has(row.branch);
+    if (!row.isMain && !onProtected) return [];
+    const reasons = [];
+    if (onProtected && row.dirtyCount > 0) reasons.push("dirty");
+    if (row.upstream !== null && row.upstreamBehind > 0) reasons.push("behind");
+    if (reasons.length === 0) return [];
+    const details = [];
+    if (reasons.includes("dirty")) {
+      details.push(
+        `${plural(row.dirtyCount, "uncommitted or untracked file")} on protected branch ${row.branch}`,
+      );
+    }
+    if (reasons.includes("behind")) {
+      details.push(
+        `${plural(row.upstreamBehind, "commit")} behind ${row.upstream} (as of the last fetch)`,
+      );
+    }
+    const role = row.isMain ? "main clone" : "worktree on a protected branch";
+    return [
+      {
+        code: "stale-main-clone",
+        reasons,
+        path: row.path,
+        isMain: row.isMain,
+        branch: row.branch,
+        dirtyCount: row.dirtyCount,
+        behind: row.upstreamBehind,
+        upstream: row.upstream,
+        message: `${role} ${row.path} (${row.branch ?? "detached"}): ${details.join("; ")}`,
+        details,
+      },
+    ];
+  });
+}
+
+function printStaleMainCloneWarnings(warnings) {
+  for (const warning of warnings) {
+    const role = warning.isMain ? "Stale main clone" : "Stale worktree on a protected branch";
+    const steps = [];
+    if (warning.reasons.includes("dirty")) {
+      steps.push("commit the changes on a feature branch or move them to a feature worktree");
+    }
+    if (warning.reasons.includes("behind")) steps.push(`run git pull --ff-only in ${warning.path}`);
+    console.error("");
+    console.error(`WARN  ${role}: ${warning.path} (branch ${warning.branch ?? "detached"})`);
+    for (const detail of warning.details) console.error(`  - ${detail}`);
+    console.error("  Why: sessions that read this checkout see stale or uncommitted files.");
+    console.error(`  Fix: ${steps.join(", then ")}.`);
+  }
+}
+
 function assertForkOrigin(repoRoot) {
   const originUrl = run("git", ["remote", "get-url", "origin"], { cwd: repoRoot, allowFail: true });
   if (!originUrl || !originUrl.includes(FORK_REPO)) {
@@ -159,6 +240,7 @@ function printUsage() {
       "                            --no-fetch  --no-install  --dry-run\n" +
       "  status           Show all worktrees, dirty count, ahead/behind, deps, and OpenSpec changes\n" +
       "                   Options: --fetch  --json\n" +
+      "                   Exits 1 when the main clone is dirty on lmx-lab/main or behind its upstream\n" +
       "  close <target>   Safely remove a linked worktree (by topic, branch, basename, or path)\n" +
       "                   Options: --force  --keep-branch  --dry-run\n" +
       "\n" +
@@ -345,6 +427,7 @@ function handleStatus(args, cwd) {
         ahead = Number.parseInt(aheadRaw, 10);
       }
     }
+    const upstream = exists ? readUpstream(wt.path, wt.branch, wt.head) : null;
 
     return {
       path: wt.path,
@@ -355,6 +438,8 @@ function handleStatus(args, cwd) {
       dirtyCount,
       ahead,
       behind,
+      upstream: upstream?.name ?? null,
+      upstreamBehind: upstream?.behind ?? null,
       depsReady: exists && NodeFS.existsSync(NodePath.join(wt.path, "node_modules")),
       setupRunningPid: exists ? readLiveSetupPid(wt.path) : null,
       activeChanges: exists ? readActiveOpenSpecChanges(wt.path) : [],
@@ -363,6 +448,10 @@ function handleStatus(args, cwd) {
   });
 
   const activeLinkedCount = rows.filter((row) => !row.isMain && !row.prunable).length;
+  const warnings = findStaleMainClones(rows);
+  // The global's exitCode (the node:process namespace is read-only), not exit(), which can cut off
+  // piped JSON.
+  if (warnings.length > 0) process.exitCode = 1;
 
   if (jsonOutput) {
     console.log(
@@ -372,6 +461,7 @@ function handleStatus(args, cwd) {
           baseRef: baseSha ? DEFAULT_BASE : null,
           activeLinkedCount,
           worktrees: rows,
+          warnings,
         },
         null,
         2,
@@ -405,6 +495,7 @@ function handleStatus(args, cwd) {
       `WARN  ${activeLinkedCount} linked worktrees active (recommended parallel Wave cap: ${MAX_RECOMMENDED_PARALLEL_WORKTREES}). Close merged worktrees with 'close <topic>'.`,
     );
   }
+  printStaleMainCloneWarnings(warnings);
 }
 
 function handleClose(args, cwd) {

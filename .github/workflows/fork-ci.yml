@@ -32,13 +32,16 @@ jobs:
       - name: Checkout git history
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          # Full history for the merge-bases below; blob:none skips old file contents (PR #38, 06188a8e37).
           fetch-depth: 0
           filter: blob:none
+          # Only the listed files, so .repos/ stays out; persist-credentials stays at its default (LESSONS.md #3).
           sparse-checkout: |
             /package.json
             /pnpm-workspace.yaml
             /.github/scripts/ci-changes.cjs
             /fork/scripts/audit-workflows.mjs
+            /fork/scripts/check-pr-body.mjs
             /apps/*/package.json
             /evals/package.json
             /infra/*/package.json
@@ -46,6 +49,13 @@ jobs:
             /packages/*/package.json
             /scripts/package.json
           sparse-checkout-cone-mode: false
+
+      - name: Check pull request body sections
+        if: github.event_name == 'pull_request'
+        # The body reaches the script only through env, never inside run: (script injection).
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node fork/scripts/check-pr-body.mjs
 
       - name: Audit inherited workflows
         env:
@@ -58,6 +68,8 @@ jobs:
         id: mode
         env:
           BEFORE_SHA: ${{ github.event.before }}
+        # Sharded above 80 files or on a root config change: one runner hit check-changed's 900s timeout
+        # on 596 test files in run 45556033883 (PR #15, LESSONS.md #11a). PR #38 added fork-ci.yml here.
         run: |
           set -euo pipefail
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
@@ -117,21 +129,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
+      # check-changed's 900s default failed run 45556033883 on 596 test files (PR #15, LESSONS.md #11a).
       CHECK_CHANGED_TIMEOUT: "1200"
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          # Full history for the check:changed and twin-test diffs; blob:none skips old file contents (PR #38).
           fetch-depth: 0
           filter: blob:none
+          # Excludes .repos/ and leaves persist-credentials at its default: setting it false runs a cleanup
+          # that exits 128 on the orphan .repos/ gitlink (LESSONS.md #3).
           sparse-checkout: |
             /*
             !/.repos/
             !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
           sparse-checkout-cone-mode: false
 
+      # The needs_* gates skip Electron, Chromium and apt-get when no affected package needs them:
+      # docs-only PR #37 spent ~32s on them in run 46019319447 (PR #38, 06188a8e37).
       - name: Start installing desktop native test libraries
         if: needs.plan.outputs.needs_libsecret == 'true'
+        # Backgrounded so apt-get overlaps Setup Vite+, ~20-24s off the critical path (PR #38).
         run: |
           (
             set +e
@@ -228,6 +247,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          # Excludes .repos/ and leaves persist-credentials at its default: setting it false runs a cleanup
+          # that exits 128 on the orphan .repos/ gitlink (LESSONS.md #3).
           sparse-checkout: |
             /*
             !/.repos/
@@ -283,6 +304,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          # Excludes .repos/ and leaves persist-credentials at its default: setting it false runs a cleanup
+          # that exits 128 on the orphan .repos/ gitlink (LESSONS.md #3).
           sparse-checkout: |
             /*
             !/.repos/
@@ -290,6 +313,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Start installing native desktop test dependencies
+        # Backgrounded so apt-get overlaps Setup Vite+, ~20-24s off the critical path (PR #38).
         run: |
           (
             set +e
@@ -324,6 +348,8 @@ jobs:
           exit "$(cat "$RUNNER_TEMP/apt-status")"
 
       - name: Run remaining workspace package tests
+        # Limit 2, client-runtime apart: threadRequests.test.ts hit Vitest's 5000ms timeout at limit 4
+        # (run 45989133296, PR #38) and 3 (run 46041102510, PR #40) on 4-vCPU runners.
         run: |
           set -o pipefail
           vp run --parallel --concurrency-limit 2 --filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' --filter '!@t3tools/mobile' --filter '!@t3tools/client-runtime' test 2>&1 | python3 -u -c '
@@ -333,6 +359,7 @@ jobs:
           '
 
   test_client_runtime:
+    # Own job since PR #40: inside Test Packages its threadRequests.test.ts hit the 5000ms timeout.
     name: Test Client Runtime
     needs: plan
     if: github.repository == 'davidlokus/t3code-lmx' && needs.plan.outputs.mode == 'sharded'
@@ -342,6 +369,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          # Excludes .repos/ and leaves persist-credentials at its default: setting it false runs a cleanup
+          # that exits 128 on the orphan .repos/ gitlink (LESSONS.md #3).
           sparse-checkout: |
             /*
             !/.repos/
@@ -365,11 +394,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Mobile (352 files, 1,960 tests) left Test Packages, which ran 10m45s with it (PR #38).
         shard: [1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          # Excludes .repos/ and leaves persist-credentials at its default: setting it false runs a cleanup
+          # that exits 128 on the orphan .repos/ gitlink (LESSONS.md #3).
           sparse-checkout: |
             /*
             !/.repos/
@@ -393,11 +425,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Split 3 ways in PR #15 so Chromium browser tests are not starved of CPU (LESSONS.md #11a).
         shard: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          # Excludes .repos/ and leaves persist-credentials at its default: setting it false runs a cleanup
+          # that exits 128 on the orphan .repos/ gitlink (LESSONS.md #3).
           sparse-checkout: |
             /*
             !/.repos/
@@ -442,11 +477,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # apps/server runs test files serially (fileParallelism: false); split 8 ways in PR #15
+        # (LESSONS.md #11a).
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          # Excludes .repos/ and leaves persist-credentials at its default: setting it false runs a cleanup
+          # that exits 128 on the orphan .repos/ gitlink (LESSONS.md #3).
           sparse-checkout: |
             /*
             !/.repos/
@@ -483,6 +522,7 @@ jobs:
         run: vp run --filter t3 test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
   check:
+    # The protect-lmx-lab ruleset requires this job by the name Fork checks (LESSONS.md #11a).
     name: Fork checks
     if: always() && github.repository == 'davidlokus/t3code-lmx'
     needs:

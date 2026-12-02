@@ -279,4 +279,189 @@ describe("fork/scripts/worktree-task.mjs", () => {
     assert.isFalse(NodeFS.existsSync(forceWt));
     assert.strictEqual(runGit(["branch", "--list", "feat/force-case"], mainRepo), "");
   });
+
+  describe("stale main clone warning", () => {
+    const statusOf = (cwd, args = []) => {
+      const text = runScript(["status", ...args], { cwd });
+      const json = runScript(["status", "--json", ...args], { cwd });
+      return { text, json, parsed: JSON.parse(json.stdout) };
+    };
+
+    // Another clone pushes one commit to origin/lmx-lab; the main clone has not pulled it.
+    function advanceRemote(root, remotePath) {
+      const other = NodePath.join(root, "other-clone");
+      runGit(["clone", "-q", "-b", "lmx-lab", remotePath, other], root);
+      runGit(["config", "user.name", "T3 Lab Test"], other);
+      runGit(["config", "user.email", "t3lab-test@example.com"], other);
+      NodeFS.writeFileSync(NodePath.join(other, "upstream.txt"), "moved on\n", "utf8");
+      runGit(["add", "upstream.txt"], other);
+      runGit(["commit", "-q", "-m", "remote moves on"], other);
+      runGit(["push", "-q", "origin", "lmx-lab"], other);
+    }
+
+    it("stays silent and exits 0 for a clean main clone in sync with its upstream", () => {
+      const { mainRepo } = createFixtureRepo();
+      const { text, json, parsed } = statusOf(mainRepo);
+      assert.strictEqual(text.status, 0, text.stderr);
+      assert.strictEqual(text.stderr, "");
+      assert.strictEqual(json.status, 0, json.stderr);
+      assert.deepStrictEqual(parsed.warnings, []);
+      const main = parsed.worktrees.find((row) => row.isMain);
+      assert.strictEqual(main.upstream, "origin/lmx-lab");
+      assert.strictEqual(main.upstreamBehind, 0);
+    });
+
+    it("warns and exits 1 when the main clone on lmx-lab has uncommitted or untracked files", () => {
+      const { mainRepo } = createFixtureRepo();
+      NodeFS.writeFileSync(NodePath.join(mainRepo, "README.md"), "edited\n", "utf8");
+      NodeFS.writeFileSync(NodePath.join(mainRepo, "scratch.txt"), "untracked\n", "utf8");
+
+      const { text, json, parsed } = statusOf(mainRepo);
+      assert.strictEqual(json.status, 1, json.stderr);
+      assert.strictEqual(json.stderr, "");
+      assert.deepStrictEqual(parsed.warnings, [
+        {
+          code: "stale-main-clone",
+          reasons: ["dirty"],
+          path: parsed.mainRoot,
+          isMain: true,
+          branch: "lmx-lab",
+          dirtyCount: 2,
+          behind: 0,
+          upstream: "origin/lmx-lab",
+          message: `main clone ${parsed.mainRoot} (lmx-lab): 2 uncommitted or untracked files on protected branch lmx-lab`,
+          details: ["2 uncommitted or untracked files on protected branch lmx-lab"],
+        },
+      ]);
+
+      assert.strictEqual(text.status, 1);
+      assert.notInclude(text.stdout, "WARN  Stale");
+      assert.deepStrictEqual(text.stderr.split("\n"), [
+        "",
+        `WARN  Stale main clone: ${parsed.mainRoot} (branch lmx-lab)`,
+        "  - 2 uncommitted or untracked files on protected branch lmx-lab",
+        "  Why: sessions that read this checkout see stale or uncommitted files.",
+        "  Fix: commit the changes on a feature branch or move them to a feature worktree.",
+        "",
+      ]);
+      for (const destructive of ["reset --hard", "git clean", "stash drop", "checkout -- "]) {
+        assert.notInclude(text.stderr, destructive);
+      }
+    });
+
+    it("warns about a main clone behind its upstream only once the remote change is fetched", () => {
+      const { root, remotePath, mainRepo } = createFixtureRepo();
+      advanceRemote(root, remotePath);
+
+      const unfetched = statusOf(mainRepo);
+      assert.strictEqual(
+        unfetched.json.status,
+        0,
+        "status reads the last fetch; it does not fetch",
+      );
+      assert.deepStrictEqual(unfetched.parsed.warnings, []);
+
+      const fetched = statusOf(mainRepo, ["--fetch"]);
+      assert.strictEqual(fetched.text.status, 1, fetched.text.stderr);
+      assert.strictEqual(fetched.json.status, 1);
+      assert.deepStrictEqual(
+        fetched.parsed.warnings.map(({ reasons, behind, upstream, dirtyCount }) => ({
+          reasons,
+          behind,
+          upstream,
+          dirtyCount,
+        })),
+        [{ reasons: ["behind"], behind: 1, upstream: "origin/lmx-lab", dirtyCount: 0 }],
+      );
+      assert.include(
+        fetched.text.stderr,
+        "  - 1 commit behind origin/lmx-lab (as of the last fetch)\n",
+      );
+      assert.include(
+        fetched.text.stderr,
+        `  Fix: run git pull --ff-only in ${fetched.parsed.mainRoot}.\n`,
+      );
+
+      // The fetched ref stays, so a later run without --fetch still reports it.
+      assert.strictEqual(statusOf(mainRepo).json.status, 1);
+    });
+
+    it("reports dirty and behind together in one run", () => {
+      const { root, remotePath, mainRepo } = createFixtureRepo();
+      advanceRemote(root, remotePath);
+      runGit(["fetch", "-q", "origin"], mainRepo);
+      NodeFS.writeFileSync(NodePath.join(mainRepo, "scratch.txt"), "untracked\n", "utf8");
+
+      const { text, json, parsed } = statusOf(mainRepo);
+      assert.strictEqual(json.status, 1);
+      assert.lengthOf(parsed.warnings, 1);
+      assert.deepStrictEqual(parsed.warnings[0].reasons, ["dirty", "behind"]);
+      assert.strictEqual(text.status, 1);
+      assert.include(
+        text.stderr,
+        "  - 1 uncommitted or untracked file on protected branch lmx-lab\n",
+      );
+      assert.include(text.stderr, "  - 1 commit behind origin/lmx-lab (as of the last fetch)\n");
+      assert.include(
+        text.stderr,
+        `  Fix: commit the changes on a feature branch or move them to a feature worktree, then run git pull --ff-only in ${parsed.mainRoot}.\n`,
+      );
+    });
+
+    it("has no behind finding without an upstream", () => {
+      const { root, remotePath, mainRepo } = createFixtureRepo();
+      advanceRemote(root, remotePath);
+      runGit(["fetch", "-q", "origin"], mainRepo);
+      runGit(["branch", "--unset-upstream"], mainRepo);
+
+      const { text, json, parsed } = statusOf(mainRepo);
+      assert.strictEqual(text.status, 0, text.stderr);
+      assert.strictEqual(json.status, 0);
+      assert.deepStrictEqual(parsed.warnings, []);
+      const main = parsed.worktrees.find((row) => row.isMain);
+      assert.strictEqual(main.upstream, null);
+      assert.strictEqual(main.upstreamBehind, null);
+      assert.strictEqual(main.behind, 1, "the origin/lmx-lab column still shows the gap");
+    });
+
+    it("ignores dirty feature worktrees and a dirty main clone on a feature branch", () => {
+      const { root, mainRepo, envWithFakeVp } = createFixtureRepo();
+      const opened = runScript(["open", "busy", "--no-fetch", "--no-install"], {
+        cwd: mainRepo,
+        env: envWithFakeVp,
+      });
+      assert.strictEqual(opened.status, 0, opened.stderr);
+      NodeFS.writeFileSync(NodePath.join(root, "t3code-lmx-busy", "wip.txt"), "wip\n", "utf8");
+
+      const linkedDirty = statusOf(mainRepo);
+      assert.strictEqual(linkedDirty.text.status, 0, linkedDirty.text.stderr);
+      assert.strictEqual(linkedDirty.json.status, 0);
+      assert.deepStrictEqual(linkedDirty.parsed.warnings, []);
+      assert.isAtLeast(linkedDirty.parsed.worktrees.find((row) => !row.isMain).dirtyCount, 1);
+
+      runGit(["switch", "-q", "-c", "feat/in-main"], mainRepo);
+      NodeFS.writeFileSync(NodePath.join(mainRepo, "wip.txt"), "wip\n", "utf8");
+      const mainOnFeature = statusOf(mainRepo);
+      assert.strictEqual(mainOnFeature.json.status, 0);
+      assert.deepStrictEqual(mainOnFeature.parsed.warnings, []);
+    });
+
+    it("warns about a dirty linked worktree that sits on a protected branch", () => {
+      const { root, mainRepo } = createFixtureRepo();
+      runGit(["branch", "main"], mainRepo);
+      const mirror = NodePath.join(root, "t3code-lmx-main-mirror");
+      runGit(["worktree", "add", "-q", mirror, "main"], mainRepo);
+      NodeFS.writeFileSync(NodePath.join(mirror, "wip.txt"), "wip\n", "utf8");
+
+      const { text, json, parsed } = statusOf(mainRepo);
+      assert.strictEqual(json.status, 1);
+      assert.strictEqual(text.status, 1);
+      const [warning] = parsed.warnings;
+      assert.lengthOf(parsed.warnings, 1);
+      assert.strictEqual(warning.isMain, false);
+      assert.strictEqual(warning.branch, "main");
+      assert.deepStrictEqual(warning.reasons, ["dirty"]);
+      assert.include(text.stderr, "WARN  Stale worktree on a protected branch: ");
+    });
+  });
 });
