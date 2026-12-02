@@ -2,12 +2,13 @@ import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import type { AutoswarmCallId, EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { ArrowUpRightIcon, NetworkIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 import { useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
+import { AutoSwarmIcon } from "./AutoSwarmIcon";
 import { AutoswarmProviderIcon } from "./autoswarmProviders";
 import { isAutoswarmServerEnabled } from "./autoswarmState";
 import {
@@ -45,7 +46,7 @@ function HudAutoSwarmLinksList({
     >
       <div className="flex items-center justify-between gap-1.5">
         <span className="inline-flex min-w-0 items-center gap-1.5 text-3xs font-semibold text-muted-foreground">
-          <NetworkIcon aria-hidden className="size-3 shrink-0" />
+          <AutoSwarmIcon className="size-3 shrink-0" />
           <span className="truncate">
             <T context="Thread HUD AutoSwarm card title">AutoSwarm</T>
           </span>

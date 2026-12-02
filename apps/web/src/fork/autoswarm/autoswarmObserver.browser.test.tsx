@@ -20,13 +20,19 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { SettingsIcon } from "lucide-react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page as browserPage, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { SettingsScopeProvider } from "~/components/settings/SettingsScopeContext";
 import type { ScopedSettingsPatch } from "~/components/settings/scopedSettings";
-import { SidebarMenu, SidebarProvider } from "~/components/ui/sidebar";
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+} from "~/components/ui/sidebar";
 import type { EnvironmentPresentation } from "~/state/environments";
 import { makeThreadProjectionFixture } from "~/test-fixtures";
 import { render } from "../../../test/render";
@@ -1015,7 +1021,16 @@ describe("AutoSwarm entry points & hooks", () => {
     {
       await using screen = await render(
         <SidebarProvider>
-          <SidebarMenu>
+          <SidebarMenu className="flex-row items-center">
+            <SidebarMenuItem className="shrink-0">
+              <SidebarMenuButton
+                aria-label="Settings"
+                data-testid="sidebar-settings-ref"
+                size="icon"
+              >
+                <SettingsIcon />
+              </SidebarMenuButton>
+            </SidebarMenuItem>
             <SidebarSwarmUtilityItem onOpen={onOpen} />
           </SidebarMenu>
         </SidebarProvider>,
@@ -1024,6 +1039,30 @@ describe("AutoSwarm entry points & hooks", () => {
       const badge = screen.getByTestId("sidebar-autoswarm-badge");
       await expect.element(badge).toHaveTextContent("1");
       await expect.element(badge).toHaveAttribute("data-tone", "warning");
+
+      const refButton = screen.getByTestId("sidebar-settings-ref").element();
+      const swarmButton = screen.getByTestId("sidebar-autoswarm-button").element();
+      const refSvg = refButton.querySelector("svg");
+      const swarmSvg = swarmButton.querySelector("svg");
+      const badgeEl = badge.element();
+      expect(refSvg).not.toBeNull();
+      expect(swarmSvg).not.toBeNull();
+
+      // SVG must render at 16x16 matching sibling utility icons and sit directly inside SidebarMenuButton.
+      const refRect = refSvg!.getBoundingClientRect();
+      const swarmRect = swarmSvg!.getBoundingClientRect();
+      expect(Math.round(swarmRect.width)).toBe(Math.round(refRect.width));
+      expect(Math.round(swarmRect.height)).toBe(Math.round(refRect.height));
+      expect(Math.round(swarmRect.width)).toBe(16);
+      expect(swarmSvg!.parentElement).toBe(swarmButton);
+      expect(badgeEl.parentElement).toBe(swarmButton.parentElement);
+
+      const refStyle = getComputedStyle(refSvg!);
+      const swarmStyle = getComputedStyle(swarmSvg!);
+      expect(swarmStyle.color).toBe(refStyle.color);
+      expect(swarmStyle.strokeWidth).toBe(refStyle.strokeWidth);
+      expect(getComputedStyle(badgeEl.parentElement!).overflow).toBe("visible");
+
       await screen.getByTestId("sidebar-autoswarm-button").click();
       expect(onOpen).toHaveBeenCalledOnce();
     }
