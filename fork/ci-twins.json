@@ -1,0 +1,57 @@
+{
+  "rules": [
+    {
+      "id": "muse-usage-limits-refresh",
+      "description": "MuseDriver's refresh path must rebuild the same usageLimits (windows, planTier, auth label) that the streamed applyUsageLimits path publishes from museUsageToLimits through makeUsageLimits.",
+      "sources": [
+        "packages/provider-muse/src/server/usageLimits.ts",
+        "packages/provider-core/src/server/usageLimits.ts",
+        "packages/provider-core/src/server/managedProvider.ts"
+      ],
+      "tests": ["packages/provider-muse/src/server/driver.test.ts"]
+    },
+    {
+      "id": "omp-rpc-replay",
+      "description": "The omp replay transcripts pin every RPC frame the omp connection, dialect, translator and adapter send or expect, including the ready handshake.",
+      "sources": [
+        "packages/provider-omp/src/server/adapter.ts",
+        "packages/provider-omp/src/server/connection.ts",
+        "packages/provider-omp/src/server/dialect.ts",
+        "packages/provider-omp/src/server/protocol.ts"
+      ],
+      "tests": ["apps/server/src/orchestration-v2/testkit/OmpReplayFixtures.integration.test.ts"]
+    },
+    {
+      "id": "pi-rpc-replay",
+      "description": "The Pi and omp replay fixtures pin the RPC frames and per-turn token usage (cost, reasoningOutputTokens) of the shared Pi RPC adapter and connection that both drivers run on.",
+      "sources": [
+        "packages/provider-pi/src/server/adapter.ts",
+        "packages/provider-pi/src/server/rpc.ts"
+      ],
+      "tests": [
+        "apps/server/src/orchestration-v2/testkit/PiReplayFixtures.integration.test.ts",
+        "apps/server/src/orchestration-v2/testkit/OmpReplayFixtures.integration.test.ts"
+      ]
+    },
+    {
+      "id": "fork-brand-name",
+      "description": "These tests hard-code the fork brand name and stage labels that forkIdentity feeds into the desktop identity, CLI shim, Linux desktop entry, packaging metadata, web stage labels and sidebar wordmark.",
+      "sources": ["packages/shared/src/forkIdentity.ts"],
+      "tests": [
+        "apps/desktop/src/app/DesktopAppIdentity.test.ts",
+        "apps/desktop/src/app/DesktopCliCommand.test.ts",
+        "apps/desktop/src/app/DesktopEnvironment.test.ts",
+        "apps/desktop/src/app/DesktopPreReadyPlatform.test.ts",
+        "apps/web/src/branding.logic.test.ts",
+        "apps/web/src/fork/sidebar/sidebarUi.browser.test.tsx",
+        "scripts/build-desktop-artifact.test.ts"
+      ]
+    },
+    {
+      "id": "usage-provider-order",
+      "description": "The usage chart test lists one band per usage provider in PROVIDER_ORDER, the key order of PROVIDER_PRESENTATION that must cover every UsageProviderKind.",
+      "sources": ["apps/web/src/components/usage/usageProviders.ts"],
+      "tests": ["apps/web/src/components/usage/UsageProviderChart.test.ts"]
+    }
+  ]
+}

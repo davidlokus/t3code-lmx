@@ -53,7 +53,7 @@
 4. **Provider 真实载荷先验门禁（升级自 `LESSONS.md #5a`）**：
    - 凡消费或解析外部 Provider CLI 输出、子命令、状态文件或 RPC 载荷，写正则、解析器或测试夹具前必须在隔离环境核对真实二进制/实测输出真值，严禁凭猜测编写匹配模式与 Fixture。
 5. **跨包断言复验与持久化缓存版本号防碰撞（升级自 `LESSONS.md #9c / #11c`）**：
-   - 改动共享注册表、Provider 额度/用量元数据、RPC 连接握手或品牌名时，不可仅依赖 `check:changed` 的同目录测试发现，须跨包检索并复验下游 `driver.test.ts`、Replay 夹具（`OmpReplayFixtures` / `PiReplayFixtures`）与图表/品牌断言测试。
+   - 共享注册表、Provider 额度/用量元数据、RPC 握手或品牌名的已知跨包测试登记在 `fork/ci-twins.json`，由 `fork/scripts/run-twins.mjs` 按改动选跑；改动未登记的此类源仍须跨包检索并复验下游测试，发现新的源与测试对即补一条规则。
    - Fork 独立递增过的持久化缓存文件版本号（如 `usage-scan-cache-v*.json`）若在上游同步中与上游同号不同槽位碰撞，必须继续递增版本号、将旧版本列入 `LEGACY_*` 清理表，并保留按结构特征识别旧 Fork 缓存的无损迁移路径与回归单测。
 
 ## 本地开发与验证门禁
@@ -62,6 +62,7 @@
 - 联调使用 `Replay (dev)`，不消耗真实 provider 额度。
 - 推送功能分支前必跑：
   - `vp run check:changed origin/lmx-lab`
+  - `node fork/scripts/run-twins.mjs origin/lmx-lab`（跑 `fork/ci-twins.json` 登记的跨包孪生测试）
   - `vp test run packages/shared/src/forkIdentity.guard.test.ts`
   - 改动文案或翻译时补跑 `vp run i18n:check`
 - 桌面打包或启动路径改动，必须完整跑通（**禁止设 `T3CODE_DESKTOP_UNTRUSTED_BUNDLE=true`**）：

@@ -399,6 +399,140 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
     }),
   );
 
+  it.effect("keeps fork/ci-twins.json rules live and run by Fork CI and the push gate", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const repoRoot = path.resolve(import.meta.dirname, "../../..");
+      const require = NodeModule.createRequire(import.meta.url);
+      const ciChanges = require("../../../.github/scripts/ci-changes.cjs") as {
+        readonly readWorkspace: () => ReadonlyArray<unknown>;
+        readonly decide: (
+          files: ReadonlyArray<string>,
+          packages: ReadonlyArray<unknown>,
+          full: boolean,
+        ) => { readonly outputs: { readonly test_web: boolean; readonly test_server: boolean } };
+      };
+      const workspace = ciChanges.readWorkspace();
+      const isStringList = (value: unknown): value is ReadonlyArray<string> =>
+        Array.isArray(value) &&
+        value.length > 0 &&
+        value.every((entry: unknown) => typeof entry === "string");
+      // The syntax run-twins.mjs accepts: a repo-relative path, exact or with one trailing `*`.
+      const isSourcePattern = (pattern: string) => {
+        const prefix = pattern.endsWith("*") ? pattern.slice(0, -1) : pattern;
+        const segments = (prefix.endsWith("/") ? prefix.slice(0, -1) : prefix).split("/");
+        return (
+          !/[*?[\]{}\\]/.test(prefix) &&
+          segments.every((segment) => segment !== "" && segment !== "." && segment !== "..")
+        );
+      };
+      const firstMatch = (pattern: string) =>
+        Effect.gen(function* () {
+          if (!pattern.endsWith("*")) {
+            const isFile =
+              (yield* repoFileExists(pattern)) && (yield* repoFileType(pattern)) === "File";
+            return isFile ? pattern : undefined;
+          }
+          const prefix = pattern.slice(0, -1);
+          const dir = prefix.slice(0, Math.max(prefix.lastIndexOf("/"), 0));
+          const rest = prefix.slice(prefix.lastIndexOf("/") + 1);
+          const entries = yield* fs
+            .readDirectory(path.join(repoRoot, dir))
+            .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+          const entry = [...entries].sort().find((name) => name.startsWith(rest));
+          return entry === undefined ? undefined : dir ? `${dir}/${entry}` : entry;
+        });
+
+      const parsed: unknown = JSON.parse(yield* readRepoFile("fork/ci-twins.json"));
+      const rules: unknown =
+        typeof parsed === "object" && parsed !== null && "rules" in parsed
+          ? parsed.rules
+          : undefined;
+      if (!Array.isArray(rules)) {
+        assert.fail("fork/ci-twins.json must hold a `rules` array");
+      }
+      const ruleList: ReadonlyArray<unknown> = rules;
+      assert.isAtLeast(ruleList.length, 4, "fork/ci-twins.json has fewer than 4 twin rules");
+
+      const ids = new Set<string>();
+      for (const [index, rule] of ruleList.entries()) {
+        const field = (key: string): unknown =>
+          typeof rule === "object" && rule !== null
+            ? (rule as Record<string, unknown>)[key]
+            : undefined;
+        const id = field("id");
+        if (typeof id !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
+          assert.fail(`fork/ci-twins.json rule #${index + 1} needs a kebab-case id`);
+        }
+        assert.isFalse(ids.has(id), `fork/ci-twins.json rule id ${id} is used more than once`);
+        ids.add(id);
+        const description = field("description");
+        assert.isTrue(
+          typeof description === "string" && description.trim().length > 0,
+          `fork/ci-twins.json rule ${id} needs a description`,
+        );
+        const sources = field("sources");
+        const tests = field("tests");
+        if (!isStringList(sources) || !isStringList(tests)) {
+          assert.fail(`fork/ci-twins.json rule ${id} needs at least one source and one test`);
+        }
+
+        for (const test of tests) {
+          assert.isTrue(
+            yield* repoFileExists(test),
+            `fork/ci-twins.json rule ${id} names missing test ${test}`,
+          );
+          assert.strictEqual(
+            yield* repoFileType(test),
+            "File",
+            `fork/ci-twins.json rule ${id} test ${test} must be a file`,
+          );
+        }
+
+        const browserTwin = tests.find((test) => /\.browser\.test\.[cm]?[jt]sx?$/.test(test));
+        for (const source of sources) {
+          assert.isTrue(
+            isSourcePattern(source),
+            `fork/ci-twins.json rule ${id} source ${source} must be an exact path or end in one *`,
+          );
+          const match = yield* firstMatch(source);
+          if (match === undefined) {
+            assert.fail(`fork/ci-twins.json rule ${id} source ${source} matches no file`);
+          }
+          // The fast job installs Chromium only when ci-changes.cjs reports web or server tests.
+          if (browserTwin !== undefined) {
+            const { outputs } = ciChanges.decide([match], workspace, false);
+            assert.isTrue(
+              outputs.test_web || outputs.test_server,
+              `fork/ci-twins.json rule ${id}: a change to ${match} selects ${browserTwin}, but ci-changes.cjs would not install Chromium`,
+            );
+          }
+        }
+      }
+
+      const forkCi = yield* readRepoFile(".github/workflows/fork-ci.yml");
+      const fastJob = forkCi.match(/^ {2}fast:\n(?:(?: {4}.*)?\n)*/m)?.[0] ?? "";
+      assert.match(
+        fastJob,
+        /if: github\.event_name == 'pull_request'\n\s+run: node fork\/scripts\/run-twins\.mjs origin\/lmx-lab\n/,
+        "Fork CI fast job must run the twin tests against origin/lmx-lab for pull requests",
+      );
+      assert.match(
+        fastJob,
+        /if: github\.event_name == 'push'\n\s+env:\n\s+BEFORE_SHA: \$\{\{ github\.event\.before \}\}\n\s+run: node fork\/scripts\/run-twins\.mjs "\$BEFORE_SHA"\n/,
+        "Fork CI fast job must run the twin tests against $BEFORE_SHA for pushes to lmx-lab",
+      );
+
+      const gates = yield* readRepoFile(".agents/skills/t3lab-dev/references/fork-gates.md");
+      assert.include(
+        gates,
+        "fork/scripts/run-twins.mjs",
+        "fork-gates.md push gate must run run-twins.mjs",
+      );
+    }),
+  );
+
   it.effect(
     "keeps upstream telemetry, PostHog ingest, Axiom tracing, and agent feedback disabled by default",
     () =>

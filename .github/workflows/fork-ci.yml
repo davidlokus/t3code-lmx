@@ -194,6 +194,16 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: vp run check:changed "$BEFORE_SHA"
 
+      - name: Run twin tests for pull request changes
+        if: github.event_name == 'pull_request'
+        run: node fork/scripts/run-twins.mjs origin/lmx-lab
+
+      - name: Run twin tests for changes pushed to lmx-lab
+        if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: node fork/scripts/run-twins.mjs "$BEFORE_SHA"
+
   static:
     name: Static & Typecheck
     needs: plan
