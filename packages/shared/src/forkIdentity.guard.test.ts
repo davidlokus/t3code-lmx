@@ -533,6 +533,70 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
     }),
   );
 
+  it.effect("keeps the read-only inherited-workflow audit in the Fork CI plan job", () =>
+    Effect.gen(function* () {
+      const forkCi = yield* readRepoFile(".github/workflows/fork-ci.yml");
+      const planJob = forkCi.match(/^ {2}plan:\n(?:(?: {4}.*)?\n)*/m)?.[0] ?? "";
+      const permissions = planJob.match(/^ {4}permissions:\n((?: {6}.*\n)+)/m)?.[1] ?? "";
+      assert.match(permissions, /^ {6}contents: read$/m, "plan job must keep contents: read");
+      assert.match(
+        permissions,
+        /^ {6}actions: read$/m,
+        "plan job needs actions: read for the audit",
+      );
+      assert.match(
+        planJob,
+        /^ {10}sparse-checkout: \|\n(?: {12}.*\n)*? {12}\/fork\/scripts\/audit-workflows\.mjs\n/m,
+        "plan job sparse checkout must include fork/scripts/audit-workflows.mjs",
+      );
+
+      const steps = planJob.match(/^ {6}- name: .*\n(?:(?: {8}.*)?\n)*/gm) ?? [];
+      const auditIndex = steps.findIndex((step) =>
+        /^ +node fork\/scripts\/audit-workflows\.mjs$/m.test(step),
+      );
+      const modeIndex = steps.findIndex((step) => step.includes("- name: Decide fast vs sharded"));
+      const audit = steps[auditIndex] ?? "";
+      assert.isAtLeast(auditIndex, 0, "plan job must run node fork/scripts/audit-workflows.mjs");
+      assert.isBelow(auditIndex, modeIndex, "the audit must run before the mode decision");
+      assert.match(
+        audit,
+        /^ {8}env:\n(?: {10}.*\n)*? {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}\n/m,
+        "the audit step must pass GITHUB_TOKEN so Check 2 runs in CI",
+      );
+      for (const loophole of [/^ {8}if:/m, /continue-on-error/, /--allow-missing-main/]) {
+        assert.notMatch(audit, loophole, "the audit step must run and fail on every event");
+      }
+
+      // Textual sentinel. It catches a literal non-GET method, a `method` set to anything but "GET",
+      // a child process other than git, and a quoted "push" argument. It cannot catch a method or
+      // command assembled at runtime, nor git subcommands that write (the script's tests pin those).
+      assert.isTrue(yield* repoFileExists("fork/scripts/audit-workflows.mjs"));
+      const script = yield* readRepoFile("fork/scripts/audit-workflows.mjs");
+      assert.notMatch(script, /\b(?:POST|PUT|PATCH|DELETE)\b/, "the audit only sends GET");
+      const methods = Array.from(script.matchAll(/\bmethod\s*[:=]\s*([^,;}\n]*)/g), (m) => m[1]);
+      assert.isAbove(methods.length, 0, "the audit must set its fetch method explicitly");
+      for (const method of methods) {
+        assert.strictEqual(method?.trim(), '"GET"', "the audit must fetch with GET only");
+      }
+      assert.deepStrictEqual(
+        script.match(/^.*child_process.*$/gm),
+        ['import * as NodeChildProcess from "node:child_process";'],
+        "the audit must reach child_process only through NodeChildProcess",
+      );
+      const children = Array.from(script.matchAll(/\bNodeChildProcess\.\w+\(\s*[^,)]*/g));
+      assert.strictEqual(
+        script.split("NodeChildProcess").length - 2,
+        children.length,
+        "every NodeChildProcess use after the import must be a plain call",
+      );
+      assert.isAbove(children.length, 0);
+      for (const [call] of children) {
+        assert.match(call, /^NodeChildProcess\.spawnSync\(\s*"git"$/, "the audit runs only git");
+      }
+      assert.notMatch(script, /["'`]push\b/, "the audit must never run git push");
+    }),
+  );
+
   it.effect(
     "keeps upstream telemetry, PostHog ingest, Axiom tracing, and agent feedback disabled by default",
     () =>

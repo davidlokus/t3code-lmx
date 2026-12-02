@@ -45,7 +45,7 @@
    - `Not tried`：本次未验证的平台、真实云服务或路径，必须诚实列出，绝不默认当作已通过。
 2. **低冲突二开纪律**：
    - 优先新增独立模块、包或 `fork/` 目录下的脚本；需要接入上游代码时只加最小钩子。不顺手重构无关上游代码。
-   - 不删改继承的 `.github/workflows/*.yml`；Fork 自动化统一放在 `.github/workflows/fork-*.yml`。
+   - 不删改继承的 `.github/workflows/*.yml`（`audit-workflows.mjs` 守卫）；Fork 自动化统一放在 `.github/workflows/fork-*.yml`。
    - 新增、调整或移除长期分叉时，同步更新 `FORK-LEDGER.md` 的「分叉改动台账」。
 3. **教训自进化飞轮**：
    - 每次返工、真机拦截到的回归或 CI 故障，事后记入 [LESSONS.md](LESSONS.md)：一条规则一个条目，编号永久不复用；
@@ -114,7 +114,7 @@
      gh pr merge <n> --repo davidlokus/t3code-lmx --merge --match-head-commit <sha> --delete-branch
      ```
 5. **合并后巡检与清理**：
-   - 巡检 `gh api repos/davidlokus/t3code-lmx/actions/workflows`，禁用所有处于 `active` 状态的继承上游 workflow（仅保留 `Fork CI` 与 `Fork Release`）。
+   - 用 `node fork/scripts/audit-workflows.mjs --check-api` 巡检，手动禁用所有处于 `active` 状态的继承上游 workflow（仅保留 `Fork CI` 与 `Fork Release`）；继承 workflow 被改动或处于 `active` 时，`Fork CI` 的 `plan` 作业经该脚本失败。
    - 主目录快进 `main` 与 `lmx-lab`、执行 `vp i --frozen-lockfile`，并用 `git worktree remove` 回收同步 worktree。
 
 ## 台账
