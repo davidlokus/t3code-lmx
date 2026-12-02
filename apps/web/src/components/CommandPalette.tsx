@@ -79,7 +79,6 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
-  NetworkIcon, // fork:
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -138,6 +137,7 @@ import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
 // fork: Phase 1 read-only AutoSwarm observer reachability
+import { AutoSwarmIcon } from "~/fork/autoswarm/AutoSwarmIcon";
 import { useAutoswarmEnabledEnvironmentIds } from "~/fork/autoswarm/autoswarmState";
 import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "../lib/triageTarget";
@@ -1871,7 +1871,7 @@ function OpenCommandPaletteDialog(props: {
       value: "action:autoswarm",
       searchTerms: ["autoswarm", "swarm", "observer", "workers", "approvals", "agents"],
       title: gt("Open AutoSwarm observer"),
-      icon: <NetworkIcon className={ITEM_ICON_CLASS} />,
+      icon: <AutoSwarmIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/swarm" });
       },

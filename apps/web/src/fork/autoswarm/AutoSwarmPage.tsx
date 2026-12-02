@@ -6,13 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import {
-  AlertTriangleIcon,
-  ChevronDownIcon,
-  NetworkIcon,
-  RefreshCwIcon,
-  SettingsIcon,
-} from "lucide-react";
+import { AlertTriangleIcon, ChevronDownIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
@@ -49,6 +43,7 @@ import {
 } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
+import { AutoSwarmIcon } from "./AutoSwarmIcon";
 import { AutoSwarmMessageTimeline } from "./AutoSwarmMessageTimeline";
 import { AutoswarmProviderIcon } from "./autoswarmProviders";
 import { AutoSwarmSessionTree } from "./AutoSwarmSessionTree";
@@ -108,7 +103,7 @@ function AutoSwarmEmptyState({
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <NetworkIcon />
+            <AutoSwarmIcon />
           </EmptyMedia>
           <EmptyTitle>{title}</EmptyTitle>
           <EmptyDescription>{description}</EmptyDescription>

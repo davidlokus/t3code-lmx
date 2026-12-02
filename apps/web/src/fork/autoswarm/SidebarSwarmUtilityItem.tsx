@@ -1,10 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { NetworkIcon } from "lucide-react";
 
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { SidebarMenuButton, SidebarMenuItem } from "~/components/ui/sidebar";
 import { cn } from "~/lib/utils";
+import { AutoSwarmIcon } from "./AutoSwarmIcon";
 import { useAutoswarmAggregateCounts, useAutoswarmEnabledEnvironmentIds } from "./autoswarmState";
 
 function SidebarSwarmUtilityItemButton({
@@ -41,28 +41,26 @@ function SidebarSwarmUtilityItemButton({
             onClick={onOpen}
             size="icon"
           >
-            <span className="relative inline-flex items-center justify-center">
-              <NetworkIcon aria-hidden />
-              {badgeCount > 0 ? (
-                <span
-                  aria-hidden
-                  data-testid="sidebar-autoswarm-badge"
-                  data-tone={counts.needsYou > 0 ? "warning" : "info"}
-                  className={cn(
-                    "pointer-events-none absolute -top-1.5 -right-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-4xs font-semibold leading-none tabular-nums",
-                    counts.needsYou > 0
-                      ? "bg-warning text-warning-foreground"
-                      : "bg-info text-info-foreground",
-                  )}
-                >
-                  {badgeLabel}
-                </span>
-              ) : null}
-            </span>
+            <AutoSwarmIcon />
           </SidebarMenuButton>
         }
         label={label}
       />
+      {badgeCount > 0 ? (
+        <span
+          aria-hidden
+          data-testid="sidebar-autoswarm-badge"
+          data-tone={counts.needsYou > 0 ? "warning" : "info"}
+          className={cn(
+            "pointer-events-none absolute top-0.5 right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-4xs font-semibold leading-none tabular-nums",
+            counts.needsYou > 0
+              ? "bg-warning text-warning-foreground"
+              : "bg-info text-info-foreground",
+          )}
+        >
+          {badgeLabel}
+        </span>
+      ) : null}
     </SidebarMenuItem>
   );
 }
