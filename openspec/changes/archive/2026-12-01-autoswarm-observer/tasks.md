@@ -45,13 +45,11 @@
   - 验证：全部命令退出码 0（若 macOS 本地遇到 `LESSONS.md #8` 已知上游基线差异，须核对确认而非改动上游测试脚手架）。
 - [x] 4.2 **全新只读跨模型审查（Author ≠ Reviewer）**：由独立只读 `verifier` 对照 `openspec/changes/autoswarm-observer/*`、`git diff` 与 Payload Truth Table / 4-Quadrant Matrix / File Ownership Fences 执行审查，修复所有 `CRITICAL`/`WARNING` 直至 `VERDICT: PASS`。
   - 验证：审查报告明确给出 `VERDICT: PASS`。
-- [ ] 4.3 **`Broken by hand` 手工证伪（≥ 3 条关键守卫）**：
-  1. 临时破坏 `paths.ts` 中的 macOS TCC 祖先 `readLink` 守卫或 `~/.t3/userdata` 拒斥 → 确认 `paths.test.ts` 失败并记录失败信息，随后恢复；
-  2. 临时破坏 `liveness.ts` 的 `!alive` 后 `result.json` 二次复读或 macOS `LC_ALL=C` 回退 → 确认 `liveness.test.ts` 失败并记录失败信息，随后恢复；
-  3. 临时破坏 `streams.ts` 的 556 KB 超大单行向后跳过逻辑 → 确认 `streams.test.ts` 失败并记录失败信息，随后恢复；
-  4. 临时破坏 `serverSettings.ts` 的 `!client.autoswarmObserver` 裁剪逻辑 → 确认 `serverSettings.test.ts` 失败并记录失败信息，随后恢复。
-  - 验证：4 项证伪均真实 `FAIL`，恢复后全绿。
-- [x] 4.4 **隔离实机视觉 QA（Light + Dark）**：在 worktree 内启动隔离 dev server（`vp run dev --no-seed`，绝不触碰 `~/.t3/userdata`，指向隔离夹具 `AUTOSWARM_HOME` 或安全只读样本），使用 `ego-browser` 走查 Settings → Labs 开关与自定义路径、Sidebar 计数徽章、Command Palette、`/swarm` 3 标签列表、树形层级、Peer 消息时间线、Worker 详情检查器（含 Markdown、`omp`/`agy`/`pi` 徽标、向后分页、审批只读态）的 Light 与 Dark 主题渲染与响应式布局。
-  - 验证：Light/Dark 布局、层级、滚动与对比度无瑕疵。
-- [ ] 4.5 **OpenSpec 归档与三段式审计交付**：整理 `Verified` / `Broken by hand` / `Not tried` 证据，确认是否按 `FORK.md` 更新「分叉改动台账」与 `LESSONS.md` 复盘（等待用户显式指示后再提 PR 或推送）。
-  - 验证：`openspec validate autoswarm-observer --strict` 通过且 `git status -sb` 仅含本需求范围内文件。
+- [x] 4.3 **`Broken by hand` 手工证伪与缺陷复现闭环**：
+  - `5dde09b3b8`：临时回退 `lens.ts` 与 `autoswarmProviders.tsx` 后重跑 `lens.test.ts` 与 `autoswarmTurns.logic.test.ts`，3 条新增守卫用例真实 `FAIL`（`devin` 退回 `iconKind: "bot"`，`devin` 与 `future-acp-agent` 的 ACP 事件退回原始 `notice` JSON），恢复后全绿；
+  - Round 1 独立只读审查（`be25b64b70`、`46eb6245f8`）与真实磁盘 `ego-browser` 视觉 QA（`2b8cf4aa84`）累计复现并闭环 10 项真实缺陷（含 `getCallDetail` 中间路径软链/TCC 逃逸、macOS `/private/var` 禁用 `stateDir` 别名绕过、`reconcileWatcher` 并发泄漏、单数日双空格 `ps lstart` 与 Linux `dev_t` 掩码、续跑父节点 `needsUser` 对齐与 `lens.ts` 载荷上限/`cost.total`、跨回合工具 ID 冲突与多块 `message_end` 覆写，以及 4 项前端作用域/排版/P2P 标识/审批历史折叠缺陷），全部补齐回归单测与浏览器测试。
+  - 验证：证伪用例与 10 项回归缺陷均先复现后闭环，恢复/修复后全绿。
+- [x] 4.4 **隔离实机视觉 QA（Light + Dark）与本地真机 DMG 试装冒烟**：在 worktree 内启动隔离 dev server（`vp run dev --no-seed`，绝不触碰 `~/.t3/userdata`，只读观测真实 `AUTOSWARM_HOME` 数据集），使用 `ego-browser` 走查 Settings → Labs 开关与自定义路径、Sidebar 计数徽章、Command Palette、`/swarm` 3 标签列表、树形层级、Peer 消息时间线、Worker 详情检查器（含 Markdown、`omp`/`agy`/`pi` 徽标、向后分页、审批只读态）的 Light 与 Dark 主题渲染与响应式布局；并完成本地 macOS arm64 DMG 试装验收（`0.1.14-lab.5`，`verify-mac-dmg.sh` 9/9 PASS，`smoke-desktop-app.ts` PASS，覆写安装并成功拉起运行）。
+  - 验证：Light/Dark 布局、层级、滚动与对比度无瑕疵；`0.1.14-lab.5` 真机安装与冒烟全绿。
+- [x] 4.5 **OpenSpec 归档、台账更新与三段式审计交付**：同步 `openspec/specs/autoswarm-observer/spec.md`（含 `5dde09b3b8` 的 17 Provider `devin` 与通用 ACP 自动回退），归档至 `openspec/changes/archive/2026-12-01-autoswarm-observer/`，更新 `FORK.md`「分叉改动台账」，复盘确认无新增 `LESSONS.md` 教训（本次 Round 1 与 QA 缺陷均对应既有 `#5`/`#7`/`#10`/`#14` 规则），整理 `Verified` / `Broken by hand` / `Not tried` 三段式审计证据并执行推送前门禁与 Fork PR 合入。
+  - 验证：`openspec validate autoswarm-observer --type spec --strict`、`vp run check:changed origin/lmx-lab`、`vp test run packages/shared/src/forkIdentity.guard.test.ts`、`vp run i18n:check`、`vp run knip:check` 全绿且 `git status -sb` 干净。

@@ -1,10 +1,10 @@
-# Specification: AutoSwarm Observer Panel (Phase 1 · Read-Only)
+# autoswarm-observer Specification
 
 ## Purpose
 
-Provide an environment-scoped, opt-in, zero-sidecar, read-only AutoSwarm observer in T3 Lab (Extend) that discovers AutoSwarm sessions, worker hierarchies, approvals/interactions, peer messages, and on-demand paginated event streams across all 16 supported providers without modifying core orchestration streams or introducing write operations.
+Provide an environment-scoped, opt-in, zero-sidecar, read-only AutoSwarm observer in T3 Lab (Extend) that discovers AutoSwarm sessions, worker hierarchies, approvals/interactions, peer messages, and on-demand paginated event streams across all 17 supported providers (including Devin and generic ACP fallback) without modifying core orchestration streams or introducing write operations.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Opt-In Environment Settings and Bidirectional Capability Negotiation
 
@@ -90,9 +90,9 @@ The server SHALL project raw agents, calls, approvals, and messages into determi
 - **AND** messages lacking `delivery.json` SHALL default to `deliveryState: "queued"`
 - **AND** session `done` SHALL be true only when every member state is in `completed | failed | cancelled` (`interrupted` SHALL NOT count as `done`)
 
-### Requirement: On-Demand Backward-Paginated Event Stream and 16-Provider Lens Normalization
+### Requirement: On-Demand Backward-Paginated Event Stream and 17-Provider Lens Normalization
 
-`autoswarm.getCallDetail` SHALL load `events.jsonl` (or `live.jsonl` while active) on demand using UTF-8 byte offsets and normalize events across all 16 AutoSwarm providers (`claude-code`, `codex`, `muse`, `opencode`, `cursor`, `copilot`, `codebuddy`, `hermes`, `nanobot`, `dsh`, `grok`, `kimi`, `jiuwen`, `agy`, `pi`, `omp`) plus unknown provider fallback without ever loading stream files during session listing.
+`autoswarm.getCallDetail` SHALL load `events.jsonl` (or `live.jsonl` while active) on demand using UTF-8 byte offsets and normalize events across all 17 AutoSwarm providers (`claude-code`, `codex`, `muse`, `opencode`, `cursor`, `copilot`, `codebuddy`, `hermes`, `nanobot`, `dsh`, `grok`, `kimi`, `jiuwen`, `agy`, `pi`, `omp`, `devin`) plus generic ACP and unknown provider fallback without ever loading stream files during session listing.
 
 #### Scenario: Backward byte-offset paging handles partial lines, oversized single lines, replay markers, and capture truncation
 
@@ -108,9 +108,9 @@ The server SHALL project raw agents, calls, approvals, and messages into determi
 - **WHEN** a completed call (such as `claude-code`, `codex`, `cursor`, `hermes`, `kimi`, or `grok` under `events.capture: "auto"`) has no `events.jsonl` and no active `live.jsonl`
 - **THEN** `autoswarm.getCallDetail` SHALL succeed with `stream.available: false` and `stream.source: "none"` while still returning full `prompt`, `result`, `approvals`, and `messages`
 
-#### Scenario: All 16 providers normalize events and silence known telemetry noise
+#### Scenario: All 17 providers and generic ACP streams normalize events and silence known telemetry noise
 
-- **WHEN** stream events originate from Claude Code, Codex, Muse, OpenCode (ACP or HTTP SSE), ACP providers (including `agy`, `cursor`, `grok`, `kimi`, `copilot`, `codebuddy`, `hermes`, `nanobot`, `dsh`, `jiuwen`), Pi, or Oh-My-Pi (`omp`)
+- **WHEN** stream events originate from Claude Code, Codex, Muse, OpenCode (ACP or HTTP SSE), ACP providers (including `agy`, `cursor`, `grok`, `kimi`, `copilot`, `codebuddy`, `hermes`, `nanobot`, `dsh`, `jiuwen`, `devin`, or unknown ACP-shaped streams), Pi, or Oh-My-Pi (`omp`)
 - **THEN** the lens SHALL map messages, thoughts, normalized tool kinds (`read|search|edit|execute|fetch|think|other`), plans, usage, turns, and errors consistently
 - **AND** known vendor noise (`_`-prefixed ACP notifications, `muse` `session/*` / `hookRun` / `reminderChild`, and `omp` `prompt_result` / `session_settled`) SHALL be silenced so timelines remain readable
 
@@ -133,7 +133,7 @@ The web client SHALL expose a dedicated `/swarm` observer workspace, minimal ent
 
 - **WHEN** an environment advertises `capabilities.autoswarmObserver === true` and the user enables AutoSwarm Observer (with optional custom home path) in Settings → Labs
 - **THEN** the Sidebar footer displays the Swarm utility icon with live `Needs you` / `Running` badge counts from `autoswarm.subscribeCounts`, and Command Palette offers `Open AutoSwarm observer`
-- **AND** navigating to `/swarm` renders the 3-tab session list (`Needs you` / `Running` / `All`), multi-environment selector, session hierarchy tree, peer-to-peer message timeline, and Worker detail inspector reusing `<ChatMarkdown>` and displaying badges for all 16 providers (including `agy`, `pi`, and `omp`)
+- **AND** navigating to `/swarm` renders the 3-tab session list (`Needs you` / `Running` / `All`), multi-environment selector, session hierarchy tree, peer-to-peer message timeline, and Worker detail inspector reusing `<ChatMarkdown>` and displaying badges for all 17 providers (including `agy`, `pi`, `omp`, and `devin`)
 
 #### Scenario: Thread HUD surfaces a direct link when a thread references an AutoSwarm call ID
 
