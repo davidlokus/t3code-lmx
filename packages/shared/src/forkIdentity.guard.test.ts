@@ -269,12 +269,20 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
         ".agents/skills/t3lab-dev/references/light-spec-flow.md",
         ".agents/skills/t3lab-dev/references/fork-gates.md",
         ".agents/skills/t3lab-dev/references/handoff.md",
+        ".agents/skills/openspec/SKILL.md",
       ]) {
         assert.isTrue(
           yield* repoFileExists(required),
           `missing required OpenSpec fork file: ${required}`,
         );
       }
+
+      const openspecConfig = yield* readRepoFile("openspec/config.yaml");
+      assert.match(
+        openspecConfig,
+        /^skillsScope:\s*project\s*$/m,
+        "openspec/config.yaml must keep OpenSpec skills in the repo via top-level skillsScope: project",
+      );
 
       const handoffDoc = yield* readRepoFile(".agents/skills/t3lab-dev/references/handoff.md");
       assert.include(handoffDoc, "hc run --bg", "handoff runbook must use hc run --bg");
@@ -290,6 +298,11 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
         viteConfig,
         '".agents/skills/openspec-*/**"',
         "vite.config.ts must ignore OpenSpec-generated skills in fmt.ignorePatterns",
+      );
+      assert.include(
+        viteConfig,
+        '".agents/skills/openspec/**"',
+        "vite.config.ts must ignore the OpenSpec-generated /openspec router skill in fmt.ignorePatterns",
       );
 
       const require = NodeModule.createRequire(import.meta.url);
@@ -307,6 +320,7 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
           "openspec/epics/usage-subscriptions.md",
           "openspec/changes/demo/proposal.md",
           ".agents/skills/t3lab-dev/SKILL.md",
+          ".agents/skills/openspec/SKILL.md",
         ],
         ciChanges.readWorkspace(),
         false,

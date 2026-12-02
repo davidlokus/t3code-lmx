@@ -1,4 +1,5 @@
 schema: spec-driven
+skillsScope: project
 
 context: |
   - 本仓库是 pingdotgg/t3code 的个人 Fork（davidlokus/t3code-lmx，品牌 T3 Lab (Extend)），默认集成分支 origin/lmx-lab；主规则见 FORK.md 与 LESSONS.md。
@@ -6,6 +7,7 @@ context: |
   - Spec 边界：openspec/specs/ 仅维护 Fork 自有能力与不变量，不为上游既有 T3 Code 行为编写全量 spec。
   - 硬性红线：严禁触碰正式版 ~/.t3/userdata；严禁修改或删除继承的上游 .github/workflows/*.yml；桌面端身份隔离集中在 packages/shared/src/forkIdentity.ts。
   - 编写语言：proposal.md、design.md、tasks.md 使用简体中文；specs/**/*.md 保持规范英文结构关键字（## Purpose、## ADDED/MODIFIED/REMOVED Requirements、### Requirement:、#### Scenario:、SHALL/MUST、WHEN/THEN）以通过 openspec validate --strict。
+  - 任务分档：L0 / L1 / L2 由 t3lab-dev 技能（.agents/skills/t3lab-dev/SKILL.md）判定，经 /openspec 进入的会话同样遵循；L1 使用 --schema t3lab-light，L2 使用默认 spec-driven，L0 跳过 OpenSpec。
 
 rules:
   proposal:
