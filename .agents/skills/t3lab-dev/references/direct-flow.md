@@ -4,7 +4,7 @@ For small, self-contained changes where creating `openspec/changes/` artifacts a
 
 ## Steps
 
-1. **Run `apply.before` (`auto`)** from [fork-gates.md](fork-gates.md): confirm you are on a dedicated feature branch and adjacent worktree (`../t3code-lmx-<topic>`), never directly on `lmx-lab` or `main`.
+1. **Run `apply.before` (`auto`)** from [fork-gates.md](fork-gates.md): confirm you are on a dedicated feature branch and adjacent worktree (`../t3code-lmx-<topic>`), never directly on `lmx-lab` or `main`, and verify live `~/.t3/userdata` will not be touched.
 2. **Keep changes minimal and low-conflict**:
    - Prefer isolated modules or `fork/` scripts; touch upstream files only with minimal `// fork:` hooks.
    - Check affected surfaces from `AGENTS.md` (Web / Desktop / Mobile / Server / Contracts / Providers / i18n) and note which ones apply.

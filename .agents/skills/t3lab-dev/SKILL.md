@@ -5,7 +5,7 @@ description: Entry router for T3 Lab (Extend) development work in this fork. Cla
 
 # T3 Lab (Extend) Dev Router
 
-Route work by complexity so simple changes stay fast while cross-cutting Fork work gets full spec discipline. Never overwrite or duplicate the built-in `openspec-*` skills.
+Route work by complexity so simple changes stay fast while cross-cutting Fork work gets full spec discipline. Never overwrite or duplicate the built-in `openspec` router or `openspec-*` skills.
 
 ## 1. Classify the task (L0 / L1 / L2)
 
@@ -18,6 +18,7 @@ Route work by complexity so simple changes stay fast while cross-cutting Fork wo
 ### Routing rules
 
 - **State the tier up front in one line** (e.g. `Tier: L0 Direct — ...`), then proceed unless the user explicitly wants a heavier or lighter tier.
+- **`/openspec` comes after classification**: `t3lab-dev` stays the entry router. Once a task is classified L1 or L2, OpenSpec status questions and multi-step OpenSpec workflows may go through the generated `/openspec` router (`.agents/skills/openspec/SKILL.md`), which dispatches to the `openspec-*` skills; `t3lab-dev` keeps ownership of tiering (including `--schema t3lab-light` for L1), worktrees, Epic Charters, and Fork gates. L0 never enters `/openspec`.
 - **Multi-PR / Multi-Wave Epics**: create a single-page Epic Charter under `openspec/epics/<epic>.md` (see `openspec/epics/README.md`) to freeze shared contracts, Wave DAG, and exclusive per-PR File Ownership Fences. Use **L2 Full Spec** for foundation/contract/major-UI PRs and **L1+** (`t3lab-light` + Payload Truth Table) for downstream incremental Provider/adapter PRs.
 - **Keep moving on minor ambiguity**: make reasonable calls and list all assumptions together for one-reply correction. Only stop to ask before proceeding when a wrong guess is costly (architecture boundary, security, or breaking compatibility).
 - **In-flight scope escalation**: if an L0/L1 task ends up adding `packages/contracts` fields or touching ≥ 3 workspace packages, keep moving in the same branch/worktree without restarting, but backfill the Surface Matrix and run cross-package typechecks before handoff.
@@ -38,3 +39,5 @@ When the user asks where active work stands or what to do next:
 
 1. Run `node fork/scripts/worktree-task.mjs status` (or check `git status -sb`, `git worktree list`, and `openspec list --json`).
 2. Report active branch/worktree state, any Epic Charter progress, and active OpenSpec changes with their concrete next command, without modifying files until confirmed.
+
+The OpenSpec part of a status answer may come from `/openspec`; worktree and Epic status still come from step 1.
