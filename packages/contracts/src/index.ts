@@ -70,6 +70,8 @@ export * from "./usage.ts";
 export * from "./scheduledTask.ts";
 export * from "./milestones.ts";
 export * from "./workflow.ts";
+// fork: Phase 1 read-only AutoSwarm observer contracts.
+export * from "./autoswarm.ts";
 export * from "./worktreeMcp.ts";
 export * from "./resourceTelemetry.ts";
 export * from "./rpc.ts";

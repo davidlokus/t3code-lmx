@@ -261,6 +261,8 @@ export const make = Effect.gen(function* () {
       extendedUsageLimitSources: true,
       // fork: advertise Wave 3 external quota source support to clients
       externalUsageLimitSources: true,
+      // fork: advertise Phase 1 read-only AutoSwarm observer support to clients
+      autoswarmObserver: true,
       providerWorkspaceSnapshotsOnDemand: true,
       modelCatalogRefresh: true,
       usagePriceOverrides: true,

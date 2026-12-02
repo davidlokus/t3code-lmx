@@ -1,6 +1,7 @@
 import { msg } from "gt-i18n";
 import { translatableDetail } from "../errors/translatable.ts";
 import {
+  AUTOSWARM_OBSERVER_CAPABILITY,
   CLIENT_CAPABILITIES_QUERY_PARAM,
   EXTENDED_USAGE_LIMIT_SOURCES_CAPABILITY,
   EXTERNAL_USAGE_LIMIT_SOURCES_CAPABILITY,
@@ -61,6 +62,8 @@ export function appendOrchestrationProtocol(socketUrl: string): string {
       EXTENDED_USAGE_LIMIT_SOURCES_CAPABILITY,
       // fork: advertise Wave 3 external quota source kinds during WS capability negotiation
       EXTERNAL_USAGE_LIMIT_SOURCES_CAPABILITY,
+      // fork: advertise Phase 1 AutoSwarm observer settings/RPC support
+      AUTOSWARM_OBSERVER_CAPABILITY,
     ].join(","),
   );
   return url.toString();

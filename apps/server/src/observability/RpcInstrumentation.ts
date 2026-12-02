@@ -121,6 +121,11 @@ const RPC_AGGREGATES = {
   [WS_METHODS.workflowsGetDefinition]: "workflows",
   [WS_METHODS.workflowsSaveDefinition]: "workflows",
   [WS_METHODS.workflowsDeleteDefinition]: "workflows",
+  // fork: Phase 1 read-only AutoSwarm observer RPC instrumentation group.
+  [WS_METHODS.autoswarmListSessions]: "autoswarm",
+  [WS_METHODS.autoswarmSubscribeSessions]: "autoswarm",
+  [WS_METHODS.autoswarmSubscribeCounts]: "autoswarm",
+  [WS_METHODS.autoswarmGetCallDetail]: "autoswarm",
   [WS_METHODS.scheduledTasksSubscribe]: "scheduledTasks",
   [WS_METHODS.scheduledTasksUpsert]: "scheduledTasks",
   [WS_METHODS.scheduledTasksSetEnabled]: "scheduledTasks",

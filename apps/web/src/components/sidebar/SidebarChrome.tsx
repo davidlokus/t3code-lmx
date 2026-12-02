@@ -44,6 +44,8 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+// fork: Phase 1 read-only AutoSwarm observer sidebar entry
+import { SidebarSwarmUtilityItem } from "~/fork/autoswarm/SidebarSwarmUtilityItem";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -267,6 +269,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     void navigate({ to: "/usage" });
   };
 
+  // fork: open AutoSwarm observer panel
+  const handleSwarmClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/swarm" });
+  };
+
   const handleBackClick = () => {
     closeMobileSidebar();
     void navigateToMainApp();
@@ -309,6 +317,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             label={gt("Usage")}
             onClick={handleUsageClick}
           />
+          {/* fork: read-only AutoSwarm observer entry (hidden until enabled on an environment) */}
+          <SidebarSwarmUtilityItem onOpen={handleSwarmClick} />
         </>
       )}
       <SidebarThreadUndoNotice />

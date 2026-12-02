@@ -73,6 +73,7 @@ import {
   CLIENT_CAPABILITIES_QUERY_PARAM,
   EXTENDED_USAGE_LIMIT_SOURCES_CAPABILITY,
   EXTERNAL_USAGE_LIMIT_SOURCES_CAPABILITY,
+  AUTOSWARM_OBSERVER_CAPABILITY,
   HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
   SETTINGS_SECRET_REFERENCES_CAPABILITY,
   ORCHESTRATION_PROTOCOL_VERSION,
@@ -144,6 +145,8 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
+// fork: Phase 1 read-only AutoSwarm observer service.
+import * as AutoswarmObserverService from "./fork/autoswarm/AutoswarmObserverService.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
@@ -851,6 +854,8 @@ function readSettingsClient(url: URL) {
     extendedUsageLimitSources: capabilities.includes(EXTENDED_USAGE_LIMIT_SOURCES_CAPABILITY),
     // fork: Advertised by clients that decode external API quota sources (openrouter/copilot/ollama/openaiApi).
     externalUsageLimitSources: capabilities.includes(EXTERNAL_USAGE_LIMIT_SOURCES_CAPABILITY),
+    // fork: Advertised by clients that understand autoswarmObserver settings and RPCs.
+    autoswarmObserver: capabilities.includes(AUTOSWARM_OBSERVER_CAPABILITY),
   };
 }
 
@@ -1544,6 +1549,8 @@ export const layerWsRpc = (
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const workflows = yield* Workflows.Workflows;
+      // fork: Phase 1 read-only AutoSwarm observer service.
+      const autoswarmObserver = yield* AutoswarmObserverService.AutoswarmObserverService;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
       const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
@@ -2465,6 +2472,11 @@ export const layerWsRpc = (
         [WS_METHODS.workflowsCounts]: (_input) => workflows.counts,
         [WS_METHODS.workflowsGet]: (input) =>
           workflows.get(input.runId).pipe(Effect.mapError(toWorkflowRequestError)),
+        // fork: Phase 1 read-only AutoSwarm observer RPCs (thin delegates to service).
+        [WS_METHODS.autoswarmListSessions]: (_input) => autoswarmObserver.listSessions,
+        [WS_METHODS.autoswarmSubscribeSessions]: (_input) => autoswarmObserver.subscribeSessions,
+        [WS_METHODS.autoswarmSubscribeCounts]: (_input) => autoswarmObserver.subscribeCounts,
+        [WS_METHODS.autoswarmGetCallDetail]: (input) => autoswarmObserver.getCallDetail(input),
         [WS_METHODS.workflowsAbout]: (input) =>
           workflows.about(input).pipe(Effect.mapError(toWorkflowRequestError)),
         [WS_METHODS.workflowsAnswer]: (input) =>

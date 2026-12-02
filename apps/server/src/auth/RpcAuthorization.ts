@@ -142,6 +142,11 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.workflowsGet]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsAbout]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsGetDefinition]: AuthFilesystemReadScope,
+  // fork: Phase 1 read-only AutoSwarm observer RPCs require orchestration read scope.
+  [WS_METHODS.autoswarmListSessions]: AuthOrchestrationReadScope,
+  [WS_METHODS.autoswarmSubscribeSessions]: AuthOrchestrationReadScope,
+  [WS_METHODS.autoswarmSubscribeCounts]: AuthOrchestrationReadScope,
+  [WS_METHODS.autoswarmGetCallDetail]: AuthOrchestrationReadScope,
   [WS_METHODS.secretsAnswerRequest]: AuthOrchestrationOperateScope,
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
   // Delivery logs hold request bodies, so they need the same scope as the URL.

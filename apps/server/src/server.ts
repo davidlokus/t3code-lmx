@@ -233,6 +233,8 @@ import { MuseUsageHome } from "@t3tools/provider-muse/server";
 import * as CursorAccountReader from "@t3tools/provider-cursor/server/CursorAccountReader";
 import * as CursorUsageAccounts from "@t3tools/provider-cursor/server/CursorUsageAccounts";
 import * as UsageService from "./usage/UsageService.ts";
+// fork: Phase 1 read-only AutoSwarm observer service.
+import * as AutoswarmObserverService from "./fork/autoswarm/AutoswarmObserverService.ts";
 import * as UsageMetadataIndex from "./usage/UsageMetadataIndex.ts";
 import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
 import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
@@ -888,6 +890,8 @@ const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
 
 const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   Layer.provideMerge(layerUsage),
+  // fork: Provide Phase 1 read-only AutoSwarm observer service to WebSocket RPC handlers.
+  Layer.provideMerge(AutoswarmObserverService.layer.pipe(Layer.provide(layerServerSettings))),
   Layer.provideMerge(layerBackground),
   // The same layer the event sink uses; memoized, subscriptions and batch ranking share it.
   Layer.provideMerge(ThreadViewers.layer),

@@ -100,6 +100,26 @@ it.each([
   },
 );
 
+it("redacts autoswarmObserver custom paths for older clients lacking autoswarmObserver capability", () => {
+  const settings: ServerSettings = {
+    ...DEFAULT_SERVER_SETTINGS,
+    autoswarmObserver: { enabled: true, homePath: "/Users/dev/custom-autoswarm" },
+  };
+  const olderClientRedacted = ServerSettingsModule.redactServerSettingsForClient(settings, {
+    secretReferences: true,
+  });
+  assert.deepEqual(olderClientRedacted.autoswarmObserver, { enabled: false, homePath: "" });
+
+  const awareClientRedacted = ServerSettingsModule.redactServerSettingsForClient(settings, {
+    secretReferences: true,
+    autoswarmObserver: true,
+  });
+  assert.deepEqual(awareClientRedacted.autoswarmObserver, {
+    enabled: true,
+    homePath: "/Users/dev/custom-autoswarm",
+  });
+});
+
 const decodeServerSettings = Schema.decodeUnknownEffect(ServerSettings);
 const decodeServerSettingsJson = Schema.decodeUnknownEffect(Schema.fromJsonString(ServerSettings));
 const decodeServerSettingsPatch = Schema.decodeUnknownEffect(ServerSettingsPatch);

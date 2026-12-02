@@ -28,6 +28,10 @@ import { hasUsableHudQuotaLimits, HudQuotaCard } from "./HudQuotaCard";
 import { HudSessionCard } from "./HudSessionCard";
 import { HudSystemCard } from "./HudSystemCard";
 import {
+  HudAutoSwarmLinksCard,
+  useHasHudAutoSwarmLinks,
+} from "~/fork/autoswarm/HudAutoSwarmLinksCard";
+import {
   deriveHudActivityMetrics,
   deriveHudContextMetrics,
   deriveHudHeaderSummary,
@@ -430,11 +434,14 @@ export function ThreadHudSections(props: {
       })
     : null;
 
+  const hasAutoSwarmLinks = useHasHudAutoSwarmLinks(props.environmentId, projection);
+
   const hasAnyCard =
     contextMetrics !== null ||
     sessionMetrics !== null ||
     (showQuota && usableLimits !== null) ||
     (activityMetrics !== null && !activityMetrics.isEmpty) ||
+    hasAutoSwarmLinks ||
     (showSystem && panelOpen);
 
   if (!hasAnyCard) return null;
@@ -461,6 +468,10 @@ export function ThreadHudSections(props: {
           environmentId={props.environmentId}
           threadId={props.threadId}
         />
+      ) : null}
+
+      {hasAutoSwarmLinks ? (
+        <HudAutoSwarmLinksCard environmentId={props.environmentId} projection={projection} />
       ) : null}
 
       {showSystem ? (
