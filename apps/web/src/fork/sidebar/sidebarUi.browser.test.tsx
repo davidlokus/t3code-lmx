@@ -8,16 +8,25 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import Sidebar from "../../components/Sidebar";
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { SidebarChromeHeader } from "../../components/sidebar/SidebarChrome";
 import { SidebarProvider } from "../../components/ui/sidebar";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
-import { useProjects, useQuietThreadShells, useThreadShell } from "../../state/entities";
+import {
+  useProjects,
+  useQuietThreadShells,
+  useServerConfigs,
+  useThreadShell,
+} from "../../state/entities";
 import { makeThreadFixture } from "../../test-fixtures";
+import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { Project } from "../../types";
 import { SIDEBAR_OPTIONS_STORAGE_KEY, useSidebarOptionsStore } from "./sidebarOptionsStore";
 
@@ -45,6 +54,61 @@ function makeProject(id: string): Project {
     updatedAt: "2026-01-01T00:00:00.000Z",
     scripts: [],
   };
+}
+
+const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
+
+function mockSidebarData(input: {
+  readonly projects: ReadonlyArray<Project>;
+  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly routeThread: EnvironmentThreadShell;
+  readonly withServerConfig?: boolean;
+}) {
+  const routeThreadRef: ScopedThreadRef = {
+    environmentId: input.routeThread.environmentId,
+    threadId: input.routeThread.id,
+  };
+  const firstProject = input.projects[0]!;
+  vi.mocked(useNowMinute).mockReturnValue("2026-01-05T00:05");
+  vi.mocked(useProjects).mockReturnValue([...input.projects]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([...input.threads]);
+  vi.mocked(useThreadShell).mockImplementation((ref) =>
+    ref === null ? null : (input.threads.find((t) => t.id === ref.threadId) ?? null),
+  );
+  vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: routeThreadRef });
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    activeDraftThread: null,
+    activeThread: null,
+    defaultProjectRef: { environmentId: firstProject.environmentId, projectId: firstProject.id },
+    defaultProjectFallbackReady: true,
+    handleNewThread: vi.fn().mockResolvedValue(null),
+    routeDraftId: null,
+    routeThreadRef,
+  });
+  if (input.withServerConfig) {
+    // Settling is offered only for environments with a server config.
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          firstProject.environmentId,
+          {
+            scratchWorkspaceRoot: null,
+            shellThreadFamilies: false,
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+  }
+}
+
+function resetSidebarOptions(stack: DisposableStack) {
+  const reset = () => {
+    useSidebarOptionsStore.getState().resetSidebarOptions();
+    useSidebarOptionsStore.getState().setActivityOnly(false);
+    window.localStorage.removeItem(SIDEBAR_OPTIONS_STORAGE_KEY);
+  };
+  reset();
+  stack.defer(reset);
 }
 
 describe("T3 Lab sidebar redesign", () => {
@@ -148,9 +212,10 @@ describe("T3 Lab sidebar redesign", () => {
     await expect.element(screen.getByText("Approval")).toBeInTheDocument();
     await expect.element(screen.getByText("feat/sidebar-lane")).toBeInTheDocument();
     await expect.element(screen.getByText("Plan")).toBeInTheDocument();
-    await expect.element(screen.getByText("Full")).toBeInTheDocument();
+    // Full access is quiet by default; the display options can bring the badge back.
+    expect(screen.container.querySelector('[data-mode-badge="full"]')).toBeNull();
     await expect.element(screen.getByText("opus-4.6")).toBeInTheDocument();
-    await expect.element(screen.getByText("gpt-6.2-sol")).toBeInTheDocument();
+    await expect.element(screen.getByText("6.2-sol", { exact: true })).toBeInTheDocument();
     await expect
       .element(screen.getByTestId("sidebar-provider-fallback-monogram"))
       .toHaveTextContent("LE");
@@ -175,6 +240,14 @@ describe("T3 Lab sidebar redesign", () => {
 
     // Display options popover: compact single-line + status grouping persistence
     await userEvent.click(screen.getByTestId("sidebar-display-options-trigger"));
+    await expect
+      .element(screen.getByRole("button", { name: "Customize row layout…" }))
+      .toBeInTheDocument();
+    await userEvent.click(screen.getByText("Full access badge"));
+    expect(useSidebarOptionsStore.getState().showFullAccessBadge).toBe(true);
+    await expect
+      .poll(() => screen.container.querySelectorAll('[data-mode-badge="full"]').length)
+      .toBe(1);
     await userEvent.click(screen.getByText("Compact single line"));
     expect(useSidebarOptionsStore.getState().compactSingleLine).toBe(true);
     expect(
@@ -202,6 +275,7 @@ describe("T3 Lab sidebar redesign", () => {
     expect(saved).toMatchObject({
       groupBy: "status",
       compactSingleLine: true,
+      showFullAccessBadge: true,
     });
     expect("activityOnly" in saved).toBe(false);
   });
@@ -247,5 +321,130 @@ describe("T3 Lab sidebar redesign", () => {
       </SidebarProvider>,
     );
     await expect.element(screen.getByText("hotfix-wt")).toBeInTheDocument();
+  });
+  it("shows one draft mark per row and keeps settled drafts quiet with their project name", async () => {
+    using stack = new DisposableStack();
+    resetSidebarOptions(stack);
+    const initialDrafts = useComposerDraftStore.getState();
+    stack.defer(() => useComposerDraftStore.setState(initialDrafts, true));
+    stack.defer(() => window.localStorage.removeItem(SETTLED_SHELF_EXPANDED_KEY));
+    window.localStorage.removeItem(SETTLED_SHELF_EXPANDED_KEY);
+
+    const alpha = makeProject("alpha");
+    const routeThread = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-route"),
+      projectId: alpha.id,
+      title: "Open task",
+      updatedAt: "2026-01-05T00:00:00.000Z",
+    });
+    const activeDraftThread = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-active-draft"),
+      projectId: alpha.id,
+      title: "Active draft task",
+      updatedAt: "2026-01-04T00:00:00.000Z",
+    });
+    const settledDraftThread = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-settled-draft"),
+      projectId: alpha.id,
+      title: "Settled draft task",
+      settledOverride: "settled",
+      settledAt: "2026-01-03T00:00:00.000Z",
+      updatedAt: "2026-01-03T00:00:00.000Z",
+    });
+    mockSidebarData({
+      projects: [alpha],
+      threads: [routeThread, activeDraftThread, settledDraftThread],
+      routeThread,
+      withServerConfig: true,
+    });
+    for (const thread of [activeDraftThread, settledDraftThread]) {
+      initialDrafts.setPrompt(scopeThreadRef(thread.environmentId, thread.id), "Unsent prompt");
+    }
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    await expect.element(screen.getByText("Active draft task")).toBeInTheDocument();
+    const shelf = screen.container.querySelector<HTMLElement>(
+      '[data-sidebar-row="shelf:settled"]',
+    )!;
+    if (shelf.getAttribute("aria-expanded") === "false") await act(() => shelf.click());
+    await expect.element(screen.getByText("Settled draft task")).toBeInTheDocument();
+
+    const rowOf = (title: string) =>
+      screen
+        .getByText(title, { exact: true })
+        .element()
+        .closest<HTMLElement>("[data-sidebar-row]")!;
+    const folderRow = rowOf("Active draft task");
+    const settledRow = rowOf("Settled draft task");
+    expect(folderRow.dataset.testid).toBe("sidebar-row-folder");
+    expect(settledRow.dataset.testid).toBe("sidebar-row-slim");
+    for (const thread of [activeDraftThread, settledDraftThread]) {
+      expect(
+        screen.container.querySelectorAll(`[data-testid="sidebar-draft-indicator-${thread.id}"]`),
+        thread.id,
+      ).toHaveLength(1);
+    }
+    expect(folderRow.classList.contains("bg-warning/4")).toBe(true);
+    expect(settledRow.classList.contains("bg-warning/4")).toBe(false);
+    expect(settledRow.querySelector('[data-slot="sidebar-slim-project-name"]')?.textContent).toBe(
+      "alpha",
+    );
+  });
+
+  it("lifts a branch shared by local rows onto the folder header but keeps worktree branches", async () => {
+    using stack = new DisposableStack();
+    resetSidebarOptions(stack);
+    const alpha = makeProject("alpha");
+    const localThreads = [0, 1, 2].map((index) =>
+      makeThreadFixture({
+        environmentId: alpha.environmentId,
+        id: ThreadId.make(`thread-local-${index}`),
+        projectId: alpha.id,
+        title: `Local task ${index}`,
+        branch: "lmx-lab",
+        updatedAt: `2026-01-0${4 - index}T00:00:00.000Z`,
+      }),
+    );
+    const worktreeThread = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-worktree"),
+      projectId: alpha.id,
+      title: "Worktree task",
+      branch: "feat/foo",
+      worktreePath: "/worktrees/foo",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    mockSidebarData({
+      projects: [alpha],
+      threads: [...localThreads, worktreeThread],
+      routeThread: localThreads[0]!,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    await expect
+      .element(screen.getByTestId("sidebar-project-branch-badge"))
+      .toHaveTextContent("lmx-lab");
+    await expect.element(screen.getByText("feat/foo")).toBeInTheDocument();
+    const rows = [...screen.container.querySelectorAll<HTMLElement>("[data-thread-item]")];
+    expect(rows).toHaveLength(4);
+    expect(rows.filter((row) => row.textContent?.includes("lmx-lab"))).toHaveLength(0);
+
+    // Turning branches off also drops the folder's lifted branch.
+    await act(() => useSidebarOptionsStore.getState().setOption("showBranch", false));
+    await expect
+      .element(screen.getByTestId("sidebar-project-branch-badge"))
+      .not.toBeInTheDocument();
+    await expect.element(screen.getByText("feat/foo")).not.toBeInTheDocument();
   });
 });

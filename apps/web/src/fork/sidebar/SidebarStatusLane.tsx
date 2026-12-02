@@ -19,7 +19,7 @@ export function SidebarStatusLane(props: {
       data-slot="sidebar-status-lane"
       data-status-lane={kind}
       className={cn(
-        "inline-flex w-4.5 shrink-0 items-center justify-center self-center",
+        "inline-flex w-3.5 shrink-0 items-center justify-center self-center",
         className,
       )}
     >

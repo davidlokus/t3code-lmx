@@ -298,6 +298,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             label={gt("Settings")}
             onClick={handleSettingsClick}
           />
+          {/* fork: separates system settings from workspace views. */}
+          <li aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 list-none bg-sidebar-border/50" />
           {pullRequestsSupported ? (
             <SidebarUtilityItem
               icon={<PullRequestGlyph.pullRequest />}
@@ -330,13 +332,16 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   return (
     <SidebarFooter>
-      {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
-      <div className="-mb-1 flex flex-col gap-2 empty:hidden">
-        <SidebarHostPressureWarning />
-        <SidebarProviderUpdatePill />
-        <SidebarUpdateArchitectureWarning />
+      {/* fork: a hairline sets the footer apart from the scrolling thread list. */}
+      <div className="flex flex-col gap-2 border-t border-sidebar-border/50 pt-1.5">
+        {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
+        <div className="-mb-1 flex flex-col gap-2 empty:hidden">
+          <SidebarHostPressureWarning />
+          <SidebarProviderUpdatePill />
+          <SidebarUpdateArchitectureWarning />
+        </div>
+        <SidebarUtilityMenu />
       </div>
-      <SidebarUtilityMenu />
     </SidebarFooter>
   );
 });

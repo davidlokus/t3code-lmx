@@ -304,6 +304,7 @@ import {
   isAttentionThread,
   type ProjectHeaderHostContext,
   resolveCollapseAllAction,
+  resolveFolderCommonBranch,
   resolveProjectHeaderHostContextMap,
   resolveThreadRowEnvironmentLabel,
 } from "../fork/sidebar/sidebarPresentation.logic";
@@ -1121,6 +1122,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const sidebarGroupBy = useSidebarOptionsStore((state) => state.groupBy);
   const compactSingleLine = useSidebarOptionsStore((state) => state.compactSingleLine);
   const activityOnly = useSidebarOptionsStore((state) => state.activityOnly);
+  const showBranch = useSidebarOptionsStore((state) => state.showBranch);
   const boringSidebarEnabled = sidebarGroupBy === "project";
   const folderRowsMultiline = !compactSingleLine;
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -3724,6 +3726,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       // The tree row of the project folder this row sits in.
                       folderRow?: string,
                       folderEnvironmentPresence?: "local-only" | "remote-only" | "mixed",
+                      folderCommonBranch?: string | null,
                     ) => {
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
@@ -3815,6 +3818,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               `${thread.environmentId}:${thread.projectId}`,
                             ) ?? null
                           }
+                          folderCommonBranch={folderCommonBranch}
                           providerEntryByInstanceId={
                             providerEntriesByEnvironment.get(thread.environmentId) ??
                             EMPTY_PROVIDER_ENTRIES
@@ -3877,12 +3881,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         for (const folder of projectFolders) {
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
                           const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
+                          // fork: lift a branch most local rows share onto the folder header.
+                          const commonBranch = showBranch
+                            ? resolveFolderCommonBranch(folder.threads)
+                            : null;
                           items.push(
                             <SidebarProjectFolderHeader
                               key={`project-folder:${folder.group.projectKey}`}
                               group={folder.group}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
+                              commonBranch={commonBranch}
                               hostContext={
                                 projectHeaderHostContextByKey.get(folder.group.projectKey) ?? null
                               }
@@ -3898,6 +3907,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 "active",
                                 folderRow,
                                 folder.group.environmentPresence,
+                                commonBranch,
                               ),
                             );
                           }
@@ -3905,7 +3915,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             items.push(
                               <li
                                 key={`project-folder-more:${folder.group.projectKey}`}
-                                className="list-none"
+                                // fork: the folder's tree rail runs through its reveal row.
+                                className="relative list-none ps-5.5 before:pointer-events-none before:absolute before:inset-y-0 before:left-4.5 before:w-px before:bg-sidebar-border/45"
                               >
                                 <button
                                   type="button"
@@ -4010,6 +4021,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="settled-shelf-header"
                               marker="settled-header"
                               className={cn(
+                                // fork: a hairline sets settled history apart from the rows above.
+                                "mt-2.5 before:pointer-events-none before:absolute before:inset-x-1.5 before:-top-1.5 before:h-px before:bg-sidebar-border/45",
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
                               label={gt("Settled", { $context: "sidebar section" })}

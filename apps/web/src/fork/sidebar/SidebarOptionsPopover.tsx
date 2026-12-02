@@ -1,14 +1,17 @@
+import { useNavigate } from "@tanstack/react-router";
 import {
   BellIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
+  LayoutListIcon,
   SlidersHorizontalIcon,
 } from "lucide-react";
 import { useRef } from "react";
 import { T, useGT, Var } from "gt-react";
 
+import { cn } from "~/lib/utils";
 import { Button, InlineButton } from "~/components/ui/button";
-import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Switch } from "~/components/ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { type SidebarDisplayBooleanOptionKey, useSidebarOptionsStore } from "./sidebarOptionsStore";
@@ -17,15 +20,22 @@ import type { CollapseAllAction } from "./sidebarPresentation.logic";
 function SidebarOptionSwitchRow(props: {
   readonly optionKey: SidebarDisplayBooleanOptionKey;
   readonly label: string;
+  readonly disabled?: boolean;
 }) {
   const checked = useSidebarOptionsStore((state) => state[props.optionKey]);
   const setOption = useSidebarOptionsStore((state) => state.setOption);
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-md px-1.5 py-1.5 text-xs text-foreground transition-colors hover:bg-accent/60">
+    <label
+      className={cn(
+        "flex items-center justify-between gap-3 rounded-md px-1.5 py-1.5 text-xs text-foreground transition-colors",
+        props.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent/60",
+      )}
+    >
       <span className="min-w-0 truncate">{props.label}</span>
       <Switch
         size="sm"
         checked={checked}
+        disabled={props.disabled}
         onCheckedChange={(nextChecked) => setOption(props.optionKey, nextChecked)}
       />
     </label>
@@ -39,9 +49,11 @@ export function SidebarSectionToolbar(props: {
   readonly onActivityOnlyChange?: (next: boolean) => void;
 }) {
   const gt = useGT();
+  const navigate = useNavigate();
   const bellButtonRef = useRef<HTMLButtonElement>(null);
   const groupBy = useSidebarOptionsStore((state) => state.groupBy);
   const setGroupBy = useSidebarOptionsStore((state) => state.setGroupBy);
+  const showModeBadge = useSidebarOptionsStore((state) => state.showModeBadge);
   const activityOnly = useSidebarOptionsStore((state) => state.activityOnly);
   const setActivityOnly = useSidebarOptionsStore((state) => state.setActivityOnly);
   const handleToggleActivityOnly = () => {
@@ -65,10 +77,10 @@ export function SidebarSectionToolbar(props: {
     props.collapseAllAction === "expand-all" ? ChevronsUpDownIcon : ChevronsDownUpIcon;
 
   return (
-    <div className="flex flex-col gap-1 pt-1">
-      <div className="flex items-center justify-between gap-1 px-1">
+    <div className="flex flex-col gap-1 pt-1.5 pb-0.5">
+      <div className="flex h-6 items-center justify-between gap-1 px-1">
         <div className="flex min-w-0 items-center gap-1">
-          <span className="truncate text-2xs font-semibold tracking-wide text-sidebar-muted-foreground/75">
+          <span className="truncate text-2xs font-semibold tracking-wide text-sidebar-muted-foreground/70">
             {groupBy === "project" ? (
               <T context="sidebar section heading">Projects</T>
             ) : (
@@ -183,7 +195,27 @@ export function SidebarSectionToolbar(props: {
                     optionKey="showModeBadge"
                     label={gt("Plan / Full mode")}
                   />
+                  <SidebarOptionSwitchRow
+                    optionKey="showFullAccessBadge"
+                    label={gt("Full access badge")}
+                    disabled={!showModeBadge}
+                  />
                 </div>
+                <div className="h-px bg-border/60" />
+                <PopoverClose
+                  render={
+                    <Button
+                      size="xs"
+                      variant="ghost-muted"
+                      className="w-full justify-start"
+                      data-testid="sidebar-customize-row-layout"
+                      onClick={() => void navigate({ to: "/settings/appearance" })}
+                    />
+                  }
+                >
+                  <LayoutListIcon aria-hidden />
+                  <T>Customize row layout…</T>
+                </PopoverClose>
               </div>
             </PopoverPopup>
           </Popover>

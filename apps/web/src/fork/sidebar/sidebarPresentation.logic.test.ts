@@ -8,6 +8,7 @@ import {
   type ProjectHostInput,
   resolveCollapseAllAction,
   resolveFallbackProviderVisual,
+  resolveFolderCommonBranch,
   resolveProjectHeaderHostContextMap,
   resolveRightSignalPresentation,
   resolveSidebarModeBadges,
@@ -272,12 +273,14 @@ describe("attention filter and right signals", () => {
 });
 
 describe("mode and model labels", () => {
+  const both = {
+    showModeBadge: true,
+    showFullAccessBadge: true,
+    interactionMode: "plan",
+    runtimeMode: "full-access",
+  } as const;
+
   it("can show Plan and Full together without labeling other runtime modes", () => {
-    const both = {
-      showModeBadge: true,
-      interactionMode: "plan",
-      runtimeMode: "full-access",
-    } as const;
     expect(resolveSidebarModeBadges(both)).toEqual(["plan", "full"]);
     expect(resolveSidebarModeBadges({ ...both, runtimeMode: "auto" })).toEqual(["plan"]);
     expect(resolveSidebarModeBadges({ ...both, interactionMode: "default" })).toEqual(["full"]);
@@ -291,22 +294,76 @@ describe("mode and model labels", () => {
     expect(resolveSidebarModeBadges({ ...both, showModeBadge: false })).toEqual([]);
   });
 
+  it("hides Full unless the full access badge is enabled, leaving Plan alone", () => {
+    const quiet = { ...both, showFullAccessBadge: false };
+    expect(resolveSidebarModeBadges(quiet)).toEqual(["plan"]);
+    expect(resolveSidebarModeBadges({ ...quiet, interactionMode: "default" })).toEqual([]);
+    expect(
+      resolveSidebarModeBadges({ ...both, interactionMode: "default", showModeBadge: false }),
+    ).toEqual([]);
+  });
+
   it.each([
     [null, null],
     [undefined, null],
     ["   ", null],
     ["DeFaUlT", null],
+    ["default", null],
     ["provider/DEFAULT:latest", null],
-    ["openai-codex/gpt-5.4", "gpt-5.4"],
+    ["openai-codex/gpt-5.4", "5.4"],
     ["gateway/team/claude-4-6-opus@20250929:latest", "opus-4.6"],
     ["claude-opus-4-6", "opus-4.6"],
+    ["claude-opus-5-5", "opus-5.5"],
     ["claude-sonnet-4-5-20250929", "sonnet-4.5"],
     ["claude-haiku-4-5", "haiku-4.5"],
+    ["gemini-4-neon", "4-neon"],
+    ["google/gemini-2.5-pro", "2.5-pro"],
+    ["deepseek-v4", "v4"],
+    ["deepseek-v4-chat", "v4-chat"],
+    ["gpt-6.2-sol", "6.2-sol"],
+    ["gpt-5.3-codex", "5.3-codex"],
+    ["gpt-6.2-sol-1234", "6.2-sol-1234"],
     ["GLM-5.4", "GLM-5.4"],
     ["k3.1-pro", "k3.1-pro"],
-    ["gpt-6.2-sol-1234", "gpt-6.2-sol-1234"],
+    ["o3-mini", "o3-mini"],
+    ["kimi-k2", "kimi-k2"],
+    ["gpt-oss-120b", "gpt-oss-120b"],
   ])("formats model %s without inventing a label", (raw, expected) => {
     expect(formatCompactModelName(raw)).toBe(expected);
+  });
+});
+
+describe("folder common branch", () => {
+  const local = (branch: string | null) => ({ branch, worktreePath: null });
+  const worktree = (branch: string | null) => ({ branch, worktreePath: `/wt/${branch}` });
+
+  it.each([
+    ["four local rows on one branch", [1, 2, 3, 4].map(() => local("lmx-lab")), "lmx-lab"],
+    [
+      "local rows beside a worktree",
+      [local("lmx-lab"), local("lmx-lab"), local("lmx-lab"), worktree("feat/foo")],
+      "lmx-lab",
+    ],
+    ["a single row", [local("local/custom-agents")], null],
+    ["a tie", [local("main"), local("main"), local("dev"), local("dev")], null],
+    [
+      "worktree rows only",
+      [worktree("feat/foo"), worktree("feat/foo"), worktree("feat/foo")],
+      null,
+    ],
+    [
+      "blank and missing branches",
+      [local(null), local("  "), local(null), local(" main "), local("main")],
+      "main",
+    ],
+    [
+      "a unique majority over a smaller branch",
+      [local("main"), local("dev"), local("main"), local("main"), local("dev")],
+      "main",
+    ],
+    ["no rows", [], null],
+  ] as const)("resolves %s", (_name, threads, expected) => {
+    expect(resolveFolderCommonBranch(threads)).toBe(expected);
   });
 });
 
@@ -388,6 +445,7 @@ describe("sidebar options persistence", () => {
     showBranch: true,
     showModel: true,
     showModeBadge: true,
+    showFullAccessBadge: false,
   } as const;
 
   it("preserves false preferences, sanitizes bad fields individually, and ignores transient data", () => {
@@ -401,6 +459,17 @@ describe("sidebar options persistence", () => {
         activityOnly: true,
       }),
     ).toEqual({ ...defaults, dimWhenRead: false, showModel: false });
+  });
+
+  it("defaults the full access badge off for stored options that predate it", () => {
+    const legacy = JSON.stringify({ groupBy: "status", showModeBadge: false });
+    expect(readPersistedSidebarUiOptions({ getItem: () => legacy })).toEqual({
+      ...defaults,
+      groupBy: "status",
+      showModeBadge: false,
+    });
+    expect(parseSidebarUiOptions({ showFullAccessBadge: "yes" }).showFullAccessBadge).toBe(false);
+    expect(parseSidebarUiOptions({ showFullAccessBadge: true }).showFullAccessBadge).toBe(true);
   });
 
   it.each(["{broken", "null", "[]", '"status"'])("recovers from stored %s", (raw) => {
@@ -451,11 +520,13 @@ describe("sidebar options persistence", () => {
       store.getState().setGroupBy("project");
       store.getState().toggleOption("showBranch");
       store.getState().setOption("compactSingleLine", true);
+      store.getState().setOption("showFullAccessBadge", true);
       const expected = {
         ...defaults,
         showModel: false,
         showBranch: false,
         compactSingleLine: true,
+        showFullAccessBadge: true,
       };
       const persisted: unknown = JSON.parse(data.get(key) ?? "null");
       expect(persisted).toEqual(expected);

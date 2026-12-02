@@ -183,15 +183,18 @@ export type SidebarModeBadgeKind = "plan" | "full";
 
 export function resolveSidebarModeBadges(input: {
   readonly showModeBadge: boolean;
+  readonly showFullAccessBadge: boolean;
   readonly interactionMode: ProviderInteractionMode;
   readonly runtimeMode: RuntimeMode;
 }): ReadonlyArray<SidebarModeBadgeKind> {
   if (!input.showModeBadge) return [];
-  const isFull = input.runtimeMode === "full-access";
-  if (input.interactionMode === "plan") return isFull ? ["plan", "full"] : ["plan"];
-  return isFull ? ["full"] : [];
+  const badges: SidebarModeBadgeKind[] = [];
+  if (input.interactionMode === "plan") badges.push("plan");
+  if (input.showFullAccessBadge && input.runtimeMode === "full-access") badges.push("full");
+  return badges;
 }
 
+// The provider logo sits beside the model name, so vendor prefixes are redundant.
 export function formatCompactModelName(rawModel: string | null | undefined): string | null {
   const name = rawModel
     ?.slice(rawModel.lastIndexOf("/") + 1)
@@ -199,8 +202,38 @@ export function formatCompactModelName(rawModel: string | null | undefined): str
     .replace(/(?:[-@]\d{8}|:latest)+$/i, "");
   if (!name || name.toLowerCase() === "default") return null;
   return name
-    .replace(/^claude-(opus|sonnet|haiku)-(\d+)-(\d+)$/, "$1-$2.$3")
-    .replace(/^claude-(\d+)-(\d+)-(opus|sonnet|haiku)$/, "$3-$1.$2");
+    .replace(/^claude-(opus|sonnet|haiku)-(\d+)-(\d+)$/i, "$1-$2.$3")
+    .replace(/^claude-(\d+)-(\d+)-(opus|sonnet|haiku)$/i, "$3-$1.$2")
+    .replace(/^gemini-(\d+(?:\.\d+)?-.+)$/i, "$1")
+    .replace(/^deepseek-(.+)$/i, "$1")
+    .replace(/^gpt-(\d+(?:\.\d+)?(?:-[a-z0-9.]+)*)$/i, "$1");
+}
+
+/** The local branch most of a folder's checkout threads share, lifted to its header. */
+export function resolveFolderCommonBranch(
+  threads: ReadonlyArray<{
+    readonly branch: string | null;
+    readonly worktreePath: string | null;
+  }>,
+): string | null {
+  const counts = new Map<string, number>();
+  for (const thread of threads) {
+    const branch = thread.worktreePath === null ? thread.branch?.trim() : undefined;
+    if (branch) counts.set(branch, (counts.get(branch) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  let bestCount = 0;
+  let tied = false;
+  for (const [branch, count] of counts) {
+    if (count > bestCount) {
+      best = branch;
+      bestCount = count;
+      tied = false;
+    } else if (count === bestCount) {
+      tied = true;
+    }
+  }
+  return bestCount >= 2 && !tied ? best : null;
 }
 
 export interface FallbackProviderVisual {

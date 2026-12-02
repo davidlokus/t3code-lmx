@@ -9,7 +9,8 @@ export type SidebarDisplayBooleanOptionKey =
   | "dimWhenRead"
   | "showBranch"
   | "showModel"
-  | "showModeBadge";
+  | "showModeBadge"
+  | "showFullAccessBadge";
 
 export interface PersistedSidebarUiOptions {
   readonly groupBy: SidebarGroupBy;
@@ -18,6 +19,7 @@ export interface PersistedSidebarUiOptions {
   readonly showBranch: boolean;
   readonly showModel: boolean;
   readonly showModeBadge: boolean;
+  readonly showFullAccessBadge: boolean;
 }
 
 export interface SidebarUiOptions extends PersistedSidebarUiOptions {
@@ -31,6 +33,7 @@ const DEFAULT_SIDEBAR_UI_OPTIONS: SidebarUiOptions = {
   showBranch: true,
   showModel: true,
   showModeBadge: true,
+  showFullAccessBadge: false,
   activityOnly: false,
 };
 
@@ -56,6 +59,7 @@ export function parseSidebarUiOptions(raw: unknown): PersistedSidebarUiOptions {
     showBranch: readBooleanOption(raw, "showBranch"),
     showModel: readBooleanOption(raw, "showModel"),
     showModeBadge: readBooleanOption(raw, "showModeBadge"),
+    showFullAccessBadge: readBooleanOption(raw, "showFullAccessBadge"),
   };
 }
 
