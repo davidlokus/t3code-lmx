@@ -15,6 +15,7 @@ Battle-tested playbook for splitting L1/L2 Fork work and multi-PR parallel Waves
 
 - **Heterogeneous Author ≠ Reviewer**: the review model MUST differ from the primary write model. For pure-backend / adapter PRs where `omp` authors the code, `agy` runs the read-only review (or vice versa)—never self-review with the same model.
 - **Fresh read-only Reviewer session**: Group 3 Reviewer MUST run in a **fresh read-only** session (e.g. a new `omp-review-<topic>` worker after killing the Group 1 writer) rather than reusing the Group 1 author session, preventing author blind spots from leaking into verification.
+- **Review trace before merge (Phase 4)**: on a PR that used a separate Reviewer (not a single-agent L0 fix), the Coordinator records a **Review trace** on the PR before merging, as a section of the PR body or a PR comment (`gh pr comment <n> --repo davidlokus/t3code-lmx --body-file <file>`), with exactly these fields: `Author model`, `Reviewer model` (the fresh read-only session), `Plan baseline SHA`, and `Verdict` (`PASS`, or each finding and how it was resolved).
 - **Sample real Provider payloads before designing**: whenever a feature reads provider usage, cost, model options, tool items, or transcripts, inspect real payloads (`~/.omp/agent/sessions/*.jsonl`, `omp --mode rpc`, or real adapter output) for `omp` plus at least one upstream provider before locking `design.md` or L1+ `proposal.md`. Never guess fixture shapes.
 - **Commit the OpenSpec plan before delegating Group 1** so `git diff <plan-sha>` cleanly isolates implementation during cross-review.
 - **Pre-Review Gate before Group 3**: Coordinator MUST pass `vp fmt --check`, `vp lint`, `vp run --filter <affected> typecheck`, and `vp test run <affected>` **before** invoking the Reviewer—never waste a cross-model review round catching compiler or lint errors. Aim for **1–2 review rounds** by completing the Pre-Code Matrices up front.
@@ -29,7 +30,7 @@ For large features split into ≥ 2 PRs across sequential/parallel Waves:
 1. **Epic Charter (`openspec/epics/<epic>.md`)**: keep a single-page charter (see `openspec/epics/README.md`) locking shared contract fields, Wave DAG, **File Ownership Fence** (disjoint writable paths per PR), and PR/SHA status.
 2. **Worktree lifecycle via script**: manage all Wave worktrees with `node fork/scripts/worktree-task.mjs`:
    - `open <topic> [--prefix feat|chore|fix] [--base origin/lmx-lab]` (validates slug & fork origin, respects `.t3/setup-running` live PID, runs `vp i`);
-   - `status [--fetch] [--json]` (audits branch, dirty count, ahead/behind, deps, active OpenSpec changes across all worktrees);
+   - `status [--fetch] [--json]` (audits branch, dirty count, ahead/behind, deps, active OpenSpec changes across all worktrees; exits 1 with a `WARN` block when the main clone is dirty on `lmx-lab`/`main` or behind its upstream, a prompt to sync the main clone, not a failed gate);
    - `close <topic> [--force] [--keep-branch]` (refuses main repo, protected branches, cwd-inside-target, and dirty trees).
 3. **Parallel Wave cap**: run at most **2–3 concurrent worktrees** per Wave, with one dedicated `hc` worker (`omp-<topic>`) per worktree and zero overlap across their File Ownership Fences.
 4. **Low-conflict merge discipline**:
@@ -39,22 +40,44 @@ For large features split into ≥ 2 PRs across sequential/parallel Waves:
 
 ## 3. `hc` orchestration runbook
 
+Set these variables once per task. The four `WORKER_*` lines are the only place to edit when the worker model changes; every `hc run --bg` command below reads them.
+
+```bash
+# Per task: the <topic> given to worktree-task.mjs open, and the worktree path it printed.
+TOPIC="<topic>"
+WORKTREE="<absolute worktree path>"
+# Worker launch flags, shared by the Group 1 writer and the Group 3 reviewer.
+WORKER_PROVIDER="openai-codex"
+WORKER_MODEL="gpt-6.2-sol"
+WORKER_THINKING="max"
+WORKER_SERVICE_TIER="priority"
+```
+
 Confirm `HC_TERMINAL_ID` (your parent terminal ID, e.g. `t84`), open the worktree with `node fork/scripts/worktree-task.mjs open <topic>`, then launch `omp` in the background inside the feature worktree:
 
 ```bash
-hc run --bg --name omp-<topic> --cwd "$WORKTREE" -- \
-  omp --provider openai-codex --model gpt-6.2-sol --thinking max --service-tier priority
-hc wait omp-<topic> --timeout 60
+hc run --bg --name "omp-$TOPIC" --cwd "$WORKTREE" -- \
+  omp --provider "$WORKER_PROVIDER" --model "$WORKER_MODEL" \
+  --thinking "$WORKER_THINKING" --service-tier "$WORKER_SERVICE_TIER"
+hc wait "omp-$TOPIC" --timeout 60
 ```
 
 Send Group 1 assignment and wait reactively:
 
 ```bash
-hc send omp-<topic> "<Group 1 brief>"
+hc send "omp-$TOPIC" "<Group 1 brief>"
 hc wait --children all --timeout 300
 ```
 
-When Group 1 finishes and passes verification, kill the writer (`hc kill omp-<topic>`) and spawn a **fresh read-only** reviewer (`hc run --bg --name omp-review-<topic> ...`) for Group 3 (or let `agy` perform read-only review when `omp` authored a pure-backend PR).
+When Group 1 finishes and passes verification, kill the writer and spawn a **fresh read-only** reviewer for Group 3, a new session that has seen none of the writer's context, then send it the Group 3 brief from §5, which forbids edits (or let `agy` perform read-only review when `omp` authored a pure-backend PR):
+
+```bash
+hc kill "omp-$TOPIC"
+hc run --bg --name "omp-review-$TOPIC" --cwd "$WORKTREE" -- \
+  omp --provider "$WORKER_PROVIDER" --model "$WORKER_MODEL" \
+  --thinking "$WORKER_THINKING" --service-tier "$WORKER_SERVICE_TIER"
+hc wait "omp-review-$TOPIC" --timeout 60
+```
 
 ### Operational guardrails
 
@@ -128,5 +151,5 @@ Follow .agents/skills/openspec-verify-change/SKILL.md for change '<CHANGE>' in <
    - Minimal `// fork:` upstream footprint, File Ownership Fence compliance, and zero unused exports.
 4. Classify findings as CRITICAL / WARNING / SUGGESTION with exact file:line citations (or VERDICT: PASS).
 5. Reply to parent terminal <PARENT_ID> via:
-hc send <PARENT_ID> "<verdict + findings>"
+hc send <PARENT_ID> "<PLAN_SHA you diffed against + VERDICT: PASS or findings>"
 ```

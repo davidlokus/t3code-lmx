@@ -34,9 +34,89 @@ const repoFileType = (relativePath: string) =>
     return (yield* fs.stat(path.join(repoRoot, relativePath))).type;
   });
 
+const repoDirectory = (relativeDir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const repoRoot = path.resolve(import.meta.dirname, "../../..");
+    return yield* fs
+      .readDirectory(path.join(repoRoot, relativeDir))
+      .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+  });
+
+// Each segment must be an entry of its parent directory: on macOS's case-insensitive filesystem
+// `fs.exists` accepts a wrong-case path that fails on Linux CI.
+const repoPathHasExactCase = (relativePath: string) =>
+  Effect.gen(function* () {
+    const segments = relativePath.split("/").filter((segment) => segment !== "" && segment !== ".");
+    for (const [index, segment] of segments.entries()) {
+      const entries = yield* repoDirectory(segments.slice(0, index).join("/"));
+      if (!entries.includes(segment)) return false;
+    }
+    return segments.length > 0;
+  });
+
+// `[text](target)` targets that point into the repo, without their `#fragment`.
+const relativeLinkTargets = (markdown: string) =>
+  Array.from(markdown.matchAll(/\]\(([^()\s]+)(?:\s+"[^"]*")?\)/g), (match) => match[1] ?? "")
+    .filter((target) => !/^(?:https?:|mailto:|#)/i.test(target))
+    .map((target) => target.replace(/#.*$/, ""));
+
+// `*` stays inside one path segment; `**` crosses segments.
+const globToRegExp = (glob: string) =>
+  new RegExp(
+    `^${glob
+      .split("**")
+      .map((part) =>
+        part
+          .split("*")
+          .map((text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+          .join("[^/]*"),
+      )
+      .join(".*")}$`,
+  );
+
+const T3LAB_DEV_SKILL = ".agents/skills/t3lab-dev";
+const t3labDevDocs = Effect.gen(function* () {
+  const references = (yield* repoDirectory(`${T3LAB_DEV_SKILL}/references`))
+    .filter((name) => name.endsWith(".md"))
+    .sort();
+  return [
+    `${T3LAB_DEV_SKILL}/SKILL.md`,
+    ...references.map((name) => `${T3LAB_DEV_SKILL}/references/${name}`),
+  ];
+});
+
 // Headroom absorbs small upstream AGENTS.md edits and a few new lesson lines. When the budget is hit,
 // move or compact text instead of raising it; a raise states its reason in the commit body.
 const EAGER_CONTEXT_BYTE_BUDGET = 53_000;
+
+// `LESSONS.md #<id>` citations in fork-ci.yml comments: 8 checkouts (#3) and 5 #11a settings.
+// Removing an annotation on purpose lowers this in the same commit.
+const FORK_CI_LESSON_CITATIONS = 13;
+
+const lessonEntries = (lessons: string) =>
+  lessons.split(/^(?=### )/m).filter((block) => block.startsWith("### "));
+const LESSON_HEADING = /^### #(\d+[a-z]?) \S/;
+
+// Each `run:` scalar of a workflow (single-line or block): the rest of its line plus every following
+// line that is blank or indented deeper than the `run:` key.
+const runScalars = (workflow: string) => {
+  const lines = workflow.split("\n");
+  return lines.flatMap((line, index) => {
+    const key = line.match(/^(\s*(?:-\s+)?)run:(?:\s|$)/);
+    if (key === null) return [];
+    const keyIndent = key[1]?.length ?? 0;
+    const body = [line.slice(keyIndent + "run:".length)];
+    for (const next of lines.slice(index + 1)) {
+      if (next.trim() !== "" && next.search(/\S/) <= keyIndent) break;
+      body.push(next);
+    }
+    return [{ line: index + 1, text: body.join("\n") }];
+  });
+};
+const UNTRUSTED_IN_EXPRESSION =
+  /\$\{\{(?:(?!\}\})[\s\S])*?\b(?:github\.event\.pull_request\.(?:body|title|head\.ref)|github\.head_ref)\b(?:(?!\}\})[\s\S])*?\}\}/i;
 
 it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
   it.effect("keeps fork identity isolated from official T3 Code defaults", () =>
@@ -134,17 +214,13 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
       assert.include(claude, "@LESSONS.md");
       assert.include(claude, "@AGENTS.md");
 
+      // Fixed anchors only: fork/scripts/* is checked against the docs that name it, further down.
       for (const required of [
         "FORK.md",
         "FORK-LEDGER.md",
         "LESSONS.md",
         ".github/workflows/fork-ci.yml",
         ".github/workflows/fork-release.yml",
-        "fork/scripts/release-preflight.mjs",
-        "fork/scripts/sync-upstream.mjs",
-        "fork/scripts/worktree-task.mjs",
-        "fork/scripts/verify-mac-dmg.sh",
-        "fork/scripts/install-local-mac.sh",
       ]) {
         assert.isTrue(yield* repoFileExists(required), `missing required fork file: ${required}`);
       }
@@ -181,6 +257,41 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
         "step-level GITHUB_REPOSITORY overrides are ignored by GitHub Actions runners",
       );
     }),
+  );
+
+  it.effect(
+    "keeps relative links in FORK.md, LESSONS.md and the AGENTS.md override resolving",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const override = (yield* readRepoFile("AGENTS.md")).match(
+          /<!-- FORK-OVERRIDE:START -->([\s\S]*?)<!-- FORK-OVERRIDE:END -->/,
+        )?.[1];
+        if (override === undefined) {
+          assert.fail("AGENTS.md has no FORK-OVERRIDE block");
+        }
+        const sources = [
+          ["FORK.md", yield* readRepoFile("FORK.md")],
+          ["LESSONS.md", yield* readRepoFile("LESSONS.md")],
+          ["AGENTS.md", override],
+        ] as const;
+        const targets = new Set<string>();
+        for (const [file, text] of sources) {
+          for (const link of relativeLinkTargets(text)) {
+            const target = path.join(path.dirname(file), link);
+            assert.isTrue(
+              yield* repoPathHasExactCase(target),
+              `${file} links ${link}, but ${target} is not in the repo with that exact case`,
+            );
+            targets.add(target);
+          }
+        }
+        assert.isAtLeast(
+          targets.size,
+          11,
+          "FORK.md, LESSONS.md and the AGENTS.md override link fewer than 11 distinct repo paths",
+        );
+      }),
   );
 
   it.effect("keeps FORK.md macOS runner labels in sync with fork-release.yml build_mac_arm64", () =>
@@ -267,7 +378,7 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
   it.effect("keeps every LESSONS.md entry parseable and its guard files present", () =>
     Effect.gen(function* () {
       const lessons = yield* readRepoFile("LESSONS.md");
-      const entries = lessons.split(/^(?=### )/m).filter((block) => block.startsWith("### "));
+      const entries = lessonEntries(lessons);
       assert.isAtLeast(
         entries.length,
         25,
@@ -278,7 +389,7 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
       const guardPaths = new Set<string>();
       for (const entry of entries) {
         const lines = entry.split("\n");
-        const id = lines[0]?.match(/^### #(\d+[a-z]?) \S/)?.[1];
+        const id = lines[0]?.match(LESSON_HEADING)?.[1];
         if (id === undefined) {
           assert.fail(`LESSONS.md heading must read "### #<number>[letter] <title>": ${lines[0]}`);
         }
@@ -324,18 +435,12 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
 
   it.effect("keeps OpenSpec tiered workflow, router skill, and CI/fmt isolation intact", () =>
     Effect.gen(function* () {
+      // Fixed anchors only: the t3lab-dev references and the OpenSpec skills are derived below.
       for (const required of [
         "openspec/config.yaml",
         "openspec/epics/README.md",
         "openspec/schemas/t3lab-light/schema.yaml",
-        "openspec/schemas/t3lab-light/templates/proposal.md",
-        "openspec/schemas/t3lab-light/templates/tasks.md",
-        ".agents/skills/t3lab-dev/SKILL.md",
-        ".agents/skills/t3lab-dev/references/direct-flow.md",
-        ".agents/skills/t3lab-dev/references/light-spec-flow.md",
-        ".agents/skills/t3lab-dev/references/fork-gates.md",
-        ".agents/skills/t3lab-dev/references/handoff.md",
-        ".agents/skills/openspec/SKILL.md",
+        `${T3LAB_DEV_SKILL}/SKILL.md`,
       ]) {
         assert.isTrue(
           yield* repoFileExists(required),
@@ -350,26 +455,128 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
         "openspec/config.yaml must keep OpenSpec skills in the repo via top-level skillsScope: project",
       );
 
-      const handoffDoc = yield* readRepoFile(".agents/skills/t3lab-dev/references/handoff.md");
-      assert.include(handoffDoc, "hc run --bg", "handoff runbook must use hc run --bg");
+      const schemaDir = "openspec/schemas/t3lab-light";
+      const templates = Array.from(
+        (yield* readRepoFile(`${schemaDir}/schema.yaml`)).matchAll(/^\s+template:\s*(\S+)\s*$/gm),
+        (match) => match[1] ?? "",
+      );
+      assert.isAtLeast(templates.length, 2, `parsed fewer than 2 templates from ${schemaDir}`);
+      for (const template of templates) {
+        assert.isTrue(
+          yield* repoPathHasExactCase(`${schemaDir}/templates/${template}`),
+          `${schemaDir}/schema.yaml names template ${template}, missing from ${schemaDir}/templates/`,
+        );
+      }
+
+      const handoffDoc = yield* readRepoFile(`${T3LAB_DEV_SKILL}/references/handoff.md`);
       assert.notInclude(handoffDoc, "hc spawn", "handoff runbook must not use removed hc spawn");
       assert.include(handoffDoc, "Pre-Review Gate");
       assert.include(handoffDoc, "Author ≠ Reviewer");
       assert.include(handoffDoc, "fresh read-only");
       assert.include(handoffDoc, "4-Quadrant Defense Matrix");
       assert.include(handoffDoc, "worktree-task.mjs");
+      const reviewTrace =
+        handoffDoc.split("\n").find((line) => line.startsWith("- **Review trace")) ?? "";
+      for (const field of ["Author model", "Reviewer model", "Plan baseline SHA", "Verdict"]) {
+        assert.include(reviewTrace, field, `handoff.md §1 Review trace rule must name ${field}`);
+      }
 
-      const viteConfig = yield* readRepoFile("vite.config.ts");
-      assert.include(
-        viteConfig,
-        '".agents/skills/openspec-*/**"',
-        "vite.config.ts must ignore OpenSpec-generated skills in fmt.ignorePatterns",
+      const workerFlags = [
+        ["--provider", "WORKER_PROVIDER"],
+        ["--model", "WORKER_MODEL"],
+        ["--thinking", "WORKER_THINKING"],
+        ["--service-tier", "WORKER_SERVICE_TIER"],
+      ] as const;
+      const lineOf = (index: number) => handoffDoc.slice(0, index).split("\n").length;
+      // An `hc run --bg` command: its line plus every line that a trailing `\` continues it onto.
+      const hcRuns = Array.from(
+        handoffDoc.matchAll(/^.*\bhc run --bg\b(?:.*\\\n)*.*/gm),
+        (match) => ({ index: match.index, text: match[0].replaceAll("\\\n", " ") }),
       );
-      assert.include(
-        viteConfig,
-        '".agents/skills/openspec/**"',
-        "vite.config.ts must ignore the OpenSpec-generated /openspec router skill in fmt.ignorePatterns",
+      const launches = hcRuns.filter(({ text }) => /\s--\s+omp(?:\s|$)/.test(text));
+      assert.isAtLeast(
+        launches.length,
+        2,
+        "handoff.md must launch the Group 1 writer and the Group 3 reviewer with `hc run --bg ... -- omp`",
       );
+      for (const { index, text } of hcRuns) {
+        for (const [flag, name] of workerFlags) {
+          const values = Array.from(
+            text.matchAll(new RegExp(`(?<!\\S)${flag}(?:=|\\s+)(\\S+)`, "g")),
+            (match) => match[1],
+          );
+          if (launches.some((launch) => launch.index === index)) {
+            assert.isNotEmpty(
+              values,
+              `handoff.md:${lineOf(index)}: the omp launch must pass ${flag}`,
+            );
+          }
+          for (const value of values) {
+            assert.strictEqual(
+              value,
+              `"$${name}"`,
+              `handoff.md:${lineOf(index)}: pass ${flag} "$${name}" from the §3 block, not a literal`,
+            );
+          }
+        }
+      }
+      const section3Start = handoffDoc.search(/^## 3\. /m);
+      const nextSection = handoffDoc.indexOf("\n## ", section3Start);
+      const section3End = nextSection < 0 ? handoffDoc.length : nextSection;
+      const inSection3 = (index: number) => index > section3Start && index < section3End;
+      const varsBlock = Array.from(handoffDoc.matchAll(/^```bash\n(?:(?!```).*\n)*```/gm)).find(
+        (block) =>
+          section3Start >= 0 &&
+          inSection3(block.index) &&
+          workerFlags.every(([, name]) => new RegExp(`^${name}=\\S`, "m").test(block[0])),
+      );
+      if (varsBlock === undefined) {
+        assert.fail(
+          `handoff.md §3 must hold a bash block assigning ${workerFlags.map(([, name]) => name).join(", ")}`,
+        );
+      }
+      const varsEnd = varsBlock.index + varsBlock[0].length;
+      for (const { index } of launches) {
+        assert.isAbove(
+          index,
+          varsEnd,
+          `handoff.md:${lineOf(index)}: this omp launch comes before the §3 WORKER_* block`,
+        );
+      }
+      for (const [, name] of workerFlags) {
+        assert.lengthOf(
+          handoffDoc.match(new RegExp(`^${name}=`, "gm")) ?? [],
+          1,
+          `handoff.md must assign ${name} once, in the §3 block`,
+        );
+      }
+
+      const openspecSkills = (yield* repoDirectory(".agents/skills"))
+        .filter((name) => name === "openspec" || name.startsWith("openspec-"))
+        .sort();
+      assert.isAtLeast(
+        openspecSkills.length,
+        13,
+        "found fewer than 13 openspec / openspec-* skill directories in .agents/skills/",
+      );
+      const fmtIgnore = Array.from(
+        (yield* readRepoFile("vite.config.ts"))
+          .match(/^ {2}fmt: \{\n {4}ignorePatterns: \[\n([\s\S]*?)^ {4}\]/m)?.[1]
+          ?.matchAll(/^\s*"([^"]+)",?$/gm) ?? [],
+        (match) => globToRegExp(match[1] ?? ""),
+      );
+      assert.isAbove(fmtIgnore.length, 0, "parsed no fmt.ignorePatterns from vite.config.ts");
+      for (const skill of openspecSkills) {
+        const skillFile = `.agents/skills/${skill}/SKILL.md`;
+        assert.isTrue(
+          yield* repoPathHasExactCase(skillFile),
+          `.agents/skills/${skill}/ has no SKILL.md`,
+        );
+        assert.isTrue(
+          fmtIgnore.some((pattern) => pattern.test(skillFile)),
+          `vite.config.ts fmt.ignorePatterns must cover the OpenSpec-generated ${skillFile}`,
+        );
+      }
 
       const require = NodeModule.createRequire(import.meta.url);
       const ciChanges = require("../../../.github/scripts/ci-changes.cjs") as {
@@ -385,8 +592,8 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
           "openspec/config.yaml",
           "openspec/epics/usage-subscriptions.md",
           "openspec/changes/demo/proposal.md",
-          ".agents/skills/t3lab-dev/SKILL.md",
-          ".agents/skills/openspec/SKILL.md",
+          `${T3LAB_DEV_SKILL}/SKILL.md`,
+          ...openspecSkills.map((skill) => `.agents/skills/${skill}/SKILL.md`),
         ],
         ciChanges.readWorkspace(),
         false,
@@ -396,6 +603,113 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
         [],
         "openspec/** and .agents/skills/** changes must stay inert in ci-changes.cjs",
       );
+    }),
+  );
+
+  it.effect(
+    "keeps t3lab-dev links and named skills resolving, with every reference doc linked",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const docs = yield* t3labDevDocs;
+        const referenceDir = `${T3LAB_DEV_SKILL}/references`;
+        const skillNames = /`(openspec(?:-[a-z]+)+)\b|\.agents\/skills\/([\w-]+)\/SKILL\.md/g;
+        const linkedFromSkill = new Set<string>();
+        const namedSkills = new Set<string>();
+        for (const doc of docs) {
+          const text = yield* readRepoFile(doc);
+          for (const link of relativeLinkTargets(text)) {
+            const target = path.join(path.dirname(doc), link);
+            assert.isTrue(
+              yield* repoPathHasExactCase(target),
+              `${doc} links ${link}, but ${target} is not in the repo with that exact case`,
+            );
+            if (doc === docs[0] && path.dirname(target) === referenceDir) {
+              linkedFromSkill.add(target);
+            }
+          }
+          for (const match of text.matchAll(skillNames)) {
+            namedSkills.add(match[1] ?? match[2] ?? "");
+          }
+        }
+
+        assert.isAtLeast(
+          docs.length - 1,
+          4,
+          `found fewer than 4 Markdown files in ${referenceDir}/`,
+        );
+        assert.isAtLeast(
+          linkedFromSkill.size,
+          4,
+          `${T3LAB_DEV_SKILL}/SKILL.md links fewer than 4 docs in references/`,
+        );
+        for (const reference of docs.slice(1)) {
+          assert.isTrue(
+            linkedFromSkill.has(reference),
+            `${reference} is not linked from ${T3LAB_DEV_SKILL}/SKILL.md`,
+          );
+        }
+        assert.isAtLeast(namedSkills.size, 6, "the t3lab-dev docs name fewer than 6 skills");
+        for (const skill of namedSkills) {
+          assert.isTrue(
+            yield* repoPathHasExactCase(`.agents/skills/${skill}/SKILL.md`),
+            `the t3lab-dev docs name skill ${skill}, but .agents/skills/${skill}/SKILL.md does not exist`,
+          );
+        }
+      }),
+  );
+
+  it.effect("keeps every fork/scripts path the harness names on disk, and every script named", () =>
+    Effect.gen(function* () {
+      const entries = yield* repoDirectory("fork/scripts");
+      const tools = entries
+        .filter((name) => /\.(?:mjs|sh)$/.test(name) && !name.endsWith(".test.mjs"))
+        .sort();
+      assert.isAtLeast(tools.length, 8, "found fewer than 8 non-test scripts in fork/scripts/");
+
+      // FORK-LEDGER.md stays out: its rows keep the names scripts had when each row was written.
+      const docs = [
+        "FORK.md",
+        "LESSONS.md",
+        ...(yield* t3labDevDocs),
+        "openspec/config.yaml",
+        ".github/workflows/fork-ci.yml",
+        ".github/workflows/fork-release.yml",
+      ];
+      const mentioned = new Set<string>();
+      const documented = new Set<string>();
+      for (const source of [...docs, ...tools.map((name) => `fork/scripts/${name}`)]) {
+        const mentions = Array.from(
+          (yield* readRepoFile(source)).matchAll(/\bfork\/scripts\/([\w.*{},-]*)/g),
+          (match) => (match[1] ?? "").replace(/[.,]+$/, ""),
+        ).filter((mention) => mention !== "");
+        for (const mention of mentions) {
+          assert.notInclude(
+            mention,
+            "{",
+            `${source}: write fork/scripts/${mention} out in full; brace forms are not checked`,
+          );
+          const pattern = globToRegExp(mention);
+          assert.isTrue(
+            entries.some((name) => pattern.test(name)),
+            `${source} names fork/scripts/${mention}, which matches no file there (names are case-sensitive)`,
+          );
+          mentioned.add(mention);
+          if (docs.includes(source) && !mention.includes("*")) documented.add(mention);
+        }
+      }
+
+      assert.isAtLeast(
+        mentioned.size,
+        10,
+        "parsed fewer than 10 distinct fork/scripts/ paths from the harness docs and scripts",
+      );
+      for (const tool of tools) {
+        assert.isTrue(
+          documented.has(tool),
+          `fork/scripts/${tool} is named by none of ${docs.join(", ")}`,
+        );
+      }
     }),
   );
 
@@ -675,6 +989,101 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
           `${file} must import vite-plus/test: \`${command}\` runs it with Vitest`,
         );
         assert.notMatch(source, /["']node:test["']/, `${file} must not use node:test`);
+      }
+    }),
+  );
+
+  it.effect("checks PR body sections in the Fork CI plan job, body passed only by env", () =>
+    Effect.gen(function* () {
+      assert.isTrue(yield* repoFileExists("fork/scripts/check-pr-body.mjs"));
+      const forkCi = yield* readRepoFile(".github/workflows/fork-ci.yml");
+      const planJob = forkCi.match(/^ {2}plan:\n(?:(?: {4}.*)?\n)*/m)?.[0] ?? "";
+      assert.match(
+        planJob,
+        /^ {10}sparse-checkout: \|\n(?: {12}.*\n)*? {12}\/fork\/scripts\/check-pr-body\.mjs\n/m,
+        "plan job sparse checkout must include fork/scripts/check-pr-body.mjs",
+      );
+
+      const steps = planJob.match(/^ {6}- name: .*\n(?:(?: {8}.*)?\n)*/gm) ?? [];
+      const bodyIndex = steps.findIndex((step) =>
+        step.split("\n").includes("        run: node fork/scripts/check-pr-body.mjs"),
+      );
+      const modeIndex = steps.findIndex((step) => step.includes("- name: Decide fast vs sharded"));
+      const body = steps[bodyIndex] ?? "";
+      assert.isAtLeast(
+        bodyIndex,
+        0,
+        "plan job must run exactly `node fork/scripts/check-pr-body.mjs`",
+      );
+      assert.isBelow(bodyIndex, modeIndex, "the PR body check must run before the mode decision");
+      assert.match(
+        body,
+        /^ {8}if: github\.event_name == 'pull_request'\n/m,
+        "the PR body check must run on every pull request event, and only there",
+      );
+      assert.match(
+        body,
+        /^ {8}env:\n(?: {10}.*\n)*? {10}PR_BODY: \$\{\{ github\.event\.pull_request\.body \}\}\n/m,
+        "the PR body check must receive the body as PR_BODY through env",
+      );
+      assert.notMatch(body, /continue-on-error/, "a failing PR body check must fail the plan job");
+
+      // Text check for `${{ }}` holding PR-controlled text inside a run: script, where the runner
+      // substitutes it before the shell parses it. It cannot catch other spellings (index syntax such as
+      // github.event['pull_request'].body, toJSON(github.event)), other untrusted fields, values relayed
+      // through step outputs or GITHUB_ENV, or run: keys in flow mappings or other files.
+      for (const snippet of [
+        '      - run: echo "${{ github.event.pull_request.body }}" | node x.mjs\n',
+        "      - name: x\n        run: |\n          set -e\n\n          echo ${{ format('{0}', GitHub.Head_Ref) }}\n",
+      ]) {
+        assert.isTrue(
+          runScalars(snippet).some(({ text }) => UNTRUSTED_IN_EXPRESSION.test(text)),
+          `the run: scanner must flag ${JSON.stringify(snippet)}`,
+        );
+      }
+      assert.isFalse(
+        runScalars("        env:\n          PR_BODY: ${{ github.event.pull_request.body }}\n").some(
+          ({ text }) => UNTRUSTED_IN_EXPRESSION.test(text),
+        ),
+      );
+      for (const workflow of [
+        ".github/workflows/fork-ci.yml",
+        ".github/workflows/fork-release.yml",
+      ]) {
+        const scripts = runScalars(yield* readRepoFile(workflow));
+        assert.isAtLeast(scripts.length, 5, `parsed fewer than 5 run: scripts from ${workflow}`);
+        for (const { line, text } of scripts) {
+          assert.notMatch(
+            text,
+            UNTRUSTED_IN_EXPRESSION,
+            `${workflow}:${line}: a run: script interpolates PR-controlled text; pass it through env instead`,
+          );
+        }
+      }
+    }),
+  );
+
+  it.effect("keeps Fork CI incident annotations pointing at existing LESSONS.md entries", () =>
+    Effect.gen(function* () {
+      const lessons = yield* readRepoFile("LESSONS.md");
+      const ids = new Set(lessonEntries(lessons).map((entry) => entry.match(LESSON_HEADING)?.[1]));
+      const forkCi = yield* readRepoFile(".github/workflows/fork-ci.yml");
+      const citationsIn = (text: string) =>
+        Array.from(text.matchAll(/LESSONS\.md\s*#([\w-]*)/g), (match) => match[1] ?? "");
+      const commentCitations = forkCi
+        .split("\n")
+        .filter((line) => /^\s*#/.test(line))
+        .flatMap(citationsIn);
+      assert.isAtLeast(
+        commentCitations.length,
+        FORK_CI_LESSON_CITATIONS,
+        `fork-ci.yml comments cite LESSONS.md ${commentCitations.length} times, below FORK_CI_LESSON_CITATIONS ${FORK_CI_LESSON_CITATIONS}`,
+      );
+      for (const id of citationsIn(forkCi)) {
+        assert.isTrue(
+          ids.has(id),
+          `fork-ci.yml cites LESSONS.md #${id}, which is no LESSONS.md entry`,
+        );
       }
     }),
   );
