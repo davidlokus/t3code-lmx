@@ -399,6 +399,286 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
     }),
   );
 
+  it.effect("keeps fork/ci-twins.json rules live and run by Fork CI and the push gate", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const repoRoot = path.resolve(import.meta.dirname, "../../..");
+      const require = NodeModule.createRequire(import.meta.url);
+      const ciChanges = require("../../../.github/scripts/ci-changes.cjs") as {
+        readonly readWorkspace: () => ReadonlyArray<unknown>;
+        readonly decide: (
+          files: ReadonlyArray<string>,
+          packages: ReadonlyArray<unknown>,
+          full: boolean,
+        ) => { readonly outputs: { readonly test_web: boolean; readonly test_server: boolean } };
+      };
+      const workspace = ciChanges.readWorkspace();
+      const isStringList = (value: unknown): value is ReadonlyArray<string> =>
+        Array.isArray(value) &&
+        value.length > 0 &&
+        value.every((entry: unknown) => typeof entry === "string");
+      // The syntax run-twins.mjs accepts: a repo-relative path, exact or with one trailing `*`.
+      const isSourcePattern = (pattern: string) => {
+        const prefix = pattern.endsWith("*") ? pattern.slice(0, -1) : pattern;
+        const segments = (prefix.endsWith("/") ? prefix.slice(0, -1) : prefix).split("/");
+        return (
+          !/[*?[\]{}\\]/.test(prefix) &&
+          segments.every((segment) => segment !== "" && segment !== "." && segment !== "..")
+        );
+      };
+      const firstMatch = (pattern: string) =>
+        Effect.gen(function* () {
+          if (!pattern.endsWith("*")) {
+            const isFile =
+              (yield* repoFileExists(pattern)) && (yield* repoFileType(pattern)) === "File";
+            return isFile ? pattern : undefined;
+          }
+          const prefix = pattern.slice(0, -1);
+          const dir = prefix.slice(0, Math.max(prefix.lastIndexOf("/"), 0));
+          const rest = prefix.slice(prefix.lastIndexOf("/") + 1);
+          const entries = yield* fs
+            .readDirectory(path.join(repoRoot, dir))
+            .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+          const entry = [...entries].sort().find((name) => name.startsWith(rest));
+          return entry === undefined ? undefined : dir ? `${dir}/${entry}` : entry;
+        });
+
+      const parsed: unknown = JSON.parse(yield* readRepoFile("fork/ci-twins.json"));
+      const rules: unknown =
+        typeof parsed === "object" && parsed !== null && "rules" in parsed
+          ? parsed.rules
+          : undefined;
+      if (!Array.isArray(rules)) {
+        assert.fail("fork/ci-twins.json must hold a `rules` array");
+      }
+      const ruleList: ReadonlyArray<unknown> = rules;
+      assert.isAtLeast(ruleList.length, 4, "fork/ci-twins.json has fewer than 4 twin rules");
+
+      const ids = new Set<string>();
+      for (const [index, rule] of ruleList.entries()) {
+        const field = (key: string): unknown =>
+          typeof rule === "object" && rule !== null
+            ? (rule as Record<string, unknown>)[key]
+            : undefined;
+        const id = field("id");
+        if (typeof id !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
+          assert.fail(`fork/ci-twins.json rule #${index + 1} needs a kebab-case id`);
+        }
+        assert.isFalse(ids.has(id), `fork/ci-twins.json rule id ${id} is used more than once`);
+        ids.add(id);
+        const description = field("description");
+        assert.isTrue(
+          typeof description === "string" && description.trim().length > 0,
+          `fork/ci-twins.json rule ${id} needs a description`,
+        );
+        const sources = field("sources");
+        const tests = field("tests");
+        if (!isStringList(sources) || !isStringList(tests)) {
+          assert.fail(`fork/ci-twins.json rule ${id} needs at least one source and one test`);
+        }
+
+        for (const test of tests) {
+          assert.isTrue(
+            yield* repoFileExists(test),
+            `fork/ci-twins.json rule ${id} names missing test ${test}`,
+          );
+          assert.strictEqual(
+            yield* repoFileType(test),
+            "File",
+            `fork/ci-twins.json rule ${id} test ${test} must be a file`,
+          );
+        }
+
+        const browserTwin = tests.find((test) => /\.browser\.test\.[cm]?[jt]sx?$/.test(test));
+        for (const source of sources) {
+          assert.isTrue(
+            isSourcePattern(source),
+            `fork/ci-twins.json rule ${id} source ${source} must be an exact path or end in one *`,
+          );
+          const match = yield* firstMatch(source);
+          if (match === undefined) {
+            assert.fail(`fork/ci-twins.json rule ${id} source ${source} matches no file`);
+          }
+          // The fast job installs Chromium only when ci-changes.cjs reports web or server tests.
+          if (browserTwin !== undefined) {
+            const { outputs } = ciChanges.decide([match], workspace, false);
+            assert.isTrue(
+              outputs.test_web || outputs.test_server,
+              `fork/ci-twins.json rule ${id}: a change to ${match} selects ${browserTwin}, but ci-changes.cjs would not install Chromium`,
+            );
+          }
+        }
+      }
+
+      const forkCi = yield* readRepoFile(".github/workflows/fork-ci.yml");
+      const fastJob = forkCi.match(/^ {2}fast:\n(?:(?: {4}.*)?\n)*/m)?.[0] ?? "";
+      assert.match(
+        fastJob,
+        /if: github\.event_name == 'pull_request'\n\s+run: node fork\/scripts\/run-twins\.mjs origin\/lmx-lab\n/,
+        "Fork CI fast job must run the twin tests against origin/lmx-lab for pull requests",
+      );
+      assert.match(
+        fastJob,
+        /if: github\.event_name == 'push'\n\s+env:\n\s+BEFORE_SHA: \$\{\{ github\.event\.before \}\}\n\s+run: node fork\/scripts\/run-twins\.mjs "\$BEFORE_SHA"\n/,
+        "Fork CI fast job must run the twin tests against $BEFORE_SHA for pushes to lmx-lab",
+      );
+
+      const gates = yield* readRepoFile(".agents/skills/t3lab-dev/references/fork-gates.md");
+      assert.include(
+        gates,
+        "fork/scripts/run-twins.mjs",
+        "fork-gates.md push gate must run run-twins.mjs",
+      );
+    }),
+  );
+
+  it.effect("keeps the read-only inherited-workflow audit in the Fork CI plan job", () =>
+    Effect.gen(function* () {
+      const forkCi = yield* readRepoFile(".github/workflows/fork-ci.yml");
+      const planJob = forkCi.match(/^ {2}plan:\n(?:(?: {4}.*)?\n)*/m)?.[0] ?? "";
+      const permissions = planJob.match(/^ {4}permissions:\n((?: {6}.*\n)+)/m)?.[1] ?? "";
+      assert.match(permissions, /^ {6}contents: read$/m, "plan job must keep contents: read");
+      assert.match(
+        permissions,
+        /^ {6}actions: read$/m,
+        "plan job needs actions: read for the audit",
+      );
+      assert.match(
+        planJob,
+        /^ {10}sparse-checkout: \|\n(?: {12}.*\n)*? {12}\/fork\/scripts\/audit-workflows\.mjs\n/m,
+        "plan job sparse checkout must include fork/scripts/audit-workflows.mjs",
+      );
+
+      const steps = planJob.match(/^ {6}- name: .*\n(?:(?: {8}.*)?\n)*/gm) ?? [];
+      const auditIndex = steps.findIndex((step) =>
+        /^ +node fork\/scripts\/audit-workflows\.mjs$/m.test(step),
+      );
+      const modeIndex = steps.findIndex((step) => step.includes("- name: Decide fast vs sharded"));
+      const audit = steps[auditIndex] ?? "";
+      assert.isAtLeast(auditIndex, 0, "plan job must run node fork/scripts/audit-workflows.mjs");
+      assert.isBelow(auditIndex, modeIndex, "the audit must run before the mode decision");
+      assert.match(
+        audit,
+        /^ {8}env:\n(?: {10}.*\n)*? {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}\n/m,
+        "the audit step must pass GITHUB_TOKEN so Check 2 runs in CI",
+      );
+      for (const loophole of [/^ {8}if:/m, /continue-on-error/, /--allow-missing-main/]) {
+        assert.notMatch(audit, loophole, "the audit step must run and fail on every event");
+      }
+
+      // Textual sentinel. It catches a literal non-GET method, a `method` set to anything but "GET",
+      // a child process other than git, and a quoted "push" argument. It cannot catch a method or
+      // command assembled at runtime, nor git subcommands that write (the script's tests pin those).
+      assert.isTrue(yield* repoFileExists("fork/scripts/audit-workflows.mjs"));
+      const script = yield* readRepoFile("fork/scripts/audit-workflows.mjs");
+      assert.notMatch(script, /\b(?:POST|PUT|PATCH|DELETE)\b/, "the audit only sends GET");
+      const methods = Array.from(script.matchAll(/\bmethod\s*[:=]\s*([^,;}\n]*)/g), (m) => m[1]);
+      assert.isAbove(methods.length, 0, "the audit must set its fetch method explicitly");
+      for (const method of methods) {
+        assert.strictEqual(method?.trim(), '"GET"', "the audit must fetch with GET only");
+      }
+      assert.deepStrictEqual(
+        script.match(/^.*child_process.*$/gm),
+        ['import * as NodeChildProcess from "node:child_process";'],
+        "the audit must reach child_process only through NodeChildProcess",
+      );
+      const children = Array.from(script.matchAll(/\bNodeChildProcess\.\w+\(\s*[^,)]*/g));
+      assert.strictEqual(
+        script.split("NodeChildProcess").length - 2,
+        children.length,
+        "every NodeChildProcess use after the import must be a plain call",
+      );
+      assert.isAbove(children.length, 0);
+      for (const [call] of children) {
+        assert.match(call, /^NodeChildProcess\.spawnSync\(\s*"git"$/, "the audit runs only git");
+      }
+      assert.notMatch(script, /["'`]push\b/, "the audit must never run git push");
+    }),
+  );
+
+  it.effect("runs every fork script test in both Fork CI modes, without a full run", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const repoRoot = path.resolve(import.meta.dirname, "../../..");
+      const require = NodeModule.createRequire(import.meta.url);
+      const ciChanges = require("../../../.github/scripts/ci-changes.cjs") as {
+        readonly readWorkspace: () => ReadonlyArray<unknown>;
+        readonly decide: (
+          files: ReadonlyArray<string>,
+          packages: ReadonlyArray<unknown>,
+          full: boolean,
+        ) => {
+          readonly affected: ReadonlyArray<string>;
+          readonly outputs: {
+            readonly test: boolean;
+            readonly test_packages: string;
+            readonly test_web: boolean;
+            readonly test_server: boolean;
+          };
+        };
+      };
+      const workspace = ciChanges.readWorkspace();
+      // The plan job's `everything`, which sends Fork CI to sharded mode.
+      const runsEverything = (file: string) => {
+        const { outputs } = ciChanges.decide([file], workspace, false);
+        return outputs.test && outputs.test_packages === "";
+      };
+      for (const file of ["fork/scripts/worktree-task.mjs", "fork/ci-twins.json"]) {
+        const { affected, outputs } = ciChanges.decide([file], workspace, false);
+        assert.deepStrictEqual(affected, [], `ci-changes.cjs: ${file} must affect no package`);
+        assert.isFalse(outputs.test, `ci-changes.cjs: ${file} must request no package tests`);
+        assert.isFalse(outputs.test_web || outputs.test_server, `${file} must not need Chromium`);
+        assert.isFalse(runsEverything(file), `ci-changes.cjs: ${file} must not run everything`);
+      }
+      assert.isTrue(
+        runsEverything("fork/unclassified/example.ts"),
+        "the ci-changes.cjs fork tooling hook must stay narrow: other fork/ paths run everything",
+      );
+
+      const command = "vp test run fork/scripts/*.test.mjs";
+      const forkCi = yield* readRepoFile(".github/workflows/fork-ci.yml");
+      for (const job of ["fast", "static"]) {
+        const block = forkCi.match(new RegExp(`^ {2}${job}:\\n(?:(?: {4}.*)?\\n)*`, "m"))?.[0];
+        const steps = block?.match(/^ {6}- name: .*\n(?:(?: {8}.*)?\n)*/gm) ?? [];
+        const index = steps.findIndex((step) =>
+          step.split("\n").includes(`        run: ${command}`),
+        );
+        const setupIndex = steps.findIndex((step) =>
+          step.includes("        uses: ./.github/actions/setup-ci-deps\n"),
+        );
+        assert.isAtLeast(index, 0, `Fork CI ${job} job must run \`${command}\``);
+        assert.isAtLeast(setupIndex, 0, `Fork CI ${job} job must install dependencies`);
+        assert.isAbove(index, setupIndex, `Fork CI ${job} job must install dependencies first`);
+        for (const loophole of [/^ {8}if:/m, /continue-on-error/, /working-directory/]) {
+          assert.notMatch(
+            steps[index] ?? "",
+            loophole,
+            `Fork CI ${job} job: \`${command}\` must always run`,
+          );
+        }
+      }
+
+      // `command`'s glob runs fork/scripts/*.test.mjs; a test file anywhere else in fork/ never runs.
+      const testFiles = (yield* fs.readDirectory(path.join(repoRoot, "fork"), { recursive: true }))
+        .map((entry) => `fork/${entry.replaceAll("\\", "/")}`)
+        .filter((file) => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file))
+        .sort();
+      assert.isAtLeast(testFiles.length, 3, "found fewer than 3 fork/scripts test files");
+      for (const file of testFiles) {
+        assert.match(file, /^fork\/scripts\/[^./][^/]*\.test\.mjs$/, `${command} skips ${file}`);
+        const source = yield* readRepoFile(file);
+        assert.match(
+          source,
+          /^import [^;]+ from "vite-plus\/test";$/m,
+          `${file} must import vite-plus/test: \`${command}\` runs it with Vitest`,
+        );
+        assert.notMatch(source, /["']node:test["']/, `${file} must not use node:test`);
+      }
+    }),
+  );
+
   it.effect(
     "keeps upstream telemetry, PostHog ingest, Axiom tracing, and agent feedback disabled by default",
     () =>

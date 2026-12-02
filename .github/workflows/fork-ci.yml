@@ -20,6 +20,9 @@ jobs:
     if: github.repository == 'davidlokus/t3code-lmx'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       mode: ${{ steps.mode.outputs.mode }}
       needs_electron: ${{ steps.mode.outputs.needs_electron }}
@@ -35,6 +38,7 @@ jobs:
             /package.json
             /pnpm-workspace.yaml
             /.github/scripts/ci-changes.cjs
+            /fork/scripts/audit-workflows.mjs
             /apps/*/package.json
             /evals/package.json
             /infra/*/package.json
@@ -42,6 +46,13 @@ jobs:
             /packages/*/package.json
             /scripts/package.json
           sparse-checkout-cone-mode: false
+
+      - name: Audit inherited workflows
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git rev-parse --verify origin/main >/dev/null 2>&1 || git fetch --no-tags --filter=blob:none origin main:refs/remotes/origin/main
+          node fork/scripts/audit-workflows.mjs
 
       - name: Decide fast vs sharded mode
         id: mode
@@ -182,6 +193,9 @@ jobs:
       - name: Run Fork invariant guard
         run: vp test run packages/shared/src/forkIdentity.guard.test.ts
 
+      - name: Run Fork script tests
+        run: vp test run fork/scripts/*.test.mjs
+
       - name: Check pull request changes
         if: github.event_name == 'pull_request'
         run: |
@@ -193,6 +207,16 @@ jobs:
         env:
           BEFORE_SHA: ${{ github.event.before }}
         run: vp run check:changed "$BEFORE_SHA"
+
+      - name: Run twin tests for pull request changes
+        if: github.event_name == 'pull_request'
+        run: node fork/scripts/run-twins.mjs origin/lmx-lab
+
+      - name: Run twin tests for changes pushed to lmx-lab
+        if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: node fork/scripts/run-twins.mjs "$BEFORE_SHA"
 
   static:
     name: Static & Typecheck
@@ -224,6 +248,9 @@ jobs:
 
       - name: Run Fork invariant guard
         run: vp test run packages/shared/src/forkIdentity.guard.test.ts
+
+      - name: Run Fork script tests
+        run: vp test run fork/scripts/*.test.mjs
 
       - name: Check unused code
         run: vp run knip:check

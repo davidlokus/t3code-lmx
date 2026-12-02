@@ -16,6 +16,7 @@ Modeled after OpenSpec lifecycle hooks (`auto` = follow without asking; `suggest
 1. **Fast iteration loop** (3–8s per fix): run `vp run --filter <touched-pkg> typecheck` and `vp test run <touched-tests>` until green. Never re-run full `check:changed` on every single typo fix.
 2. **Pre-Review / Pre-Push heavy gate** (run once after the fast loop is green; the single source every other document refers to):
    - `vp run check:changed origin/lmx-lab`
+   - `node fork/scripts/run-twins.mjs origin/lmx-lab`: runs the cross-package twin tests that `fork/ci-twins.json` maps to the changed sources (`check:changed` only runs tests beside changed files); exits 0 at once when no rule matches.
    - `vp test run packages/shared/src/forkIdentity.guard.test.ts`
    - When UI copy or translations change: `vp run i18n:check`
    - If a local macOS run hits a known upstream macOS-only test quirk (e.g. `ChatView.browser.test.tsx` or `UsageService.test.ts` `/var` vs `/private/var`), check `LESSONS.md` #8c instead of modifying unrelated upstream test harnesses; rely on Ubuntu `Fork CI` for final proof.

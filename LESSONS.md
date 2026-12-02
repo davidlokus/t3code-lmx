@@ -62,8 +62,8 @@
 
 ### #11c 改共享注册表须跨包复验
 
-- 规则：改共享注册表、Provider 额度/用量元数据、RPC 握手或品牌名（如 `PROVIDER_ORDER`、`PiAdapterV2` 的 `tokenUsage`、`makeUsageLimits`、`makeOmpRpcConnection` 的 `ready` 握手、`APP_BASE_NAME`）时，`check:changed` 只跑同目录测试，跨包漂移要到全量分片 CI 才暴露；须跨包检索引用，手动复跑下游 `driver.test.ts`、图表、Replay 夹具（`OmpReplayFixtures` / `PiReplayFixtures`，改握手须同步 `omp_transcript.ndjson`）与品牌断言测试。已是 `FORK.md` 交付协议第 5 条。
-- 守卫：`packages/provider-muse/src/server/driver.test.ts`、`apps/server/src/orchestration-v2/testkit/OmpReplayFixtures.integration.test.ts`、`apps/server/src/orchestration-v2/testkit/PiReplayFixtures.integration.test.ts`、`apps/web/src/components/usage/UsageProviderChart.test.ts`、`apps/web/src/components/chat/McpAppFrame.browser.test.tsx`
+- 规则：`check:changed` 只跑同目录测试；共享注册表、Provider 额度/用量元数据、RPC 握手或品牌名的已知跨包测试已登记在孪生表中按改动选跑，未登记的仍须跨包检索复验（改握手须同步 `omp_transcript.ndjson`）并补登记。已是 `FORK.md` 交付协议第 5 条。
+- 守卫：`fork/ci-twins.json`、`fork/scripts/run-twins.mjs`、`fork/scripts/run-twins.test.mjs`、`packages/shared/src/forkIdentity.guard.test.ts`
 - Seen：2（PR #15、PR #35）
 
 ### #11d typecheck 缺一包却无报错
