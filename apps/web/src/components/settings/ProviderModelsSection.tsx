@@ -19,6 +19,20 @@ import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { CustomModelEditor } from "./CustomModelEditor";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+// fork: multi-source grouping, status/source filters and scoped bulk toggles.
+import {
+  formatModelSlugInGroup,
+  groupModelsBySource,
+  matchesModelFilters,
+  type ModelStatusFilter,
+  nextHiddenModelsForScopedBulkToggle,
+  resolveExpandedSourceGroups,
+} from "../../fork/settings/providerSettingsUx.logic";
+import {
+  type ModelListViewMode,
+  ProviderModelSourceToolbar,
+} from "../../fork/settings/ProviderModelSourceToolbar";
+import { ProviderModelSourceGroupHeader } from "../../fork/settings/ProviderModelSourceGroupHeader";
 
 const CUSTOM_MODEL_PLACEHOLDER_BY_KIND: Partial<Record<ProviderDriverKind, string>> = {
   [ProviderDriverKind.make("codex")]: "gpt-6.7-codex-ultra-preview",
@@ -155,6 +169,17 @@ export function ProviderModelsSection({
   const [heldPlacements, setHeldPlacements] = useState<ReadonlyMap<string, boolean>>(
     () => new Map(),
   );
+  // fork: view state; group clicks made while filtering live apart and drop with the filter.
+  const [statusFilter, setStatusFilter] = useState<ModelStatusFilter>("all");
+  const [sourceFilter, setSourceFilter] = useState<string | null>(null);
+  const [viewModeChoice, setViewModeChoice] = useState<ModelListViewMode | null>(null);
+  const [expandedOverrides, setExpandedOverrides] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(),
+  );
+  const [filteredExpansion, setFilteredExpansion] = useState<{
+    readonly signature: string;
+    readonly overrides: ReadonlyMap<string, boolean>;
+  }>(() => ({ signature: "", overrides: new Map() }));
   const hiddenModelSet = new Set(hiddenModels);
   const favoriteModelSet = new Set(favoriteModels);
   const reportedSlugs = new Set(models.map((model) => model.slug));
@@ -182,13 +207,63 @@ export function ProviderModelsSection({
   const showFilter = models.length > FILTER_THRESHOLD;
   const normalizedFilter = filter.trim().toLowerCase();
   const isFiltering = showFilter && normalizedFilter.length > 0;
-  const visibleModels = isFiltering
-    ? displayModels.filter(
-        (model) =>
-          model.name.toLowerCase().includes(normalizedFilter) ||
-          model.slug.toLowerCase().includes(normalizedFilter),
+  // fork: a source filter can outlive its source when the provider stops reporting it.
+  const grouping = groupModelsBySource({
+    listedModels,
+    visibleModels: [],
+    hiddenModelSet,
+    favoriteModelSet,
+  });
+  const activeSourceFilter = grouping.allSources.some(
+    (summary) => summary.source.key === sourceFilter,
+  )
+    ? sourceFilter
+    : null;
+  const isScoped = isFiltering || statusFilter !== "all" || activeSourceFilter !== null;
+  const visibleModels = isScoped
+    ? displayModels.filter((model) =>
+        matchesModelFilters(model, {
+          statusFilter,
+          sourceFilter: activeSourceFilter,
+          query: isFiltering ? normalizedFilter : "",
+          hiddenModelSet: placedHiddenSet,
+          favoriteModelSet,
+        }),
       )
     : displayModels;
+  const viewMode = grouping.isMultiSource ? (viewModeChoice ?? "grouped") : "flat";
+  const isGrouped = viewMode === "grouped";
+  const visibleGrouping = isGrouped
+    ? groupModelsBySource({ listedModels, visibleModels, hiddenModelSet, favoriteModelSet })
+    : null;
+  const forceExpanded = isFiltering || activeSourceFilter !== null || statusFilter === "hidden";
+  const filterSignature = `${normalizedFilter}\u0000${statusFilter}\u0000${activeSourceFilter ?? ""}`;
+  const filteredOverrides =
+    filteredExpansion.signature === filterSignature ? filteredExpansion.overrides : new Map();
+  const expandedGroups = visibleGrouping
+    ? resolveExpandedSourceGroups({
+        sourceGroups: visibleGrouping.sourceGroups,
+        overrides: forceExpanded ? filteredOverrides : expandedOverrides,
+        forceExpanded,
+      })
+    : new Set<string>();
+  const setGroupsExpanded = (keys: ReadonlyArray<string>, expanded: boolean) => {
+    const apply = (current: ReadonlyMap<string, boolean>) => {
+      const next = new Map(current);
+      for (const key of keys) next.set(key, expanded);
+      return next;
+    };
+    if (forceExpanded) {
+      setFilteredExpansion({ signature: filterSignature, overrides: apply(filteredOverrides) });
+    } else {
+      setExpandedOverrides(apply);
+    }
+  };
+  // Rows reorder among the rows they are listed with: the whole list, or one source group.
+  const movePeersBySlug = new Map<string, ReadonlyArray<(typeof displayModels)[number]>>();
+  for (const group of visibleGrouping?.sourceGroups ?? []) {
+    for (const model of group.models) movePeersBySlug.set(model.slug, group.models);
+  }
 
   // A model added or moved lands in a later commit, so each commit looks for the pending row.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the pending model's DOM row into view once a later commit renders it
@@ -207,6 +282,23 @@ export function ProviderModelsSection({
   const builtInModels = models.filter((model) => !model.isCustom);
   const allBuiltInModelsHidden =
     builtInModels.length > 0 && builtInModels.every((model) => hiddenModels.includes(model.slug));
+  // fork: with a filter active, the bulk toggle acts only on the reported built-in rows it shows.
+  const scopedBulkModels = isScoped
+    ? visibleModels.filter((model) => !model.isCustom && reportedSlugs.has(model.slug))
+    : null;
+  const scopedAllHidden =
+    scopedBulkModels !== null &&
+    scopedBulkModels.length > 0 &&
+    scopedBulkModels.every((model) => hiddenModelSet.has(model.slug));
+  const toggleScopedModels = (
+    scope: ReadonlyArray<Pick<ServerProviderModel, "slug" | "isCustom">>,
+  ) => {
+    if (!canWritePreferences) return;
+    const { nextHidden, affectedSlugs } = nextHiddenModelsForScopedBulkToggle(scope, hiddenModels);
+    if (affectedSlugs.length === 0) return;
+    setHeldPlacements(new Map());
+    onHiddenModelsChange(nextHidden, affectedSlugs);
+  };
 
   const handleAdd = async () => {
     if (!canManageCustomModels || driverKind === "antigravity" || isSaving) return;
@@ -242,6 +334,9 @@ export function ProviderModelsSection({
     if (!saved || attempt !== addAttemptRef.current) return;
     scrollToSlugRef.current = normalized;
     setFilter("");
+    setStatusFilter("all");
+    setSourceFilter(null);
+    setHeldPlacements(new Map());
     setInput("");
     setError(null);
     setIsAdding(false);
@@ -299,10 +394,13 @@ export function ProviderModelsSection({
         : "visible";
   const handleMove = (slug: string, direction: -1 | 1) => {
     if (!canWritePreferences) return;
+    const peers = movePeersBySlug.get(slug) ?? displayModels; // fork:
+    const peerIndex = peers.findIndex((model) => model.slug === slug);
+    const neighbor = peers[peerIndex + direction];
+    if (peerIndex < 0 || neighbor === undefined) return;
+    if (groupOf(peers[peerIndex]!) !== groupOf(neighbor)) return;
     const index = displayModels.findIndex((model) => model.slug === slug);
-    const nextIndex = index + direction;
-    if (index < 0 || nextIndex < 0 || nextIndex >= displayModels.length) return;
-    if (groupOf(displayModels[index]!) !== groupOf(displayModels[nextIndex]!)) return;
+    const nextIndex = displayModels.indexOf(neighbor);
     const next = displayModels.map((model) => model.slug);
     [next[index], next[nextIndex]] = [next[nextIndex]!, next[index]!];
     onModelOrderChange(next);
@@ -321,20 +419,22 @@ export function ProviderModelsSection({
     onRemove: useStableCallback(handleRemove),
   };
 
-  const renderRow = (model: (typeof displayModels)[number]) => {
+  const renderRow = (model: (typeof displayModels)[number], displaySlug?: string) => {
     const group = groupOf(model);
-    const index = displayModels.indexOf(model);
-    const previousModel = displayModels[index - 1];
-    const nextModel = displayModels[index + 1];
+    const peers = movePeersBySlug.get(model.slug) ?? displayModels; // fork:
+    const index = peers.indexOf(model);
+    const previousModel = peers[index - 1];
+    const nextModel = peers[index + 1];
     return (
       <ProviderModelRow
         key={`${instanceId}:${model.slug}`}
         model={model}
+        displaySlug={displaySlug}
         isHidden={!model.isCustom && hiddenModelSet.has(model.slug)}
         isFavorite={group === "favorite"}
-        canMoveUp={!isFiltering && previousModel !== undefined && groupOf(previousModel) === group}
-        canMoveDown={!isFiltering && nextModel !== undefined && groupOf(nextModel) === group}
-        isFiltering={isFiltering}
+        canMoveUp={!isScoped && previousModel !== undefined && groupOf(previousModel) === group}
+        canMoveDown={!isScoped && nextModel !== undefined && groupOf(nextModel) === group}
+        isFiltering={isScoped}
         flagMissingReasoning={flagMissingReasoning}
         canWritePreferences={canWritePreferences}
         canManageCustomModels={canManageCustomModels}
@@ -342,6 +442,37 @@ export function ProviderModelsSection({
       />
     );
   };
+
+  const renderEditor = (model: (typeof displayModels)[number]) => {
+    const editingEntry =
+      canManageCustomModels && model.isCustom && editingSlug === model.slug
+        ? customModels.find((entry) => entry.slug === model.slug)
+        : undefined;
+    return editingEntry ? (
+      <CustomModelEditor
+        key={`${instanceId}:${model.slug}:editor`}
+        instanceId={instanceId}
+        driverKind={driverKind}
+        entry={editingEntry}
+        builtInModels={builtInModels}
+        onSave={(next) => void handleSaveEdit(next)}
+        onDraftChange={() => {
+          editAttemptRef.current += 1;
+        }}
+        onCancel={() => {
+          editAttemptRef.current += 1;
+          setEditingSlug(null);
+        }}
+      />
+    ) : null;
+  };
+  // fork: grouped rows keep their full slug on data-model-slug and in the tooltip.
+  const renderModelWithEditor = (model: (typeof displayModels)[number], displaySlug?: string) => (
+    <div key={`${instanceId}:${model.slug}:group`}>
+      {renderRow(model, displaySlug)}
+      {renderEditor(model)}
+    </div>
+  );
 
   const groupLabel = (label: string, isFirst: boolean) => (
     <div className={cn("px-2 pb-1.5 text-2xs text-muted-foreground", isFirst ? "pt-1" : "pt-5")}>
@@ -371,7 +502,21 @@ export function ProviderModelsSection({
           />
         ) : null}
         <div className="flex items-center gap-2">
-          {builtInModels.length > 0 ? (
+          {scopedBulkModels !== null ? (
+            scopedBulkModels.length > 0 ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost-muted"
+                disabled={!canWritePreferences}
+                onClick={() => toggleScopedModels(scopedBulkModels)}
+              >
+                {scopedAllHidden
+                  ? gt("Enable matching ({count})", { count: scopedBulkModels.length })
+                  : gt("Disable matching ({count})", { count: scopedBulkModels.length })}
+              </Button>
+            ) : null
+          ) : builtInModels.length > 0 ? (
             <Button
               type="button"
               size="xs"
@@ -415,23 +560,94 @@ export function ProviderModelsSection({
           </Button>
         ) : null}
       </div>
+      {showFilter || grouping.isMultiSource ? (
+        <ProviderModelSourceToolbar
+          statusFilter={statusFilter}
+          onStatusFilterChange={(next) => {
+            setHeldPlacements(new Map());
+            setStatusFilter(next);
+          }}
+          isMultiSource={grouping.isMultiSource}
+          sources={grouping.allSources}
+          sourceFilter={activeSourceFilter}
+          onSourceFilterChange={setSourceFilter}
+          viewMode={viewMode}
+          onViewModeChange={setViewModeChoice}
+          expandControl={
+            visibleGrouping && visibleGrouping.sourceGroups.length > 1
+              ? {
+                  allExpanded: visibleGrouping.sourceGroups.every((group) =>
+                    expandedGroups.has(group.source.key),
+                  ),
+                  onExpandAll: (expanded) =>
+                    setGroupsExpanded(
+                      visibleGrouping.sourceGroups.map((group) => group.source.key),
+                      expanded,
+                    ),
+                }
+              : undefined
+          }
+        />
+      ) : null}
       <div
         ref={listRef}
         className="mt-2 -mx-2 max-h-64 overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1"
       >
         {visibleModels.length === 0 ? (
           <p className="px-2 py-2 text-xs text-muted-foreground">
-            {isFiltering ? gt("No models match.") : gt("No models reported for this provider yet.")}
+            {isScoped ? gt("No models match.") : gt("No models reported for this provider yet.")}
           </p>
         ) : null}
-        {visibleModels.map((model, index) => {
+        {/* fork: grouped view; the flat list below stays as upstream renders it. */}
+        {visibleGrouping ? (
+          <>
+            {visibleGrouping.favoriteModels.length > 0 ? (
+              <>
+                {groupLabel(gt("Favorites"), true)}
+                {visibleGrouping.favoriteModels.map((model) => renderModelWithEditor(model))}
+              </>
+            ) : null}
+            {visibleGrouping.sourceGroups.map((group, index) => {
+              const expanded = expandedGroups.has(group.source.key);
+              return (
+                <div
+                  key={`${instanceId}:source:${group.source.key}`}
+                  className={
+                    index > 0 || visibleGrouping.favoriteModels.length > 0 ? "mt-1" : undefined
+                  }
+                >
+                  <ProviderModelSourceGroupHeader
+                    group={group}
+                    expanded={expanded}
+                    canWritePreferences={canWritePreferences}
+                    onToggleExpanded={() => setGroupsExpanded([group.source.key], !expanded)}
+                    onToggleGroup={() =>
+                      toggleScopedModels(
+                        group.builtInSlugs
+                          .filter((slug) => reportedSlugs.has(slug))
+                          .map((slug) => ({ slug, isCustom: false })),
+                      )
+                    }
+                  />
+                  {expanded ? (
+                    <div className="ps-4">
+                      {group.models.map((model) =>
+                        renderModelWithEditor(
+                          model,
+                          formatModelSlugInGroup(model.slug, group.source),
+                        ),
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </>
+        ) : null}
+        {(visibleGrouping ? [] : visibleModels).map((model, index) => {
           const group = groupOf(model);
           const previous = visibleModels[index - 1];
           const startsGroup = previous === undefined || groupOf(previous) !== group;
-          const editingEntry =
-            canManageCustomModels && model.isCustom && editingSlug === model.slug
-              ? customModels.find((entry) => entry.slug === model.slug)
-              : undefined;
           return (
             <div key={`${instanceId}:${model.slug}:group`}>
               {startsGroup && favoriteCount > 0 && group === "favorite"
@@ -444,23 +660,7 @@ export function ProviderModelsSection({
                 ? groupLabel(gt("Hidden from picker"), index === 0)
                 : null}
               {renderRow(model)}
-              {editingEntry ? (
-                <CustomModelEditor
-                  key={`${instanceId}:${model.slug}:editor`}
-                  instanceId={instanceId}
-                  driverKind={driverKind}
-                  entry={editingEntry}
-                  builtInModels={builtInModels}
-                  onSave={(next) => void handleSaveEdit(next)}
-                  onDraftChange={() => {
-                    editAttemptRef.current += 1;
-                  }}
-                  onCancel={() => {
-                    editAttemptRef.current += 1;
-                    setEditingSlug(null);
-                  }}
-                />
-              ) : null}
+              {renderEditor(model)}
             </div>
           );
         })}
@@ -513,6 +713,7 @@ export function ProviderModelsSection({
 
 const ProviderModelRow = memo(function ProviderModelRow({
   model,
+  displaySlug,
   isHidden,
   isFavorite,
   canMoveUp,
@@ -528,6 +729,8 @@ const ProviderModelRow = memo(function ProviderModelRow({
   onRemove,
 }: {
   readonly model: ServerProviderModel;
+  /** fork: the slug as listed inside a source group, without the group's prefix. */
+  readonly displaySlug?: string | undefined;
   readonly isHidden: boolean;
   readonly isFavorite: boolean;
   readonly canMoveUp: boolean;
@@ -546,6 +749,7 @@ const ProviderModelRow = memo(function ProviderModelRow({
   const m = useMessages();
   const capLabels = describeModelCapabilities(model, flagMissingReasoning, m);
   const nameClassName = cn("text-xs", isHidden ? "text-muted-foreground" : "text-foreground/90");
+  const shownSlug = displaySlug ?? model.slug; // fork:
   const pickerTooltip = model.isCustom
     ? gt("Custom models are always shown in the picker")
     : isHidden
@@ -557,6 +761,8 @@ const ProviderModelRow = memo(function ProviderModelRow({
       data-model-slug={model.slug}
       className={cn(
         "grid h-7 grid-cols-[1.5rem_minmax(0,1fr)_auto_minmax(5.5rem,auto)_auto] items-center gap-2 rounded-md px-2 transition-colors hover:bg-muted/30",
+        // fork: 500+ model catalogs skip layout for rows scrolled out of view.
+        "[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(7)]",
         isHidden && "opacity-50",
       )}
     >
@@ -594,9 +800,9 @@ const ProviderModelRow = memo(function ProviderModelRow({
           align="start"
         >
           <span className={cn(nameClassName, "max-w-full shrink-0 truncate")}>{model.name}</span>
-          {model.name !== model.slug ? (
+          {model.name !== model.slug && model.name !== shownSlug ? (
             <code className="truncate font-mono text-2xs text-muted-foreground/70">
-              {model.slug}
+              {shownSlug}
             </code>
           ) : null}
         </SharedTooltipTrigger>

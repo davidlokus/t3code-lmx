@@ -766,6 +766,8 @@ interface ProviderInstanceCardProps {
   readonly canWriteSettings?: boolean;
   readonly onUpdate: (nextInstance: ProviderInstanceConfig) => Promise<boolean>;
   readonly onDelete?: (() => void) | undefined;
+  /** fork: quick removal from the provider list for extra (non-default) instances. */
+  readonly onListDelete?: (() => void) | undefined;
   readonly headerAction?: ReactNode | undefined;
   readonly setup?: ReactNode;
   readonly runtime?: ReactNode;
@@ -840,6 +842,7 @@ export function ProviderInstanceCard({
   canWriteSettings = true,
   onUpdate,
   onDelete,
+  onListDelete,
   headerAction,
   setup,
   runtime,
@@ -1305,6 +1308,33 @@ export function ProviderInstanceCard({
               aria-label={gt("Enable {provider}", { provider: displayName })}
             />
           </ManagedControl>
+          {/* fork: a disabled extra instance shows its remove button without hover. */}
+          {onListDelete && !readOnly ? (
+            <span
+              className={cn(
+                "-me-1.5 flex transition-opacity group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
+                enabled ? "opacity-0" : "opacity-60",
+              )}
+            >
+              <SharedTooltipTrigger
+                label={gt("Remove instance")}
+                render={
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost-destructive"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onListDelete();
+                    }}
+                    aria-label={gt("Remove {provider} instance", { provider: displayName })}
+                  />
+                }
+              >
+                <Trash2Icon />
+              </SharedTooltipTrigger>
+            </span>
+          ) : null}
         </span>
       </div>
     );
@@ -1594,6 +1624,30 @@ export function ProviderInstanceCard({
               onModelOrderChange={onModelOrderChange}
             />
           </div>
+        </SettingsSection>
+      ) : null}
+
+      {/* fork: an explicit way out for extra instances; default slots offer a reset instead. */}
+      {onDelete && !readOnly ? (
+        <SettingsSection title={gt("Remove instance")} hideTitle>
+          <SettingsRow
+            title={gt("Remove instance")}
+            description={gt(
+              "Removes this extra provider instance and its saved settings without affecting the default provider.",
+            )}
+            control={
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive-outline"
+                onClick={onDelete}
+                data-testid="provider-editor-remove-instance"
+              >
+                <Trash2Icon />
+                <T>Remove instance</T>
+              </Button>
+            }
+          />
         </SettingsSection>
       ) : null}
     </>
