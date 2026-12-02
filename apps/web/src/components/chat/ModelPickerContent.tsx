@@ -14,7 +14,6 @@ import {
   formatProviderUpdateRequiredNotice,
   providerUpdateChannelLags,
 } from "@t3tools/client-runtime/providerUpdateRequiredModels";
-import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
 import { useNavigate } from "@tanstack/react-router";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import {
@@ -27,6 +26,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom"; // fork: the source list hands focus back synchronously
 import { ChevronRightIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
@@ -35,7 +35,6 @@ import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBann
 import {
   modelPickerLegacySectionKey,
   modelPickerModelKey,
-  modelPickerSubProviderSectionKey,
   parseModelPickerLegacySectionKey,
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
@@ -75,12 +74,28 @@ import {
 } from "../../providerInstances";
 import { providerModelKey, sortProviderModelItems } from "../../modelOrdering";
 import { hasRuntimeModelCatalog } from "../../providerModels";
+// fork: source-aware browsing, explicit search scope and same-name row identities.
+import { modelSourceLabel, resolveModelSourceGroup } from "~/fork/models/modelSource";
+import {
+  deriveModelPickerSourceView,
+  initialModelPickerExpandedSections,
+  modelPickerSearchCandidates,
+  resolveModelPickerRowIdentities,
+  resolveModelPickerSearchScope,
+  type ModelPickerSearchScope,
+} from "~/fork/model-picker/modelPickerNavigation.logic";
+import {
+  ModelPickerBrowseBar,
+  ModelPickerEmptyAction,
+} from "~/fork/model-picker/ModelPickerBrowseBar";
+import { ModelPickerSourceChooser } from "~/fork/model-picker/ModelPickerSourceChooser";
 
 type ModelPickerItem = {
   slug: string;
   name: string;
   shortName?: string;
   subProvider?: string;
+  isCustom?: boolean; // fork:
   badge?: "new";
   instanceId: ProviderInstanceId;
   driverKind: ProviderDriverKind;
@@ -178,6 +193,7 @@ const MODEL_LIST_ESTIMATED_ITEM_SIZE = 32;
 const ROW_UNITS = 8;
 const ROW_SEPARATOR_UNITS = 0.5;
 const LIST_CHROME_UNITS = 15.5;
+const BROWSE_BAR_UNITS = 7; // fork: the browse bar under the search box
 
 function ModelListSeparator() {
   return <div className="h-0.5" />;
@@ -207,11 +223,14 @@ function ModelPickerProviderNotices({
   setupEntries,
   updateRequiredNotices,
   emptyLabel,
+  emptyAction,
   onRequestClose,
   onOpenProviderSetup,
 }: {
   setupEntries: ReadonlyArray<ProviderInstanceEntry>;
   emptyLabel: string;
+  /** fork: widens an empty search, shown under the empty label. */
+  emptyAction: ReactNode;
   updateRequiredNotices: ReadonlyArray<{
     instanceId: ProviderInstanceId;
     notice: string;
@@ -247,7 +266,10 @@ function ModelPickerProviderNotices({
           ))}
         </div>
       ) : (
-        <ComboboxEmpty className="empty:h-0">{emptyLabel}</ComboboxEmpty>
+        <ComboboxEmpty className="empty:h-0">
+          {emptyLabel}
+          {emptyAction ? <div className="mt-1">{emptyAction}</div> : null}
+        </ComboboxEmpty>
       )}
       {updateRequiredNotices.map(({ instanceId, notice, canUpdateInSettings }) => (
         <p
@@ -479,14 +501,34 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       ),
   );
   // The thread's backend opens expanded, so its models show without a click.
-  const [expandedSubProviderKeys, setExpandedSubProviderKeys] = useState(
-    () =>
-      new Set<string>(
-        activeModel?.subProvider
-          ? [modelPickerSubProviderSectionKey(props.activeInstanceId, activeModel.subProvider)]
-          : [],
+  // fork: every selected model's source opens, whether it was reported or read from the slug.
+  const [expandedSubProviderKeys, setExpandedSubProviderKeys] = useState<ReadonlySet<string>>(() =>
+    initialModelPickerExpandedSections(
+      (props.selectedModels ?? [{ instanceId: props.activeInstanceId, model: props.model }]).map(
+        (selection) => {
+          const option = resolveModelPickerSelectedModel({
+            driverKind: instanceEntries.find((entry) => entry.instanceId === selection.instanceId)
+              ?.driverKind,
+            model: selection.model,
+            options: modelOptionsByInstance.get(selection.instanceId) ?? [],
+          });
+          return {
+            instanceId: selection.instanceId,
+            slug: option?.slug ?? selection.model,
+            subProvider: option?.subProvider,
+            isCustom: option?.isCustom,
+          };
+        },
       ),
+    ),
   );
+  // fork: view state only; none of it commits a model. See design D2 for the resets.
+  const [searchScopeOverride, setSearchScopeOverride] = useState<ModelPickerSearchScope | null>(
+    null,
+  );
+  const [sourceFilter, setSourceFilter] = useState<string | null>(null);
+  const [isSourceChooserOpen, setIsSourceChooserOpen] = useState(false);
+  const sourceChooserInputRef = useRef<HTMLInputElement>(null);
   const serverKeybindings = useAtomValue(primaryServerKeybindingsAtom);
   const keybindings = providedKeybindings ?? serverKeybindings;
   const [searchHeight, setSearchHeight] = useState(0);
@@ -498,11 +540,43 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   const handleSelectInstance = (instanceId: ProviderInstanceId | "favorites") => {
     setSelectedInstanceId(instanceId);
+    // fork: a source filter and a widened scope belong to the Agent being left; the query stays.
+    if (instanceId !== selectedInstanceId) {
+      setSearchScopeOverride(null);
+      setSourceFilter(null);
+      setIsSourceChooserOpen(false);
+    }
     // Focusing the search on touch raises the on-screen keyboard on every provider tap.
     if (window.matchMedia("(pointer: coarse)").matches) return;
     window.requestAnimationFrame(() => {
       focusSearchInput();
     });
+  };
+
+  // fork: All Agents searches every Agent, so the browsed instance's source filter cannot apply.
+  const handleSearchScopeChange = (scope: ModelPickerSearchScope) => {
+    setSearchScopeOverride(scope);
+    if (scope === "all") {
+      setSourceFilter(null);
+      setIsSourceChooserOpen(false);
+    }
+  };
+
+  // fork: the source list opens over the model list; touch keeps its keyboard down.
+  const openSourceChooser = () => {
+    setIsSourceChooserOpen(true);
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    window.requestAnimationFrame(() => {
+      sourceChooserInputRef.current?.focus({ preventScroll: true });
+    });
+  };
+
+  const closeSourceChooser = () => {
+    // The list is inert while the source list covers it; it must be live again before focus can
+    // return, or the popup takes focus from the source list's removed input first.
+    flushSync(() => setIsSourceChooserOpen(false));
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    focusSearchInput();
   };
 
   const toggleLegacySection = (instanceId: ProviderInstanceId) => {
@@ -614,6 +688,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           name: model.name,
           ...(model.shortName ? { shortName: model.shortName } : {}),
           ...(model.subProvider ? { subProvider: model.subProvider } : {}),
+          ...(model.isCustom ? { isCustom: true } : {}), // fork:
           ...(model.badge ? { badge: model.badge } : {}),
           ...(model.isLegacy ? { isLegacy: true } : {}),
           ...(model.isUnavailable ? { isUnavailable: true } : {}),
@@ -641,6 +716,19 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   );
   const isLocked = lockedProvider !== null;
   const isSearching = searchQuery.trim().length > 0;
+  // fork: every view lists only models of Agents the thread may use.
+  const lockedFlatModels = isLocked
+    ? flatModels.filter((m) => matchesLockedProvider(m))
+    : flatModels;
+  const isFavoriteModel = (model: ModelPickerItem) =>
+    favoritesSet.has(providerModelKey(model.instanceId, model.slug));
+  // fork: a name repeated within a tab gives those rows a second line, as OMP routes have.
+  const instanceTabIdentities = resolveModelPickerRowIdentities(lockedFlatModels, {
+    perInstance: true,
+  });
+  const favoritesTabIdentities = resolveModelPickerRowIdentities(
+    lockedFlatModels.filter(isFavoriteModel),
+  );
   // Fit the tallest tab so switching tabs never resizes the popup and moves the rail under the cursor.
   const tallestTabUnits = (() => {
     const unitsByTab = new Map<ProviderInstanceId | "favorites", number>();
@@ -655,12 +743,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     for (const model of flatModels) {
       if (!matchesLockedProvider(model)) continue;
       const isFavorite = favoritesSet.has(providerModelKey(model.instanceId, model.slug));
-      const rowUnits = model.driverKind === "omp" ? ROW_UNITS + 4 : ROW_UNITS;
-      if (isFavorite) addRow("favorites", rowUnits);
+      // fork: OMP rows and rows whose name repeats in their tab take two lines.
+      const modelKey = modelPickerModelKey(model.instanceId, model.slug);
+      const rowUnitsIn = (identities: ReadonlyMap<string, unknown>) =>
+        model.driverKind === "omp" || identities.has(modelKey) ? ROW_UNITS + 4 : ROW_UNITS;
+      if (isFavorite) addRow("favorites", rowUnitsIn(favoritesTabIdentities));
       if (model.isLegacy && !isFavorite) {
         tabsWithLegacyRow.add(model.instanceId);
       } else {
-        addRow(model.instanceId, rowUnits);
+        addRow(model.instanceId, rowUnitsIn(instanceTabIdentities));
       }
     }
     for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
@@ -697,25 +788,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     }
     return [...available, ...disabled];
   })();
-  const showSidebar = !isSearching && sidebarInstanceEntries.length > 0;
+  const showSidebar = sidebarInstanceEntries.length > 0; // fork: the rail stays while searching
   const instanceOrder = instanceEntries.map((entry) => entry.instanceId);
 
-  const filteredModels = (() => {
+  // fork: the browsed tab's list is built once; for an Agent it also feeds the source view.
+  const browseModels = (() => {
     let result = flatModels;
-
-    if (searchQuery.trim()) {
-      const candidates =
-        lockedProvider !== null ? result.filter((m) => matchesLockedProvider(m)) : result;
-      return rankModelPickerSearch(candidates, searchQuery, (model) => ({
-        name: model.name,
-        slug: model.slug,
-        ...(model.shortName ? { shortName: model.shortName } : {}),
-        ...(model.subProvider ? { subProvider: model.subProvider } : {}),
-        driverKind: model.driverKind,
-        providerDisplayName: model.instanceDisplayName,
-        isFavorite: favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
-      }));
-    }
 
     if (lockedProvider !== null) {
       result = result.filter((m) => matchesLockedProvider(m));
@@ -737,8 +815,55 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     });
   })();
 
+  // fork: the browsed Agent's sources, counted over its catalog-visible models (design D4).
+  const sourceView =
+    selectedInstanceId === "favorites"
+      ? null
+      : deriveModelPickerSourceView({
+          instanceId: selectedInstanceId,
+          models: browseModels,
+          explicitSubProviders: subProvidersByInstance.get(selectedInstanceId),
+          sourceFilter,
+          expandedSectionKeys: expandedSubProviderKeys,
+        });
+  const activeSourceFilter = sourceView?.activeSourceFilter ?? null;
+  // fork: a filter whose source left the catalog is dropped for good, so its return cannot revive it.
+  if (sourceFilter !== null && activeSourceFilter === null) {
+    setSourceFilter(null);
+  }
+  const searchScope = resolveModelPickerSearchScope(selectedInstanceId, searchScopeOverride);
+
+  const filteredModels = (() => {
+    if (searchQuery.trim()) {
+      // fork: searches the browsed Agent (and its source) or Favorites, unless widened.
+      const candidates = modelPickerSearchCandidates({
+        models: lockedFlatModels,
+        browsed: selectedInstanceId,
+        scope: searchScope,
+        sourceFilter: activeSourceFilter,
+        isFavorite: isFavoriteModel,
+      });
+      return rankModelPickerSearch(candidates, searchQuery, (model) => {
+        // fork: a source read from the slug is searchable like a reported one.
+        const source = model.subProvider ?? resolveModelSourceGroup(model).rawLabel;
+        return {
+          name: model.name,
+          slug: model.slug,
+          ...(model.shortName ? { shortName: model.shortName } : {}),
+          ...(source ? { subProvider: source } : {}),
+          driverKind: model.driverKind,
+          providerDisplayName: model.instanceDisplayName,
+          isFavorite: favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
+        };
+      });
+    }
+    // fork: a source filter lists every model of its source, legacy ones included.
+    return sourceView?.filtered ?? browseModels;
+  })();
+
   const legacySection = (() => {
-    if (isSearching || selectedInstanceId === "favorites") {
+    // fork: only the unfiltered flat list keeps older models behind Show more.
+    if (isSearching || selectedInstanceId === "favorites" || activeSourceFilter !== null) {
       return null;
     }
     const currentModels: ModelPickerItem[] = [];
@@ -761,31 +886,20 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   // A provider whose models run on several backends, such as fx, lists each
   // backend as a collapsible heading. Search and Favorites stay flat.
-  const subProviderSections = (() => {
-    const subProviders =
-      isSearching || selectedInstanceId === "favorites"
-        ? undefined
-        : subProvidersByInstance.get(selectedInstanceId);
-    if (!subProviders || selectedInstanceId === "favorites") return null;
-    const { ungrouped, groups } = groupModelsBySubProvider(
-      filteredModels,
-      subProviders,
-      (model) => model.subProvider,
-    );
-    return {
-      ungrouped,
-      sections: groups.map(({ subProvider, models }) => {
-        const key = modelPickerSubProviderSectionKey(selectedInstanceId, subProvider.name);
-        return {
-          key,
-          name: subProvider.name,
-          unavailableReason: subProvider.unavailableReason,
-          models,
-          isExpanded: expandedSubProviderKeys.has(key),
+  // fork: backends are also read from the catalog itself, so OMP, Pi and OpenCode group too.
+  const subProviderSections =
+    isSearching || !sourceView?.grouped
+      ? null
+      : {
+          ungrouped: sourceView.grouped.top,
+          sections: sourceView.grouped.sections.map((section) => ({
+            key: section.key,
+            name: modelSourceLabel(section.source, messages),
+            unavailableReason: section.unavailableReason,
+            models: section.models,
+            isExpanded: section.isExpanded,
+          })),
         };
-      }),
-    };
-  })();
   const subProviderSectionByKey = new Map(
     subProviderSections?.sections.map((section) => [section.key, section] as const),
   );
@@ -826,9 +940,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       : [];
 
   const updateRequiredNotices = instanceEntries.flatMap((entry) => {
-    const shown = isSearching
-      ? matchesLockedProvider(entry)
-      : entry.instanceId === selectedEntry?.instanceId;
+    // fork: a search confined to the browsed Agent shows only that Agent's notice.
+    const shown =
+      isSearching && searchScope === "all"
+        ? matchesLockedProvider(entry)
+        : entry.instanceId === selectedEntry?.instanceId;
     const notice = shown
       ? formatProviderUpdateRequiredNotice(entry.snapshot, searchQuery, messages, locale)
       : null;
@@ -854,11 +970,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         .filter((model) => model.isLegacy)
         .map((model) => modelPickerLegacySectionKey(model.instanceId)),
     ),
-    ...[...subProvidersByInstance].flatMap(([instanceId, subProviders]) =>
-      subProviders.map((subProvider) =>
-        modelPickerSubProviderSectionKey(instanceId, subProvider.name),
-      ),
-    ),
+    // fork: the browsed Agent's source headings, reported or read from the catalog.
+    ...(subProviderSections?.sections.map((section) => section.key) ?? []),
   ])();
   const filteredItemKeys = ((): string[] => {
     const keyOf = (model: ModelPickerItem) => modelPickerModelKey(model.instanceId, model.slug);
@@ -892,12 +1005,24 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       .filter((entry) => shouldShowInstanceBadge(entry, instanceEntries))
       .map((entry) => entry.instanceId),
   );
+  // fork: rows whose name repeats among this view's candidates spell out route and Agent. The
+  // candidates ignore the query and source filter, so a row keeps its shape while typing.
+  const rowIdentities = resolveModelPickerRowIdentities(
+    modelPickerSearchCandidates({
+      models: lockedFlatModels,
+      browsed: selectedInstanceId,
+      scope: isSearching ? searchScope : "browsed",
+      sourceFilter: null,
+      isFavorite: isFavoriteModel,
+    }),
+  );
   const modelListExtraData = {
     badgedInstanceIds,
     favoritesSet,
     modelJumpLabelByKey,
     activeModelKey,
     selectedModelKeySet,
+    rowIdentities, // fork:
   };
 
   const onWindowKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -906,7 +1031,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       event.repeat ||
       event.isComposing ||
       event.keyCode === 229 ||
-      isCommandPaletteOpen()
+      isCommandPaletteOpen() ||
+      isSourceChooserOpen // fork: the source list owns the keyboard while open
     ) {
       return;
     }
@@ -925,7 +1051,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         disabledInstanceIds: lockedDisabledInstanceIds,
         selectableUnavailableInstanceIds,
       });
-      setSearchQuery("");
+      // fork: switching Agents keeps the query, as a rail click does.
       handleSelectInstance(next);
       announce(
         next === "favorites" ? gt`Favorites` : (entryByInstanceId.get(next)?.displayName ?? next),
@@ -973,7 +1099,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             : isSearching
               ? { height: searchHeight }
               : {
-                  minHeight: `min(calc(var(--spacing) * ${tallestTabUnits + LIST_CHROME_UNITS} + 1px), calc(var(--spacing) * 86.5))`,
+                  minHeight: `min(calc(var(--spacing) * ${tallestTabUnits + LIST_CHROME_UNITS + (showSidebar ? BROWSE_BAR_UNITS : 0)} + 1px), calc(var(--spacing) * 86.5))`,
                 }
         }
         data-model-picker-content="true"
@@ -1046,7 +1172,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             className={cn(
               "flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40",
               showSidebar && "border-l border-border/70",
+              // fork: row icons stack inside this column, so the source list laid over it covers them.
+              "isolate",
             )}
+            inert={isSourceChooserOpen} // fork: the source list covers this column while open
           >
             <ComboboxSearchInput
               ref={searchInputRef}
@@ -1055,6 +1184,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               onChange={(e) => {
                 if (!isSearching) setSearchHeight(pickerContentRef.current?.offsetHeight ?? 0);
                 setSearchQuery(e.target.value);
+                // fork: a widened scope lasts for one search.
+                if (e.target.value.trim().length === 0) setSearchScopeOverride(null);
               }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || e.keyCode === 229) {
@@ -1139,6 +1270,29 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
             />
+            {/* fork: what is browsed, what a search covers, and the browsed Agent's source filter. */}
+            {showSidebar ? (
+              <ModelPickerBrowseBar
+                browsedEntry={selectedEntry ?? null}
+                showInstanceBadge={
+                  selectedEntry ? badgedInstanceIds.has(selectedEntry.instanceId) : false
+                }
+                isSearching={isSearching}
+                scope={searchScope}
+                onScopeChange={handleSearchScopeChange}
+                sourceControl={
+                  sourceView?.isGroupable && searchScope === "browsed"
+                    ? {
+                        activeSource:
+                          sourceView.sources.find((summary) => summary.id === activeSourceFilter) ??
+                          null,
+                        onOpen: openSourceChooser,
+                        onClear: () => setSourceFilter(null),
+                      }
+                    : null
+                }
+              />
+            ) : null}
 
             <ModelPickerList
               listRef={modelListRef}
@@ -1238,6 +1392,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     unavailable={model.isUnavailable === true}
                     jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
                     disabledReason={disabledReason}
+                    identityRoute={rowIdentities.get(modelKey)?.route} // fork:
+                    identityInstance={rowIdentities.get(modelKey)?.instanceLabel} // fork:
                     onToggleFavorite={toggleFavorite}
                   />
                 );
@@ -1253,12 +1409,43 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     ? gt`Searching project models...`
                     : gt`No models found`
               }
+              // fork: an empty search widens only through this action or the scope control.
+              emptyAction={
+                isSearching && searchScope === "browsed" ? (
+                  activeSourceFilter !== null ? (
+                    <ModelPickerEmptyAction
+                      kind="clear-source"
+                      onAction={() => setSourceFilter(null)}
+                    />
+                  ) : (
+                    <ModelPickerEmptyAction
+                      kind="all-agents"
+                      onAction={() => handleSearchScopeChange("all")}
+                    />
+                  )
+                ) : null
+              }
               onRequestClose={onRequestClose}
               onOpenProviderSetup={onOpenProviderSetup}
             />
             {props.listFooter}
           </div>
         </Combobox>
+        {/* fork: the browsed Agent's searchable source list, inside this popup, not a second one. */}
+        {isSourceChooserOpen && sourceView ? (
+          <ModelPickerSourceChooser
+            sources={sourceView.sources}
+            totalCount={sourceView.totalCount}
+            activeSourceId={activeSourceFilter}
+            besideRail={showSidebar}
+            inputRef={sourceChooserInputRef}
+            onChoose={(sourceId) => {
+              setSourceFilter(sourceId);
+              closeSourceChooser();
+            }}
+            onClose={closeSourceChooser}
+          />
+        ) : null}
       </div>
     </TooltipProvider>
   );

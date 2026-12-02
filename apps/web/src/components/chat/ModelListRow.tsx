@@ -34,6 +34,10 @@ export const ModelListRow = memo(function ModelListRow(props: {
   unavailable?: boolean;
   jumpLabel?: string | null;
   disabledReason?: string | null;
+  /** fork: set when another row in view shares this name; the full route then gets its own line. */
+  identityRoute?: string | undefined;
+  /** fork: the Agent instance, when the rows sharing the name come from more than one. */
+  identityInstance?: string | undefined;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
 }) {
   const gt = useGT();
@@ -43,7 +47,9 @@ export const ModelListRow = memo(function ModelListRow(props: {
     subProvider: props.subProvider,
   };
   const sourceLabel = resolveModelSourceLabel(model, props.driverKind);
-  const showSourceBelow = props.driverKind === "omp";
+  // fork: OMP always shows its route; any other row does once its name repeats in view.
+  const routeLabel = props.identityRoute ?? (props.driverKind === "omp" ? sourceLabel : undefined);
+  const showSourceBelow = routeLabel !== undefined;
 
   const row = (
     <ComboboxItem
@@ -106,7 +112,10 @@ export const ModelListRow = memo(function ModelListRow(props: {
         </div>
         {showSourceBelow ? (
           <div className="whitespace-normal break-all text-xs leading-4 text-muted-foreground">
-            {sourceLabel}
+            {props.identityInstance ? (
+              <span className="font-medium text-foreground/80">{props.identityInstance} </span>
+            ) : null}
+            {routeLabel}
           </div>
         ) : null}
       </div>

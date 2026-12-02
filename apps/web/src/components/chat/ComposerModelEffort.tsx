@@ -34,6 +34,7 @@ import {
   useTraitsSelection,
 } from "./TraitsPicker";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ModelPickerSelectedModelLabel } from "~/fork/model-picker/ModelPickerSelectedModelLabel"; // fork:
 
 type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
 type BooleanDescriptor = Extract<ProviderOptionDescriptor, { type: "boolean" }>;
@@ -553,9 +554,14 @@ export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | nul
                 ? gt({ context: "heading for model options" })`Options`
                 : gt({ context: "heading for reasoning effort levels" })`Effort`)}
           </span>
-          <span className="ms-auto min-w-0 truncate text-muted-foreground text-xs">
-            {picker.modelLabel}
-          </span>
+          {/* fork: names the selected model, whichever Agent the list is browsing. */}
+          <ModelPickerSelectedModelLabel
+            className="ms-auto"
+            label={picker.modelLabel}
+            entry={picker.selectedEntry ?? null}
+            slug={picker.selectedSlug ?? null}
+            showInstanceBadge={picker.showSelectedInstanceBadge ?? false}
+          />
         </div>
       </div>
       {/* pt-2.5 puts the first level on the same line as the first model. */}
