@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { secondTick } from "@t3tools/client-runtime/clock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   latestProviderTurnTokenUsage,
@@ -7,20 +6,18 @@ import {
 } from "@t3tools/client-runtime/state/context-window";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import type {
+  AntigravitySessionTelemetryResult,
   EnvironmentId,
   OrchestrationV2RemoteTaskChild,
   OrchestrationV2SubagentUsage,
+  ProviderInstanceId,
   ScopedThreadRef,
+  ServerSettings,
   ThreadId,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  BotIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  EyeOffIcon,
-  Minimize2Icon,
-} from "lucide-react";
+import { Atom } from "effect/reactivity";
+import { BotIcon, ChevronRightIcon, EyeOffIcon } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 
@@ -33,7 +30,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { ThreadHudCompactContext } from "~/fork/hud/HudContextCard";
 import {
   deriveComposerContextBreakdown,
-  derivePromptCacheCountdown,
   deriveSessionTelemetryMetrics,
   formatHudCompactDuration,
   type HudContextUsageTone,
@@ -49,13 +45,22 @@ import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useQuietThreadProjection } from "~/state/entities";
+import { useEnvironmentProviders } from "~/state/environments";
 import { useLinkedThreadOpener } from "~/state/linkedThreadView";
+import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { environmentThreadDetails } from "~/state/threads";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
+import { ComposerContextCard } from "./ComposerContextCard";
+import { ComposerQuotaControl } from "./ComposerQuotaControl";
+import { ComposerSessionStatsCard } from "./ComposerSessionStatsCard";
+import { ComposerSpeedControl } from "./ComposerSpeedControl";
+
 export interface ComposerTelemetryControlProps {
-  readonly threadRef: ScopedThreadRef;
+  readonly threadRef: ScopedThreadRef | null;
+  readonly environmentId?: EnvironmentId;
+  readonly providerInstanceId?: ProviderInstanceId | null;
   readonly requestedModel: string | null | undefined;
   readonly contextWindow: ContextWindowSnapshot | null;
   readonly compactContext?: ThreadHudCompactContext | undefined;
@@ -64,13 +69,6 @@ export interface ComposerTelemetryControlProps {
 }
 
 type TelemetryTab = "context" | "session";
-type BreakdownBucketKey =
-  | "messages"
-  | "systemBase"
-  | "tools"
-  | "mcpTools"
-  | "subagents"
-  | "remaining";
 
 const RING_RADIUS = 5.5;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -79,23 +77,6 @@ const RING_TONE_CLASS: Record<HudContextUsageTone, string> = {
   normal: "text-info",
   warning: "text-warning",
   error: "text-error",
-};
-
-const BUCKET_BAR_CLASS: Record<Exclude<BreakdownBucketKey, "remaining">, string> = {
-  messages: "bg-info",
-  systemBase: "bg-warning",
-  tools: "bg-success",
-  mcpTools: "bg-update",
-  subagents: "bg-primary",
-};
-
-const BUCKET_DOT_CLASS: Record<BreakdownBucketKey, string> = {
-  messages: "bg-info",
-  systemBase: "bg-warning",
-  tools: "bg-success",
-  mcpTools: "bg-update",
-  subagents: "bg-primary",
-  remaining: "bg-muted-foreground/30",
 };
 
 const SUBAGENT_DOT_CLASS: Record<HudSubagentStatus, string> = {
@@ -107,6 +88,9 @@ const SUBAGENT_DOT_CLASS: Record<HudSubagentStatus, string> = {
 };
 
 const EMPTY_CHILD_PROJECTIONS: ReadonlyMap<ThreadId, ThreadStructure> = new Map();
+const EMPTY_SETTINGS_ATOM = Atom.make<ServerSettings | null>(null).pipe(
+  Atom.withLabel("composer-telemetry:empty-settings"),
+);
 
 function formatPercent(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "–";
@@ -153,18 +137,18 @@ function formatTokenCount(tokens: number | null | undefined): string {
 }
 
 function useLoadedChildThreadProjections(
-  environmentId: EnvironmentId,
+  environmentId: EnvironmentId | null,
   childThreadIds: ReadonlyArray<ThreadId>,
 ): ReadonlyMap<ThreadId, ThreadStructure> {
-  const key = childThreadIds.join("\0");
+  const key = environmentId === null ? "" : `${environmentId}\0${childThreadIds.join("\0")}`;
   const cacheRef = useRef<{
     key: string;
     snapshot: ReadonlyMap<ThreadId, ThreadStructure>;
   }>({ key: "", snapshot: EMPTY_CHILD_PROJECTIONS });
 
-  const ids = key === "" ? [] : (key.split("\0") as ThreadId[]);
+  const ids = environmentId === null ? [] : childThreadIds;
   const subscribe = (listener: () => void) => {
-    if (ids.length === 0) return () => {};
+    if (environmentId === null || ids.length === 0) return () => {};
     const unsubscribes = ids.map((threadId) =>
       appAtomRegistry.subscribe(
         environmentThreadDetails.quietThreadAtom(scopeThreadRef(environmentId, threadId)),
@@ -177,7 +161,7 @@ function useLoadedChildThreadProjections(
   };
 
   const getSnapshot = () => {
-    if (ids.length === 0) return EMPTY_CHILD_PROJECTIONS;
+    if (environmentId === null || ids.length === 0) return EMPTY_CHILD_PROJECTIONS;
     const prev = cacheRef.current.key === key ? cacheRef.current.snapshot : null;
     let changed = prev === null;
     const next = new Map<ThreadId, ThreadStructure>();
@@ -239,86 +223,6 @@ function TelemetryRingSvg(props: {
         />
       ) : null}
     </svg>
-  );
-}
-
-function LiveSpeedValue(props: {
-  readonly outputTokens: number;
-  readonly startedAtMs: number;
-  readonly fallback: number | null;
-}) {
-  const nowMs = useSyncExternalStore(
-    secondTick.subscribe,
-    secondTick.getSnapshot,
-    secondTick.getSnapshot,
-  );
-  const elapsedMs = nowMs - props.startedAtMs;
-  const rate =
-    Number.isFinite(elapsedMs) && elapsedMs >= 500
-      ? (props.outputTokens / elapsedMs) * 1_000
-      : props.fallback;
-  return <span className="font-medium text-foreground tabular-nums">{formatSpeed(rate)}</span>;
-}
-
-function LiveCacheCountdownValue(props: { readonly expiresAtMs: number }) {
-  const m = useMessages();
-  const expiresAtMs = props.expiresAtMs;
-  const subscribe = (listener: () => void) => {
-    if (secondTick.getSnapshot() >= expiresAtMs) return () => {};
-    let unsubscribe: (() => void) | undefined;
-    unsubscribe = secondTick.subscribe(() => {
-      listener();
-      if (secondTick.getSnapshot() >= expiresAtMs) {
-        unsubscribe?.();
-        unsubscribe = undefined;
-      }
-    });
-    return () => {
-      unsubscribe?.();
-      unsubscribe = undefined;
-    };
-  };
-  const nowMs = useSyncExternalStore(subscribe, secondTick.getSnapshot, secondTick.getSnapshot);
-  const countdown = derivePromptCacheCountdown(expiresAtMs, nowMs);
-  if (countdown.state === "cold") {
-    return (
-      <span className="font-medium text-muted-foreground">
-        <T context="prompt cache status">Cold</T>
-      </span>
-    );
-  }
-  if (countdown.state === "warm" && countdown.remainingMs !== null) {
-    return (
-      <span className="inline-flex items-center gap-1 font-medium text-success-foreground tabular-nums">
-        <span aria-hidden className="size-1.5 rounded-full bg-success" />
-        <span>{formatHudCompactDuration(countdown.remainingMs, m)}</span>
-      </span>
-    );
-  }
-  return (
-    <span className="font-medium text-muted-foreground">
-      <T context="prompt cache status">Pending</T>
-    </span>
-  );
-}
-
-function LiveModelDurationValue(props: {
-  readonly completedDurationMs: number;
-  readonly activeRunStartedAtMs: number;
-  readonly toolDurationMs: number;
-}) {
-  const m = useMessages();
-  const nowMs = useSyncExternalStore(
-    secondTick.subscribe,
-    secondTick.getSnapshot,
-    secondTick.getSnapshot,
-  );
-  const activeMs = props.completedDurationMs + Math.max(0, nowMs - props.activeRunStartedAtMs);
-  const modelMs = Math.max(0, activeMs - props.toolDurationMs);
-  return (
-    <span className="font-medium text-foreground tabular-nums">
-      {formatHudCompactDuration(modelMs, m)}
-    </span>
   );
 }
 
@@ -505,110 +409,94 @@ function RemoteSubagentRow(props: {
   );
 }
 
-function StatRow(props: {
-  readonly label: string;
-  readonly value: React.ReactNode;
-  readonly indented?: boolean;
-  readonly testId?: string;
+function SubagentContextsSection(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly subagents: ReadonlyArray<TelemetrySubagentEntry>;
+  readonly total: number;
+  readonly onClose: () => void;
 }) {
+  if (props.subagents.length === 0) return null;
   return (
-    <div
-      data-testid={props.testId}
-      className={cn(
-        "flex items-center justify-between gap-3 py-0.5 text-xs",
-        props.indented && "ps-3 text-muted-foreground",
-      )}
-    >
-      <span className="min-w-0 truncate text-muted-foreground">{props.label}</span>
-      <span className="shrink-0 font-medium text-foreground tabular-nums">{props.value}</span>
+    <div data-testid="composer-telemetry-subagents" className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <BotIcon aria-hidden className="size-3.5 shrink-0" />
+        <span>
+          <T context="subagent contexts section title">Subagent contexts</T>
+        </span>
+        <span className="rounded-full bg-muted px-1.5 py-0.5 text-3xs font-semibold text-foreground tabular-nums">
+          {props.total}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1">
+        {props.subagents.map((agent) =>
+          agent.childThreadId !== null ? (
+            <LocalSubagentRow
+              key={agent.id}
+              agent={agent}
+              childThreadId={agent.childThreadId}
+              threadRef={props.threadRef}
+              onOpened={props.onClose}
+            />
+          ) : agent.remoteChild !== null ? (
+            <RemoteSubagentRow
+              key={agent.id}
+              agent={agent}
+              remoteChild={agent.remoteChild}
+              threadRef={props.threadRef}
+              onOpened={props.onClose}
+            />
+          ) : agent.origin !== "app_owned" ? (
+            <button
+              key={agent.id}
+              type="button"
+              data-testid="composer-telemetry-subagent-row"
+              className={SUBAGENT_CARD_BUTTON_CLASS}
+              onClick={() => {
+                useRightPanelStore.getState().openSubagent(props.threadRef, agent.id, agent.title);
+                props.onClose();
+              }}
+            >
+              <SubagentContextCardBody agent={agent} interactive />
+            </button>
+          ) : (
+            <div
+              key={agent.id}
+              data-testid="composer-telemetry-subagent-row"
+              className="rounded-lg px-2 py-1.5"
+            >
+              <SubagentContextCardBody agent={agent} interactive={false} />
+            </div>
+          ),
+        )}
+      </div>
     </div>
   );
 }
 
-function ComposerTelemetryPopoverContent(props: {
-  readonly threadRef: ScopedThreadRef;
-  readonly projection: ThreadStructure | null;
-  readonly requestedModel: string | null | undefined;
-  readonly contextWindow: ContextWindowSnapshot | null;
-  readonly compactContext?: ThreadHudCompactContext | undefined;
-  readonly onClose: () => void;
-  readonly onHideRing: () => void;
+function SubagentSummaryRow(props: {
+  readonly label: string;
+  readonly value: React.ReactNode;
+  readonly testId: string;
+}) {
+  return (
+    <div
+      data-testid={props.testId}
+      className="flex items-center justify-between gap-3 py-0.5 text-xs tabular-nums"
+    >
+      <span className="min-w-0 truncate text-muted-foreground">{props.label}</span>
+      <span className="shrink-0 font-medium text-foreground">{props.value}</span>
+    </div>
+  );
+}
+
+function SubagentSummarySection(props: {
+  readonly session: ReturnType<typeof deriveSessionTelemetryMetrics>;
+  readonly richTotalTokens: number | null;
+  readonly locale: string;
 }) {
   const gt = useGT();
-  const locale = useLocale();
-  const m = useMessages();
-  const nowMinute = useNowMinute();
-  const [mountNowMs] = useState(() => Date.now());
-  const parsedMinute = Date.parse(`${nowMinute}:00Z`);
-  const nowMinuteMs = Number.isFinite(parsedMinute) ? parsedMinute : mountNowMs;
-  const [activeTab, setActiveTab] = useState<TelemetryTab>("context");
-  const [moreStatsExpanded, setMoreStatsExpanded] = useState(false);
-
-  const serverSettings = useAtomValue(
-    serverEnvironment.settingsValueAtom(props.threadRef.environmentId),
-  );
-  const localChildThreadIds: ThreadId[] = [];
-  const seenChildIds = new Set<ThreadId>();
-  for (const agent of props.projection?.subagents ?? []) {
-    if (
-      agent.childThreadId !== null &&
-      agent.remoteChild === undefined &&
-      !seenChildIds.has(agent.childThreadId)
-    ) {
-      seenChildIds.add(agent.childThreadId);
-      localChildThreadIds.push(agent.childThreadId);
-    }
-  }
-  const childThreadProjections = useLoadedChildThreadProjections(
-    props.threadRef.environmentId,
-    localChildThreadIds,
-  );
-
-  const liveTokenUsage = latestProviderTurnTokenUsage(
-    props.projection?.providerTurns ?? [],
-    props.projection,
-  );
-  const contextBreakdown = deriveComposerContextBreakdown({
-    projection: props.projection,
-    contextWindow: props.contextWindow,
-    liveTokenUsage,
-  });
-  const session = deriveSessionTelemetryMetrics({
-    projection: props.projection,
-    contextWindow: props.contextWindow,
-    liveTokenUsage,
-    requestedModel: props.requestedModel,
-    nowMs: nowMinuteMs,
-    settings: serverSettings ?? undefined,
-    childThreadProjections,
-  });
-
-  const bucketLabel = (key: BreakdownBucketKey): string => {
-    switch (key) {
-      case "messages":
-        return gt({ context: "context breakdown bucket" })`Messages`;
-      case "systemBase":
-        return contextBreakdown?.hasCompaction
-          ? gt({ context: "context breakdown bucket" })`Compaction base`
-          : gt({ context: "context breakdown bucket" })`System base`;
-      case "tools":
-        return gt({ context: "context breakdown bucket" })`Tools`;
-      case "mcpTools":
-        return gt({ context: "context breakdown bucket" })`MCP tools`;
-      case "subagents":
-        return gt({ context: "context breakdown bucket" })`Subagents`;
-      case "remaining":
-        return gt({ context: "context breakdown bucket" })`Remaining space`;
-    }
-  };
-
-  const visibleBuckets = (contextBreakdown?.buckets ?? []).filter((bucket) => {
-    if (bucket.key === "remaining") return bucket.tokens !== null;
-    if (bucket.key === "mcpTools" || bucket.key === "subagents") {
-      return (bucket.tokens ?? 0) > 0;
-    }
-    return true;
-  });
+  const { session, locale } = props;
+  if (session.subagentSummary.total === 0) return null;
 
   let subagentCacheInput = 0;
   let subagentCacheRead = 0;
@@ -624,7 +512,8 @@ function ComposerTelemetryPopoverContent(props: {
     subagentCacheInput > 0 ? (subagentCacheRead / subagentCacheInput) * 100 : null;
 
   const mainTotalTokens =
-    session.cumulativeTokens.total > 0 ? session.cumulativeTokens.total : null;
+    props.richTotalTokens ??
+    (session.cumulativeTokens.total > 0 ? session.cumulativeTokens.total : null);
   const combinedTotalTokens =
     session.subagentSummary.totalTokens !== null && mainTotalTokens !== null
       ? mainTotalTokens + session.subagentSummary.totalTokens
@@ -639,7 +528,94 @@ function ComposerTelemetryPopoverContent(props: {
       ? mainCostUsd + session.subagentSummary.costUsd
       : null;
 
-  const isReferenceCost = session.cost.source === "reference" || session.cost.source === "override";
+  return (
+    <div data-testid="composer-telemetry-subagent-summary" className="flex flex-col gap-0.5">
+      <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <BotIcon aria-hidden className="size-3.5 shrink-0" />
+        <span>
+          <T context="subagent summary section title">Subagent summary</T>
+        </span>
+        <span className="rounded-full bg-muted px-1.5 py-0.5 text-3xs font-semibold text-foreground tabular-nums">
+          {session.subagentSummary.total}
+        </span>
+      </div>
+      {session.subagentSummary.totalTokens !== null ? (
+        <SubagentSummaryRow
+          testId="composer-telemetry-subagent-tokens"
+          label={gt`Subagent tokens`}
+          value={formatTokenCount(session.subagentSummary.totalTokens)}
+        />
+      ) : null}
+      {combinedTotalTokens !== null ? (
+        <SubagentSummaryRow
+          testId="composer-telemetry-combined-tokens"
+          label={gt`Total with subagents`}
+          value={formatTokenCount(combinedTotalTokens)}
+        />
+      ) : null}
+      {session.subagentSummary.requests !== null || session.subagentSummary.toolUses !== null ? (
+        <SubagentSummaryRow
+          testId="composer-telemetry-subagent-ops"
+          label={gt`Requests / tool calls`}
+          value={`${session.subagentSummary.requests ?? "–"} / ${session.subagentSummary.toolUses ?? "–"}`}
+        />
+      ) : null}
+      {subagentCacheHitRate !== null ? (
+        <SubagentSummaryRow
+          testId="composer-telemetry-subagent-cache"
+          label={gt`Subagent cache hit`}
+          value={formatWholePercent(subagentCacheHitRate)}
+        />
+      ) : null}
+      {session.subagentSummary.costUsd !== null ? (
+        <SubagentSummaryRow
+          testId="composer-telemetry-subagent-cost"
+          label={gt`Subagent cost`}
+          value={formatCurrency(session.subagentSummary.costUsd, "USD", locale)}
+        />
+      ) : null}
+      {combinedCostUsd !== null ? (
+        <SubagentSummaryRow
+          testId="composer-telemetry-combined-cost"
+          label={gt`Total cost with subagents`}
+          value={formatCurrency(combinedCostUsd, "USD", locale)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function ComposerTelemetryPopoverContent(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly projection: ThreadStructure | null;
+  readonly requestedModel: string | null | undefined;
+  readonly contextWindow: ContextWindowSnapshot | null;
+  readonly richTelemetry: AntigravitySessionTelemetryResult | null;
+  readonly session: ReturnType<typeof deriveSessionTelemetryMetrics>;
+  readonly pricingSettings: Parameters<typeof deriveSessionTelemetryMetrics>[0]["settings"];
+  readonly compactContext?: ThreadHudCompactContext | undefined;
+  readonly onClose: () => void;
+  readonly onHideRing: () => void;
+}) {
+  const gt = useGT();
+  const locale = useLocale();
+  const [activeTab, setActiveTab] = useState<TelemetryTab>("context");
+
+  const liveTokenUsage = latestProviderTurnTokenUsage(
+    props.projection?.providerTurns ?? [],
+    props.projection,
+  );
+  const contextBreakdown = deriveComposerContextBreakdown({
+    projection: props.projection,
+    contextWindow: props.contextWindow,
+    liveTokenUsage,
+  });
+
+  const richContext = props.richTelemetry?.available ? props.richTelemetry.context : null;
+  const richTotalTokens =
+    props.richTelemetry?.available && (props.richTelemetry.stats?.totalTokens ?? 0) > 0
+      ? (props.richTelemetry.stats?.totalTokens ?? null)
+      : null;
 
   const hideButton = (
     <Tooltip>
@@ -666,7 +642,7 @@ function ComposerTelemetryPopoverContent(props: {
   return (
     <div
       data-testid="composer-telemetry-popover"
-      className="flex max-h-[min(74vh,580px)] flex-col overflow-hidden"
+      className="flex max-h-[min(76vh,620px)] flex-col overflow-hidden"
     >
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
         <div
@@ -708,500 +684,40 @@ function ComposerTelemetryPopoverContent(props: {
         {hideButton}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-2.5">
+      <div className="flex-1 overflow-y-auto">
         {activeTab === "context" ? (
-          <div data-testid="composer-telemetry-context-panel" className="flex flex-col gap-3">
-            {contextBreakdown !== null ? (
-              <>
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        data-testid="composer-telemetry-context-used"
-                        className="text-sm font-semibold text-foreground tabular-nums"
-                      >
-                        {contextBreakdown.usedPercentage !== null
-                          ? gt`Used ${{ percent: formatPercent(contextBreakdown.usedPercentage) }}`
-                          : gt`Used ${{ tokens: formatTokenCount(contextBreakdown.usedTokens) }}`}
-                      </span>
-                      {contextBreakdown.over200k ? (
-                        <span className="rounded bg-warning/15 px-1 py-0.5 text-3xs font-semibold text-warning-foreground tabular-nums">
-                          !200k+
-                        </span>
-                      ) : null}
-                    </div>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {contextBreakdown.maxTokens !== null
-                        ? `${formatTokenCount(contextBreakdown.usedTokens)} / ${formatTokenCount(contextBreakdown.maxTokens)}`
-                        : formatTokenCount(contextBreakdown.usedTokens)}
-                    </span>
-                  </div>
-
-                  <div
-                    role="img"
-                    aria-label={
-                      contextBreakdown.maxTokens !== null &&
-                      contextBreakdown.usedPercentage !== null
-                        ? gt`Context window ${{ percent: formatPercent(contextBreakdown.usedPercentage) }} used, ${{ used: formatTokenCount(contextBreakdown.usedTokens) }} of ${{ max: formatTokenCount(contextBreakdown.maxTokens) }} tokens`
-                        : gt`Context window ${{ used: formatTokenCount(contextBreakdown.usedTokens) }} tokens used`
-                    }
-                    className="relative flex h-2 w-full overflow-hidden rounded-full bg-muted/80"
-                  >
-                    {contextBreakdown.buckets.map((bucket) =>
-                      bucket.key !== "remaining" &&
-                      (bucket.tokens ?? 0) > 0 &&
-                      bucket.percentOfContext > 0 ? (
-                        <span
-                          key={bucket.key}
-                          data-bucket={bucket.key}
-                          className={cn("h-full shrink-0", BUCKET_BAR_CLASS[bucket.key])}
-                          style={{ width: `${Math.min(100, bucket.percentOfContext)}%` }}
-                        />
-                      ) : null,
-                    )}
-                    {contextBreakdown.autoCompactTickPercent !== null ? (
-                      <span
-                        aria-hidden
-                        className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-foreground/80"
-                        style={{
-                          left: `clamp(1px, ${contextBreakdown.autoCompactTickPercent}%, calc(100% - 1px))`,
-                        }}
-                      />
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1" data-testid="composer-telemetry-buckets">
-                  {visibleBuckets.map((bucket) => (
-                    <div
-                      key={bucket.key}
-                      data-testid={`composer-telemetry-bucket-${bucket.key}`}
-                      className="flex items-center justify-between gap-2 text-xs"
-                    >
-                      <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                        <span
-                          aria-hidden
-                          className={cn("size-2 shrink-0 rounded-xs", BUCKET_DOT_CLASS[bucket.key])}
-                        />
-                        <span className="truncate">{bucketLabel(bucket.key)}</span>
-                      </span>
-                      <span className="flex shrink-0 items-baseline gap-2.5 tabular-nums">
-                        <span className="text-muted-foreground">
-                          {bucket.key === "remaining"
-                            ? formatTokenCount(bucket.tokens)
-                            : `≈ ${formatTokenCount(bucket.tokens)}`}
-                        </span>
-                        <span className="w-11 text-right font-medium text-foreground">
-                          {formatPercent(bucket.percentOfContext)}
-                        </span>
-                      </span>
-                    </div>
-                  ))}
-                  <p className="pt-0.5 text-3xs text-muted-foreground/80">
-                    <T context="context breakdown approximation note">
-                      Breakdown estimated from visible thread items.
-                    </T>
-                  </p>
-                </div>
-
-                {contextBreakdown.cacheSplit !== null ? (
-                  <div
-                    data-testid="composer-telemetry-cache-split"
-                    className="flex flex-col gap-1 border-t border-border/60 pt-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-info" />
-                        <span className="truncate">
-                          <T context="context cache reuse label">Cached context</T>
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-baseline gap-2.5 tabular-nums">
-                        <span className="text-muted-foreground">
-                          {formatTokenCount(contextBreakdown.cacheSplit.cacheReuseTokens)}
-                        </span>
-                        <span className="w-11 text-right font-medium text-foreground">
-                          {formatPercent(contextBreakdown.cacheSplit.cacheReusePercent)}
-                        </span>
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary" />
-                        <span className="truncate">
-                          <T context="context new input label">New input this step</T>
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-baseline gap-2.5 tabular-nums">
-                        <span className="text-muted-foreground">
-                          {formatTokenCount(contextBreakdown.cacheSplit.newInputTokens)}
-                        </span>
-                        <span className="w-11 text-right font-medium text-foreground">
-                          {formatPercent(contextBreakdown.cacheSplit.newInputPercent)}
-                        </span>
-                      </span>
-                    </div>
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                <T context="context window empty state">
-                  Context window telemetry is not reported by this provider yet.
-                </T>
-              </p>
-            )}
-
-            {session.subagents.length > 0 ? (
-              <div
-                data-testid="composer-telemetry-subagents"
-                className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5"
-              >
-                <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <BotIcon aria-hidden className="size-3.5 shrink-0" />
-                  <span>
-                    <T context="subagent contexts section title">Subagent contexts</T>
-                  </span>
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-3xs font-semibold text-foreground tabular-nums">
-                    {session.subagentSummary.total}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  {session.subagents.map((agent) =>
-                    agent.childThreadId !== null ? (
-                      <LocalSubagentRow
-                        key={agent.id}
-                        agent={agent}
-                        childThreadId={agent.childThreadId}
-                        threadRef={props.threadRef}
-                        onOpened={props.onClose}
-                      />
-                    ) : agent.remoteChild !== null ? (
-                      <RemoteSubagentRow
-                        key={agent.id}
-                        agent={agent}
-                        remoteChild={agent.remoteChild}
-                        threadRef={props.threadRef}
-                        onOpened={props.onClose}
-                      />
-                    ) : agent.origin !== "app_owned" ? (
-                      <button
-                        key={agent.id}
-                        type="button"
-                        data-testid="composer-telemetry-subagent-row"
-                        className={SUBAGENT_CARD_BUTTON_CLASS}
-                        onClick={() => {
-                          useRightPanelStore
-                            .getState()
-                            .openSubagent(props.threadRef, agent.id, agent.title);
-                          props.onClose();
-                        }}
-                      >
-                        <SubagentContextCardBody agent={agent} interactive />
-                      </button>
-                    ) : (
-                      <div
-                        key={agent.id}
-                        data-testid="composer-telemetry-subagent-row"
-                        className="rounded-lg px-2 py-1.5"
-                      >
-                        <SubagentContextCardBody agent={agent} interactive={false} />
-                      </div>
-                    ),
-                  )}
-                </div>
-              </div>
-            ) : null}
-
-            {props.compactContext ? (
-              <div className="flex justify-end border-t border-border/60 pt-2">
-                {props.compactContext.disabled && props.compactContext.disabledReason ? (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span className="inline-flex">
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            disabled
-                            data-testid="composer-telemetry-compact"
-                          >
-                            <Minimize2Icon aria-hidden />
-                            <span>
-                              <T context="context compaction action">Compact</T>
-                            </span>
-                          </Button>
-                        </span>
-                      }
-                    />
-                    <TooltipPopup side="top">{props.compactContext.disabledReason}</TooltipPopup>
-                  </Tooltip>
-                ) : (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={props.compactContext.disabled}
-                    data-testid="composer-telemetry-compact"
-                    onClick={() => {
-                      props.compactContext?.onCompact();
-                      props.onClose();
-                    }}
-                  >
-                    <Minimize2Icon aria-hidden />
-                    <span>
-                      <T context="context compaction action">Compact</T>
-                    </span>
-                  </Button>
-                )}
-              </div>
-            ) : null}
+          <div data-testid="composer-telemetry-context-panel">
+            <ComposerContextCard
+              richContext={richContext}
+              fallbackBreakdown={contextBreakdown}
+              compactContext={props.compactContext}
+              onClose={props.onClose}
+              subagents={
+                <SubagentContextsSection
+                  threadRef={props.threadRef}
+                  subagents={props.session.subagents}
+                  total={props.session.subagentSummary.total}
+                  onClose={props.onClose}
+                />
+              }
+            />
           </div>
         ) : (
-          <div data-testid="composer-telemetry-session-panel" className="flex flex-col gap-2.5">
-            <div className="flex flex-col gap-0.5">
-              <StatRow
-                testId="composer-telemetry-stat-turns"
-                label={gt`Turns / steps`}
-                value={`${session.turns} / ${session.steps}`}
-              />
-              <StatRow
-                testId="composer-telemetry-stat-total-tokens"
-                label={gt`Total tokens`}
-                value={formatTokenCount(mainTotalTokens)}
-              />
-              <StatRow
-                testId="composer-telemetry-stat-cost"
-                label={isReferenceCost ? gt`API reference cost` : gt`Session cost`}
-                value={
-                  typeof session.cost.amount === "number" &&
-                  typeof session.cost.currency === "string"
-                    ? formatCurrency(session.cost.amount, session.cost.currency, locale)
-                    : "–"
-                }
-              />
-              <StatRow
-                testId="composer-telemetry-stat-avg-speed"
-                label={gt`Average speed`}
-                value={formatSpeed(session.speed.average)}
-              />
-              <StatRow
-                testId="composer-telemetry-stat-peak-speed"
-                label={gt`Peak speed`}
-                value={formatSpeed(session.speed.peak)}
-              />
-              <StatRow
-                testId="composer-telemetry-stat-latest-speed"
-                label={gt`Latest speed`}
-                value={
-                  session.speed.liveTurnOutputTokens !== null &&
-                  session.speed.liveTurnStartedAtMs !== null ? (
-                    <LiveSpeedValue
-                      outputTokens={session.speed.liveTurnOutputTokens}
-                      startedAtMs={session.speed.liveTurnStartedAtMs}
-                      fallback={session.speed.latest}
-                    />
-                  ) : (
-                    formatSpeed(session.speed.latest)
-                  )
-                }
-              />
-              <StatRow
-                testId="composer-telemetry-stat-cache-hit"
-                label={gt`Cache hit rate`}
-                value={formatPercent(session.cache.hitRate)}
-              />
-              <StatRow
-                testId="composer-telemetry-stat-cache-status"
-                label={gt`Cache status`}
-                value={
-                  session.cache.expiresAtMs !== null ? (
-                    <LiveCacheCountdownValue expiresAtMs={session.cache.expiresAtMs} />
-                  ) : session.cache.state === "cold" ? (
-                    <span className="text-muted-foreground">
-                      <T context="prompt cache status">Cold</T>
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">
-                      <T context="prompt cache status">Pending</T>
-                    </span>
-                  )
-                }
-              />
-            </div>
-
-            <div className="flex flex-col gap-0.5 border-t border-border/60 pt-2">
-              <button
-                type="button"
-                aria-expanded={moreStatsExpanded}
-                data-testid="composer-telemetry-more-stats-toggle"
-                onClick={() => setMoreStatsExpanded((current) => !current)}
-                className="flex w-full cursor-pointer items-center gap-1 rounded py-0.5 text-xs font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              >
-                <span>
-                  <T context="expandable session stats section">More stats</T>
-                </span>
-                {moreStatsExpanded ? (
-                  <ChevronDownIcon aria-hidden className="size-3.5" />
-                ) : (
-                  <ChevronRightIcon aria-hidden className="size-3.5" />
-                )}
-              </button>
-              {moreStatsExpanded ? (
-                <div
-                  data-testid="composer-telemetry-more-stats"
-                  className="flex flex-col gap-0.5 pt-0.5"
-                >
-                  <StatRow
-                    indented
-                    testId="composer-telemetry-stat-input"
-                    label={gt({ context: "uncached input token count" })`Input`}
-                    value={formatTokenCount(session.cumulativeTokens.uncachedInput)}
-                  />
-                  <StatRow
-                    indented
-                    testId="composer-telemetry-stat-cache-read"
-                    label={gt`Cache read`}
-                    value={formatTokenCount(session.cumulativeTokens.cacheRead)}
-                  />
-                  {session.cumulativeTokens.cacheWrite > 0 ? (
-                    <StatRow
-                      indented
-                      testId="composer-telemetry-stat-cache-write"
-                      label={gt`Cache write`}
-                      value={formatTokenCount(session.cumulativeTokens.cacheWrite)}
-                    />
-                  ) : null}
-                  <StatRow
-                    indented
-                    testId="composer-telemetry-stat-output"
-                    label={gt({ context: "output token count" })`Output`}
-                    value={formatTokenCount(session.cumulativeTokens.output)}
-                  />
-                  {session.cumulativeTokens.reasoning > 0 ? (
-                    <StatRow
-                      indented
-                      testId="composer-telemetry-stat-reasoning"
-                      label={gt`Reasoning tokens`}
-                      value={formatTokenCount(session.cumulativeTokens.reasoning)}
-                    />
-                  ) : null}
-                  {session.counts.requests !== null ? (
-                    <StatRow
-                      indented
-                      testId="composer-telemetry-stat-requests"
-                      label={gt`Requests`}
-                      value={session.counts.requests}
-                    />
-                  ) : null}
-                  <StatRow
-                    indented
-                    testId="composer-telemetry-stat-errors"
-                    label={gt`Errors`}
-                    value={session.counts.errors}
-                  />
-                  <StatRow
-                    indented
-                    testId="composer-telemetry-stat-tools"
-                    label={gt`Tool calls`}
-                    value={session.counts.toolCalls}
-                  />
-                </div>
-              ) : null}
-            </div>
-
-            <div className="flex flex-col gap-0.5 border-t border-border/60 pt-2">
-              <StatRow
-                testId="composer-telemetry-stat-model-time"
-                label={gt`Model time`}
-                value={
-                  session.timing.activeRunStartedAtMs !== null ? (
-                    <LiveModelDurationValue
-                      completedDurationMs={session.timing.completedDurationMs}
-                      activeRunStartedAtMs={session.timing.activeRunStartedAtMs}
-                      toolDurationMs={session.timing.toolDurationMs}
-                    />
-                  ) : session.timing.modelDurationMs !== null ? (
-                    formatHudCompactDuration(session.timing.modelDurationMs, m)
-                  ) : (
-                    "–"
-                  )
-                }
-              />
-              <StatRow
-                testId="composer-telemetry-stat-tool-time"
-                label={gt`Tool time`}
-                value={formatHudCompactDuration(session.timing.toolDurationMs, m)}
-              />
-              <StatRow
-                testId="composer-telemetry-stat-ttft"
-                label={gt`First token latency`}
-                value={
-                  session.timing.ttftMs !== null
-                    ? formatHudCompactDuration(session.timing.ttftMs, m)
-                    : "–"
-                }
-              />
-            </div>
-
-            {session.subagentSummary.total > 0 ? (
-              <div
-                data-testid="composer-telemetry-subagent-summary"
-                className="flex flex-col gap-0.5 border-t border-border/60 pt-2"
-              >
-                <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <BotIcon aria-hidden className="size-3.5 shrink-0" />
-                  <span>
-                    <T context="subagent summary section title">Subagent summary</T>
-                  </span>
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-3xs font-semibold text-foreground tabular-nums">
-                    {session.subagentSummary.total}
-                  </span>
-                </div>
-                {session.subagentSummary.totalTokens !== null ? (
-                  <StatRow
-                    testId="composer-telemetry-subagent-tokens"
-                    label={gt`Subagent tokens`}
-                    value={formatTokenCount(session.subagentSummary.totalTokens)}
-                  />
-                ) : null}
-                {combinedTotalTokens !== null ? (
-                  <StatRow
-                    testId="composer-telemetry-combined-tokens"
-                    label={gt`Total with subagents`}
-                    value={formatTokenCount(combinedTotalTokens)}
-                  />
-                ) : null}
-                {session.subagentSummary.requests !== null ||
-                session.subagentSummary.toolUses !== null ? (
-                  <StatRow
-                    testId="composer-telemetry-subagent-ops"
-                    label={gt`Requests / tool calls`}
-                    value={`${session.subagentSummary.requests ?? "–"} / ${session.subagentSummary.toolUses ?? "–"}`}
-                  />
-                ) : null}
-                {subagentCacheHitRate !== null ? (
-                  <StatRow
-                    testId="composer-telemetry-subagent-cache"
-                    label={gt`Subagent cache hit`}
-                    value={formatWholePercent(subagentCacheHitRate)}
-                  />
-                ) : null}
-                {session.subagentSummary.costUsd !== null ? (
-                  <StatRow
-                    testId="composer-telemetry-subagent-cost"
-                    label={gt`Subagent cost`}
-                    value={formatCurrency(session.subagentSummary.costUsd, "USD", locale)}
-                  />
-                ) : null}
-                {combinedCostUsd !== null ? (
-                  <StatRow
-                    testId="composer-telemetry-combined-cost"
-                    label={gt`Total cost with subagents`}
-                    value={formatCurrency(combinedCostUsd, "USD", locale)}
-                  />
-                ) : null}
-              </div>
-            ) : null}
+          <div data-testid="composer-telemetry-session-panel">
+            <ComposerSessionStatsCard
+              richTelemetry={props.richTelemetry}
+              fallbackSession={props.session}
+              requestedModel={props.requestedModel}
+              locale={locale}
+              pricingSettings={props.pricingSettings}
+              subagentSummarySlot={
+                <SubagentSummarySection
+                  session={props.session}
+                  richTotalTokens={richTotalTokens}
+                  locale={locale}
+                />
+              }
+            />
           </div>
         )}
       </div>
@@ -1211,86 +727,227 @@ function ComposerTelemetryPopoverContent(props: {
 
 function ComposerTelemetryControlInner(props: ComposerTelemetryControlProps) {
   const gt = useGT();
+  const locale = useLocale();
   const composerFloatingLayerProps = useComposerMenuProps();
   const [open, setOpen] = useComposerMenuState(props.hidden);
   const projection = useQuietThreadProjection(props.threadRef)?.projection ?? null;
   const setCardVisible = useHudOptionsStore((state) => state.setCardVisible);
+  const nowMinute = useNowMinute();
+  const [mountNowMs] = useState(() => Date.now());
+  const parsedMinute = Date.parse(`${nowMinute}:00Z`);
+  const nowMinuteMs = Number.isFinite(parsedMinute) ? parsedMinute : mountNowMs;
+
+  const environmentId = props.environmentId ?? props.threadRef?.environmentId ?? null;
+  const effectiveProviderInstanceId =
+    props.providerInstanceId ?? projection?.thread.modelSelection.instanceId ?? null;
+
+  const providersByEnvironment = useEnvironmentProviders();
+  const providers = environmentId === null ? undefined : providersByEnvironment.get(environmentId);
+  const activeProvider =
+    effectiveProviderInstanceId === null
+      ? undefined
+      : providers?.find((entry) => entry.instanceId === effectiveProviderInstanceId);
+  const isAntigravityThread = activeProvider?.driver === "antigravity";
+
+  const serverSettings = useAtomValue(
+    environmentId === null
+      ? EMPTY_SETTINGS_ATOM
+      : serverEnvironment.settingsValueAtom(environmentId),
+  );
 
   const liveTokenUsage = latestProviderTurnTokenUsage(projection?.providerTurns ?? [], projection);
-  const usedTokens = props.contextWindow?.usedTokens ?? liveTokenUsage?.usedTokens ?? null;
-  const maxTokens = props.contextWindow?.maxTokens ?? liveTokenUsage?.maxTokens ?? null;
-  const usedPercentage =
-    usedTokens !== null && maxTokens !== null && maxTokens > 0
-      ? Math.min(100, (usedTokens / maxTokens) * 100)
+  const antigravityTelemetryAtom =
+    props.threadRef !== null && isAntigravityThread
+      ? serverEnvironment.antigravitySessionTelemetry({
+          environmentId: props.threadRef.environmentId,
+          input: { threadId: props.threadRef.threadId },
+        })
       : null;
-  const usageTone: HudContextUsageTone =
-    usedPercentage === null || usedPercentage < 65
+  const { data: richTelemetryData, refresh: refreshRichTelemetry } =
+    useEnvironmentQuery(antigravityTelemetryAtom);
+  const richTelemetry = richTelemetryData?.available ? richTelemetryData : null;
+
+  const localChildThreadIds: ThreadId[] = [];
+  const seenChildIds = new Set<ThreadId>();
+  for (const agent of projection?.subagents ?? []) {
+    if (
+      agent.childThreadId !== null &&
+      agent.remoteChild === undefined &&
+      !seenChildIds.has(agent.childThreadId)
+    ) {
+      seenChildIds.add(agent.childThreadId);
+      localChildThreadIds.push(agent.childThreadId);
+    }
+  }
+  const childThreadProjections = useLoadedChildThreadProjections(
+    props.threadRef?.environmentId ?? null,
+    localChildThreadIds,
+  );
+
+  const session = deriveSessionTelemetryMetrics({
+    projection,
+    contextWindow: props.contextWindow,
+    liveTokenUsage,
+    requestedModel: props.requestedModel,
+    nowMs: nowMinuteMs,
+    settings: environmentId === null ? undefined : (serverSettings ?? undefined),
+    childThreadProjections,
+  });
+
+  const richContext = richTelemetry?.context ?? null;
+  const usedTokens =
+    richContext?.usedTokens ??
+    props.contextWindow?.usedTokens ??
+    liveTokenUsage?.usedTokens ??
+    null;
+  const maxTokens =
+    richContext?.maxTokens ?? props.contextWindow?.maxTokens ?? liveTokenUsage?.maxTokens ?? null;
+  const usedPercentage =
+    richContext?.usedPercent !== undefined && richContext?.usedPercent !== null
+      ? richContext.usedPercent
+      : usedTokens !== null && maxTokens !== null && maxTokens > 0
+        ? Math.min(100, (usedTokens / maxTokens) * 100)
+        : null;
+  const isOverCapacity =
+    richContext !== null &&
+    richContext.usedPercent === null &&
+    richContext.reportedMaxTokens !== null &&
+    richContext.reportedMaxTokens > 0 &&
+    richContext.usedTokens > richContext.reportedMaxTokens;
+  const usageTone: HudContextUsageTone = isOverCapacity
+    ? "error"
+    : usedPercentage === null || usedPercentage < 65
       ? "normal"
       : usedPercentage < 85
         ? "warning"
         : "error";
+
   const deliveredTurnCount = (projection?.providerTurns ?? []).reduce(
     (count, turn) => (turn.promptDropped ? count : count + 1),
     0,
   );
+  const showContextTrigger =
+    props.threadRef !== null && (usedTokens !== null || deliveredTurnCount > 0);
 
-  if (usedTokens === null && deliveredTurnCount === 0) return null;
-
+  const compactPrefix = richContext?.compactedPending ? "≈" : "";
   const compactLabel =
     usedPercentage !== null
-      ? formatPercent(usedPercentage)
+      ? `${compactPrefix}${formatPercent(usedPercentage)}`
       : usedTokens !== null
-        ? formatTokenCount(usedTokens)
+        ? `${compactPrefix}${formatTokenCount(usedTokens)}`
         : gt`${plural({ count: deliveredTurnCount }, { one: part`${{ count: deliveredTurnCount }} turn`, other: part`${{ count: deliveredTurnCount }} turns` })}`;
   const ariaLabel =
     usedPercentage !== null
       ? gt`Context window ${{ percent: formatPercent(usedPercentage) }} used, open telemetry`
       : gt`Open context and session telemetry`;
 
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <PopoverTrigger
-              render={
-                <ComposerControl
-                  size={props.size ?? "sm"}
-                  data-testid="composer-telemetry-trigger"
-                  data-tone={usageTone}
-                  aria-label={ariaLabel}
-                  className="gap-1 px-1.5 text-xs tabular-nums data-popup-open:bg-accent data-popup-open:text-foreground"
-                />
-              }
-            />
+  const richTotalTokens =
+    richTelemetry !== null && (richTelemetry.stats?.totalTokens ?? 0) > 0
+      ? (richTelemetry.stats?.totalTokens ?? null)
+      : null;
+
+  const contextControl =
+    showContextTrigger && props.threadRef !== null ? (
+      <Popover
+        open={open}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (nextOpen && antigravityTelemetryAtom !== null) {
+            refreshRichTelemetry();
           }
-        >
-          <TelemetryRingSvg percent={usedPercentage} tone={usageTone} />
-          <span data-composer-control-label>{compactLabel}</span>
-        </TooltipTrigger>
-        <TooltipPopup side="top">{gt`Context window & session stats`}</TooltipPopup>
-      </Tooltip>
-      <PopoverPopup
-        side="top"
-        align="end"
-        sideOffset={8}
-        width="md"
-        padding="none"
-        {...composerFloatingLayerProps}
+        }}
       >
-        {open ? (
-          <ComposerTelemetryPopoverContent
-            threadRef={props.threadRef}
-            projection={projection}
-            requestedModel={props.requestedModel}
-            contextWindow={props.contextWindow}
-            compactContext={props.compactContext}
-            onClose={() => setOpen(false)}
-            onHideRing={() => setCardVisible("showComposerRing", false)}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <PopoverTrigger
+                render={
+                  <ComposerControl
+                    size={props.size ?? "sm"}
+                    data-testid="composer-telemetry-trigger"
+                    data-tone={usageTone}
+                    aria-label={ariaLabel}
+                    className="gap-1 px-1.5 text-xs tabular-nums data-popup-open:bg-accent data-popup-open:text-foreground"
+                  />
+                }
+              />
+            }
+          >
+            <TelemetryRingSvg percent={isOverCapacity ? 100 : usedPercentage} tone={usageTone} />
+            <span data-composer-control-label>{compactLabel}</span>
+          </TooltipTrigger>
+          <TooltipPopup side="top">{gt`Context window & session stats`}</TooltipPopup>
+        </Tooltip>
+        <PopoverPopup
+          side="top"
+          align="end"
+          sideOffset={8}
+          width="md"
+          padding="none"
+          {...composerFloatingLayerProps}
+        >
+          {open ? (
+            <ComposerTelemetryPopoverContent
+              threadRef={props.threadRef}
+              projection={projection}
+              requestedModel={props.requestedModel}
+              contextWindow={props.contextWindow}
+              richTelemetry={richTelemetry}
+              session={session}
+              pricingSettings={environmentId === null ? undefined : (serverSettings ?? undefined)}
+              compactContext={props.compactContext}
+              onClose={() => setOpen(false)}
+              onHideRing={() => setCardVisible("showComposerRing", false)}
+            />
+          ) : null}
+        </PopoverPopup>
+      </Popover>
+    ) : null;
+
+  const speedControl =
+    showContextTrigger && props.threadRef !== null ? (
+      <ComposerSpeedControl
+        richTelemetry={richTelemetry}
+        fallbackSession={session}
+        requestedModel={props.requestedModel}
+        pricingSettings={environmentId === null ? undefined : (serverSettings ?? undefined)}
+        subagentSummarySlot={
+          <SubagentSummarySection
+            session={session}
+            richTotalTokens={richTotalTokens}
+            locale={locale}
           />
-        ) : null}
-      </PopoverPopup>
-    </Popover>
+        }
+        size={props.size ?? "sm"}
+        {...(props.hidden === undefined ? {} : { hidden: props.hidden })}
+        {...(antigravityTelemetryAtom === null ? {} : { onOpen: refreshRichTelemetry })}
+      />
+    ) : null;
+
+  const quotaControl =
+    environmentId !== null ? (
+      <ComposerQuotaControl
+        environmentId={environmentId}
+        providerInstanceId={effectiveProviderInstanceId}
+        model={props.requestedModel}
+        size={props.size ?? "sm"}
+        {...(props.hidden === undefined ? {} : { hidden: props.hidden })}
+      />
+    ) : null;
+
+  if (contextControl === null && speedControl === null && quotaControl === null) {
+    return null;
+  }
+
+  return (
+    <span
+      data-testid="composer-telemetry-cluster"
+      className="inline-flex shrink-0 items-center gap-0.5"
+    >
+      {contextControl}
+      {speedControl}
+      {quotaControl}
+    </span>
   );
 }
 

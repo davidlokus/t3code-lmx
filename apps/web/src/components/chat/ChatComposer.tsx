@@ -4303,17 +4303,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {composerControls}
                   </div>
-                  {/* fork: toggleable composer context/session telemetry ring */}
-                  {routeKind === "server" && !dictationTakesFooter ? (
+                  {/* fork: toggleable composer context, speed, and account quota floating indicators */}
+                  {!dictationTakesFooter ? (
                     <ComposerTelemetryControl
-                      threadRef={routeThreadRef}
+                      threadRef={routeKind === "server" ? routeThreadRef : null}
+                      environmentId={environmentId}
+                      providerInstanceId={selectedProviderEntry?.instanceId ?? null}
                       requestedModel={selectedModel}
-                      contextWindow={composerTelemetryContextWindow}
-                      compactContext={{
-                        onCompact: props.onCompactContext,
-                        disabled: compactDisabled,
-                        disabledReason: composerCompactDisabledReason,
-                      }}
+                      contextWindow={routeKind === "server" ? composerTelemetryContextWindow : null}
+                      compactContext={
+                        routeKind === "server"
+                          ? {
+                              onCompact: props.onCompactContext,
+                              disabled: compactDisabled,
+                              disabledReason: composerCompactDisabledReason,
+                            }
+                          : undefined
+                      }
                       size={composerControlsCollapsed ? "xs" : "sm"}
                       hidden={composerMenusClosed}
                     />

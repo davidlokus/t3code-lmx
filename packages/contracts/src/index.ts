@@ -72,6 +72,8 @@ export * from "./milestones.ts";
 export * from "./workflow.ts";
 // fork: Phase 1 read-only AutoSwarm observer contracts.
 export * from "./autoswarm.ts";
+// fork: Antigravity session telemetry contracts.
+export * from "./antigravityTelemetry.ts";
 export * from "./worktreeMcp.ts";
 export * from "./resourceTelemetry.ts";
 export * from "./rpc.ts";

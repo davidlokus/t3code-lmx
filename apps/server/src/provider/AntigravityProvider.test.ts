@@ -27,7 +27,8 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ProviderHostLive from "./ProviderHostLive.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider, ServerProviderUsageLimits } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import {
   buildAntigravityModelsFromSession,
   makeAntigravityProvider,
@@ -140,6 +141,10 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     readonly enabled?: boolean;
     readonly safe?: boolean;
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
+    readonly usage?: {
+      readonly checkUsageLimits: Effect.Effect<ServerProviderUsageLimits | undefined>;
+      readonly invalidateUsageCache: Effect.Effect<void>;
+    };
   } = {},
 ) {
   const savedRuntimeModes = yield* Ref.make<ReadonlyArray<ReadonlyArray<RuntimeMode>>>([]);
@@ -159,6 +164,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
         ? { rememberedRuntimeModes: options.rememberedRuntimeModes }
         : {}),
       rememberRuntimeModes: (modes) => Ref.update(savedRuntimeModes, (saved) => [...saved, modes]),
+      ...options.usage,
       probe: Ref.update(probeCalls, (count) => count + 1).pipe(
         Effect.andThen(Ref.get(probe)),
         Effect.flatten,
@@ -1028,6 +1034,129 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       expect(snapshot.workspaceSnapshots?.[0]?.cwd).toBe("/workspace-3");
       expect(snapshot.slashCommands).toEqual(expectedCommands);
       expect(yield* Ref.get(harness.probeCalls)).toBe(1);
+    }),
+  );
+});
+
+const makeUsageProbe = Effect.fn("makeAntigravityUsageProbe")(function* () {
+  const calls = yield* Ref.make(0);
+  const invalidations = yield* Ref.make(0);
+  const signedIn = yield* Ref.make(true);
+  const checkUsageLimits = Effect.gen(function* () {
+    yield* Ref.update(calls, (count) => count + 1);
+    if (!(yield* Ref.get(signedIn))) return undefined;
+    const checkedAt = DateTime.formatIso(yield* DateTime.now);
+    return {
+      checkedAt,
+      windows: [
+        {
+          id: "gemini-5h",
+          kind: "session",
+          label: "Gemini 5h",
+          usedPercent: 4,
+          windowDurationMins: 300,
+          scopeLabel: "Gemini Models",
+        },
+      ],
+    } satisfies ServerProviderUsageLimits;
+  });
+  return {
+    calls,
+    invalidations,
+    signedIn,
+    usage: {
+      checkUsageLimits,
+      invalidateUsageCache: Ref.update(invalidations, (count) => count + 1),
+    },
+  };
+});
+
+it.layer(layerTest)("Antigravity account quota", (it) => {
+  it.effect("reads quota only for a signed-in account and refreshes past the cache", () =>
+    Effect.gen(function* () {
+      const probe = yield* makeUsageProbe();
+      const harness = yield* makeHarness({ usage: probe.usage });
+      yield* harness.initialize;
+      // An unchecked account is not probed by the health check.
+      expect(yield* Ref.get(probe.calls)).toBe(0);
+      expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toBeUndefined();
+
+      const quotaPublished = yield* harness.nextPublish(
+        (snapshot) => snapshot.usageLimits !== undefined,
+      );
+      yield* harness.provider.onSessionStarted(started, "/workspace");
+      // A new sign-in reads its quota at once, bypassing the cache.
+      expect((yield* quotaPublished)?.usageLimits?.windows.map((window) => window.id)).toEqual([
+        "gemini-5h",
+      ]);
+      expect(yield* Ref.get(probe.invalidations)).toBe(1);
+
+      const checked = yield* harness.provider.snapshot.refresh;
+      expect(checked.usageLimits?.windows).toHaveLength(1);
+      expect(yield* Ref.get(probe.calls)).toBe(2);
+      expect(yield* Ref.get(probe.invalidations)).toBe(1);
+
+      const refreshUsage = harness.provider.snapshot.refreshUsage;
+      if (!refreshUsage) return yield* Effect.die("Antigravity does not refresh usage.");
+      yield* refreshUsage;
+      expect(yield* Ref.get(probe.calls)).toBe(3);
+      expect(yield* Ref.get(probe.invalidations)).toBe(2);
+      expect(
+        (yield* harness.provider.snapshotForCwd("/workspace")).usageLimits?.windows,
+      ).toHaveLength(1);
+    }),
+  );
+
+  it.effect("keeps the last quota when a check cannot read the account", () =>
+    Effect.gen(function* () {
+      const probe = yield* makeUsageProbe();
+      const harness = yield* makeHarness({ usage: probe.usage });
+      yield* harness.initialize;
+      const quotaPublished = yield* harness.nextPublish(
+        (snapshot) => snapshot.usageLimits !== undefined,
+      );
+      yield* harness.provider.onSessionStarted(started, "/workspace");
+      const first = (yield* quotaPublished)?.usageLimits;
+      yield* Ref.set(probe.signedIn, false);
+      expect((yield* harness.provider.snapshot.refresh).usageLimits).toEqual(first);
+      expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toEqual(first);
+    }),
+  );
+
+  it.effect("clears quota on sign-out and never shows the previous account's reading again", () =>
+    Effect.gen(function* () {
+      const probe = yield* makeUsageProbe();
+      const harness = yield* makeHarness({ usage: probe.usage });
+      yield* harness.initialize;
+      const quotaPublished = yield* harness.nextPublish(
+        (snapshot) => snapshot.usageLimits !== undefined,
+      );
+      yield* harness.provider.onSessionStarted(started, "/workspace");
+      yield* quotaPublished;
+
+      const signedOut = yield* harness.nextPublish(
+        (snapshot) => snapshot.auth.status === "unauthenticated",
+      );
+      yield* harness.provider.onSignedOut;
+      expect((yield* signedOut)?.usageLimits).toBeUndefined();
+      expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toBeUndefined();
+      expect(yield* Ref.get(probe.invalidations)).toBe(2);
+
+      // Another account signs in before any health check, and its quota cannot be read yet:
+      // the previous account's reading, still held by the managed state, must not reappear.
+      yield* TestClock.adjust("1 minute");
+      yield* Ref.set(probe.signedIn, false);
+      yield* harness.provider.onSessionStarted(started, "/workspace");
+      expect(yield* harness.provider.snapshot.getSnapshot).toMatchObject({
+        auth: { status: "authenticated" },
+      });
+      expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toBeUndefined();
+      expect((yield* harness.provider.snapshot.refresh).usageLimits).toBeUndefined();
+
+      // Its own reading appears once it can be read.
+      yield* Ref.set(probe.signedIn, true);
+      const fresh = yield* harness.provider.snapshot.refresh;
+      expect(fresh.usageLimits?.checkedAt).toBe("1970-01-01T00:01:00.000Z");
     }),
   );
 });

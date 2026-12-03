@@ -2,6 +2,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/models";
 import {
+  type AntigravitySessionTelemetryResult,
   EnvironmentId,
   MessageId,
   NodeId,
@@ -11,11 +12,12 @@ import {
   ProviderThreadId,
   ProviderTurnId,
   RunId,
+  type ServerProvider,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -24,7 +26,8 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { openSideThread } from "../../lib/sideChatPane";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
 import { AppAtomRegistryProvider } from "../../rpc/atomRegistry";
-import { useQuietThreadProjection } from "../../state/entities";
+import { useQuietThreadProjection, useServerConfigs } from "../../state/entities";
+import { useEnvironmentProviders } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails } from "../../state/threads";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
@@ -32,6 +35,7 @@ import { HUD_OPTIONS_STORAGE_KEY, useHudOptionsStore } from "../hud/hudOptionsSt
 import { ComposerTelemetryControl } from "./ComposerTelemetryControl";
 
 vi.mock("../../state/entities", { spy: true });
+vi.mock("../../state/environments", { spy: true });
 vi.mock("../../hooks/useNowMinute", { spy: true });
 vi.mock("../../lib/sideChatPane", { spy: true });
 vi.mock("../../state/server", { spy: true });
@@ -49,6 +53,8 @@ const BASE_NOW_MINUTE = "2026-11-26T12:00";
 
 const EMPTY_SETTINGS_ATOM = Atom.make(null).pipe(Atom.keepAlive);
 const EMPTY_CHILD_ATOM = Atom.make<EnvironmentThreadStructure | null>(null).pipe(Atom.keepAlive);
+const EMPTY_PROVIDERS_MAP: ReadonlyMap<EnvironmentId, ReadonlyArray<ServerProvider>> = new Map();
+const EMPTY_CONFIGS_MAP = new Map();
 
 function utc(iso: string) {
   return DateTime.makeUnsafe(iso);
@@ -407,6 +413,8 @@ function setupTelemetryTestEnv(): Disposable {
   useHudOptionsStore.getState().resetHudOptions();
   useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
   vi.mocked(useNowMinute).mockReturnValue(BASE_NOW_MINUTE);
+  vi.mocked(useEnvironmentProviders).mockReturnValue(EMPTY_PROVIDERS_MAP);
+  vi.mocked(useServerConfigs).mockReturnValue(EMPTY_CONFIGS_MAP);
   vi.mocked(serverEnvironment.settingsValueAtom).mockReturnValue(EMPTY_SETTINGS_ATOM as never);
   vi.mocked(environmentThreadDetails.quietThreadAtom).mockReturnValue(EMPTY_CHILD_ATOM as never);
   vi.mocked(openSideThread).mockReset();
@@ -444,17 +452,15 @@ describe("ComposerTelemetryControl", () => {
 
     const popover = page.getByTestId("composer-telemetry-popover");
     await expect.element(popover).toBeVisible();
+    await expect.element(page.getByTestId("composer-context-used")).toHaveTextContent("Used 35.3%");
+    await expect.element(page.getByTestId("composer-context-row-messages")).toBeVisible();
+    await expect.element(page.getByTestId("composer-context-row-systemBase")).toBeVisible();
+    await expect.element(page.getByTestId("composer-context-row-tools")).toBeVisible();
+    await expect.element(page.getByTestId("composer-context-row-mcpTools")).toBeVisible();
+    await expect.element(page.getByTestId("composer-context-row-subagents")).toBeVisible();
+    await expect.element(page.getByTestId("composer-context-row-remaining")).toBeVisible();
     await expect
-      .element(page.getByTestId("composer-telemetry-context-used"))
-      .toHaveTextContent("Used 35.3%");
-    await expect.element(page.getByTestId("composer-telemetry-bucket-messages")).toBeVisible();
-    await expect.element(page.getByTestId("composer-telemetry-bucket-systemBase")).toBeVisible();
-    await expect.element(page.getByTestId("composer-telemetry-bucket-tools")).toBeVisible();
-    await expect.element(page.getByTestId("composer-telemetry-bucket-mcpTools")).toBeVisible();
-    await expect.element(page.getByTestId("composer-telemetry-bucket-subagents")).toBeVisible();
-    await expect.element(page.getByTestId("composer-telemetry-bucket-remaining")).toBeVisible();
-    await expect
-      .element(page.getByTestId("composer-telemetry-cache-split"))
+      .element(page.getByTestId("composer-context-step-cache"))
       .toMatchTextContent(/98\.8%/);
     await expect
       .element(page.getByTestId("composer-telemetry-subagents"))
@@ -465,16 +471,16 @@ describe("ComposerTelemetryControl", () => {
     await userEvent.click(page.getByTestId("composer-telemetry-tab-session"));
     await expect.element(page.getByTestId("composer-telemetry-session-panel")).toBeVisible();
     await expect
-      .element(page.getByTestId("composer-telemetry-stat-turns"))
+      .element(page.getByTestId("composer-session-stat-turns"))
       .toMatchTextContent(/2 \/ 5/);
     await expect
-      .element(page.getByTestId("composer-telemetry-stat-cost"))
+      .element(page.getByTestId("composer-session-stat-cost"))
       .toMatchTextContent(/\$0\.67/);
     await expect
-      .element(page.getByTestId("composer-telemetry-stat-tool-time"))
+      .element(page.getByTestId("composer-session-stat-tool-time"))
       .toMatchTextContent(/8s/);
     await expect
-      .element(page.getByTestId("composer-telemetry-stat-model-time"))
+      .element(page.getByTestId("composer-session-stat-model-time"))
       .toMatchTextContent(/22s/);
     await expect
       .element(page.getByTestId("composer-telemetry-subagent-summary"))
@@ -483,12 +489,12 @@ describe("ComposerTelemetryControl", () => {
       .element(page.getByTestId("composer-telemetry-combined-cost"))
       .toMatchTextContent(/\$0\.90/);
 
-    await userEvent.click(page.getByTestId("composer-telemetry-more-stats-toggle"));
-    await expect.element(page.getByTestId("composer-telemetry-more-stats")).toBeVisible();
+    await userEvent.click(page.getByTestId("composer-session-more-toggle"));
+    await expect.element(page.getByTestId("composer-session-more")).toBeVisible();
     await expect
-      .element(page.getByTestId("composer-telemetry-stat-requests"))
+      .element(page.getByTestId("composer-session-stat-requests"))
       .toMatchTextContent(/5/);
-    await expect.element(page.getByTestId("composer-telemetry-stat-tools")).toMatchTextContent(/2/);
+    await expect.element(page.getByTestId("composer-session-stat-tools")).toMatchTextContent(/2/);
     expect(popover.element().textContent ?? "").not.toContain("·");
 
     // Switch back to Context tab and click native subagent -> opens right-panel native inspector and closes popover.
@@ -555,5 +561,231 @@ describe("ComposerTelemetryControl", () => {
     );
 
     await expect.element(screen.getByTestId("composer-telemetry-trigger")).not.toBeInTheDocument();
+  });
+
+  it("renders rich Antigravity context breakdown, speed dial sparkline, and account quota controls together", async () => {
+    using _env = setupTelemetryTestEnv();
+    const agyInstanceId = ProviderInstanceId.make("antigravity");
+    const agyProvider: ServerProvider = {
+      instanceId: agyInstanceId,
+      driver: ProviderDriverKind.make("antigravity"),
+      displayName: "Antigravity",
+      enabled: true,
+      installed: true,
+      version: "1.5.24",
+      status: "ready",
+      auth: { status: "authenticated", type: "oauth-personal", label: "Google account" },
+      checkedAt: "2026-11-26T12:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+      supportedRuntimeModes: ["approval-required", "auto-accept-edits", "auto", "full-access"],
+      usageLimits: {
+        checkedAt: "2026-11-26T12:00:00.000Z",
+        windows: [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Gemini 5h",
+            scopeLabel: "Gemini Models",
+            usedPercent: 3,
+            windowDurationMins: 300,
+            resetsAt: "2026-11-26T15:42:00.000Z",
+          },
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Gemini weekly",
+            scopeLabel: "Gemini Models",
+            usedPercent: 8,
+            windowDurationMins: 10_080,
+            resetsAt: "2026-12-01T07:00:00.000Z",
+          },
+          {
+            id: "3p-5h",
+            kind: "session",
+            label: "Claude/GPT 5h",
+            scopeLabel: "Claude and GPT models",
+            usedPercent: 0,
+            windowDurationMins: 300,
+          },
+        ],
+      },
+    };
+    const agyTelemetry: AntigravitySessionTelemetryResult = {
+      available: true,
+      conversationId: "conv-agy-1",
+      modelName: "Gemini 4 Neon (High)",
+      updatedAt: "2026-11-26T12:00:00.000Z",
+      context: {
+        usedTokens: 217_900,
+        maxTokens: 512_000,
+        reportedMaxTokens: 512_000,
+        usedPercent: 42.6,
+        freePercent: 57.4,
+        inputTokens: 2_200,
+        cacheReadTokens: 215_800,
+        outputTokens: 285,
+        compactedPending: false,
+        preCompactUsedTokens: null,
+        preCompactPercent: null,
+        compactions: 0,
+        hasOrchestrator: false,
+        models: [],
+        categories: [
+          {
+            key: "group-0",
+            label: "Chat Messages",
+            tokens: 183_200,
+            reportedTokens: 183_200,
+            percent: 35.8,
+            tone: "active",
+            children: [],
+          },
+          {
+            key: "skills",
+            label: "Skills",
+            tokens: 18_200,
+            reportedTokens: 18_200,
+            percent: 3.6,
+            tone: "active",
+            children: [],
+          },
+          {
+            key: "group-1",
+            label: "Rules",
+            tokens: 331,
+            reportedTokens: 331,
+            percent: 0.1,
+            tone: "active",
+            children: [{ label: "AGENTS.md", tokens: 331, percent: 0.1 }],
+          },
+          {
+            key: "free",
+            label: "Free space",
+            tokens: 294_100,
+            reportedTokens: 294_100,
+            percent: 57.4,
+            tone: "free",
+            children: [],
+          },
+        ],
+      },
+      stats: {
+        turnCount: 1,
+        stepCount: 147,
+        totalTokens: 6_300_000,
+        inputTokens: 120_000,
+        cacheReadTokens: 6_000_000,
+        outputTokens: 180_000,
+        thinkingTokens: 45_000,
+        cacheHitPercent: 96.1,
+        tps: 171.8,
+        peakTps: 211.7,
+        latestTps: 188.2,
+        avgTtftMs: 10_000,
+        p50TtftMs: 9_400,
+        p90TtftMs: 12_100,
+        lastTtftMs: 9_400,
+        modelTimeMs: 842_000,
+        toolTimeMs: 799_000,
+        requestCount: 14,
+        errorCount: 0,
+        retryCount: 0,
+        toolCount: 42,
+      },
+      recentRequests: [
+        {
+          id: "req-1",
+          index: 1,
+          timestampMs: 1_764_158_000_000,
+          model: "Gemini 4 Neon (High)",
+          role: "",
+          kind: "generation",
+          inputTokens: 1_500,
+          cacheReadTokens: 180_000,
+          outputTokens: 400,
+          thinkingTokens: 100,
+          ttftMs: 8_200,
+          streamingMs: 2_300,
+          durationMs: 10_500,
+          tpsDurationMs: 2_300,
+          tps: 173.9,
+          wholeTps: 38.1,
+          tpsMode: "stream",
+          retries: 0,
+          retryErrors: [],
+          error: "",
+        },
+        {
+          id: "req-2",
+          index: 2,
+          timestampMs: 1_764_158_060_000,
+          model: "Gemini 4 Neon (High)",
+          role: "",
+          kind: "generation",
+          inputTokens: 2_200,
+          cacheReadTokens: 215_800,
+          outputTokens: 285,
+          thinkingTokens: 80,
+          ttftMs: 9_400,
+          streamingMs: 1_514,
+          durationMs: 10_914,
+          tpsDurationMs: 1_514,
+          tps: 188.2,
+          wholeTps: 26.1,
+          tpsMode: "stream",
+          retries: 0,
+          retryErrors: [],
+          error: "",
+        },
+      ],
+    };
+
+    const telemetryAtom = Atom.make(AsyncResult.success(agyTelemetry)).pipe(Atom.keepAlive);
+    vi.mocked(useEnvironmentProviders).mockReturnValue(new Map([[ENV_ID, [agyProvider]]]));
+    vi.mocked(serverEnvironment.antigravitySessionTelemetry).mockReturnValue(
+      telemetryAtom as never,
+    );
+    vi.mocked(useQuietThreadProjection).mockReturnValue(makeRichStructure());
+
+    await using screen = await render(
+      <AppAtomRegistryProvider>
+        <ComposerTelemetryControl
+          threadRef={THREAD_REF}
+          environmentId={ENV_ID}
+          providerInstanceId={agyInstanceId}
+          requestedModel="gemini-4-neon-high"
+          contextWindow={null}
+        />
+      </AppAtomRegistryProvider>,
+    );
+
+    // 1. Context Ring trigger shows exact Antigravity 42.6% + expands Rules child
+    const ctxTrigger = screen.getByTestId("composer-telemetry-trigger");
+    await expect.element(ctxTrigger).toHaveTextContent("42.6%");
+    await userEvent.click(ctxTrigger);
+    await expect.element(page.getByTestId("composer-context-row-skills")).toBeVisible();
+    await userEvent.click(page.getByTestId("composer-context-row-group-1"));
+    await expect.element(page.getByTestId("composer-context-children-group-1")).toBeVisible();
+    await userEvent.click(ctxTrigger);
+
+    // 2. Speed Dial trigger shows 188.2 tok/s and opens Session stats with ThroughputSparkline
+    const speedTrigger = screen.getByTestId("composer-speed-trigger");
+    await expect.element(speedTrigger).toHaveTextContent("188.2 tok/s");
+    await userEvent.click(speedTrigger);
+    await expect.element(page.getByTestId("composer-speed-popover")).toBeVisible();
+    await expect.element(page.getByTestId("throughput-sparkline")).toBeVisible();
+    await userEvent.click(speedTrigger);
+
+    // 3. Account Quota trigger shows 97% / 92% dual ring and opens grouped quota popover
+    const quotaTrigger = screen.getByTestId("composer-quota-trigger");
+    await expect.element(quotaTrigger).toHaveTextContent("97% / 92%");
+    await userEvent.click(quotaTrigger);
+    await expect.element(page.getByTestId("composer-quota-popover")).toBeVisible();
+    await expect.element(page.getByTestId("composer-quota-popover")).toMatchTextContent(/Gemini/);
+    await expect
+      .element(page.getByTestId("composer-quota-popover"))
+      .toMatchTextContent(/Claude\/GPT/);
   });
 });
