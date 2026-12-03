@@ -53,9 +53,13 @@
   - BH9 设置页：共享判定不再小写 `key` → `providerSettingsUx.logic.test.ts` 来源合并用例 FAIL。
     验证：九项均有 FAIL 证据；最终还原后相关测试文件重跑全绿。
 - [x] 6.4 父协调者负责的验收关口：在 6.1–6.3 全绿后，由父协调者发起**全新只读**跨模型审查会话（Author ≠ Reviewer，按 `.agents/skills/openspec-verify-change/SKILL.md` 对照本变更 artifacts 与实现差异，结论分 CRITICAL / WARNING / SUGGESTION 或 PASS）；作者只修真实发现，修后仅重跑受影响的快循环检查，是否复审由父协调者决定。验证：审查结论与处置记录附在交付报告中。
-- [x] 6.5 汇合点仓库门禁（审查修复完成后运行一次，`.agents/skills/t3lab-dev/references/fork-gates.md`）：`vp run check:changed origin/lmx-lab`、`vp test run packages/shared/src/forkIdentity.guard.test.ts`、`vp run i18n:check`。本变更不涉及 `apps/desktop` 启动/打包/身份，不触发 DMG 条件门禁；禁止设置 `T3CODE_DESKTOP_UNTRUSTED_BUNDLE=true`。验证：三条命令退出 0。
+- [x] 6.5 汇合点仓库门禁（审查修复完成后运行一次，`.agents/skills/t3lab-dev/references/fork-gates.md`）：`vp run check:changed origin/lmx-lab`、`node fork/scripts/run-twins.mjs origin/lmx-lab`、`vp test run packages/shared/src/forkIdentity.guard.test.ts`、`vp run i18n:check`。本变更不涉及 `apps/desktop` 启动/打包/身份，不触发 DMG 条件门禁；禁止设置 `T3CODE_DESKTOP_UNTRUSTED_BUNDLE=true`。验证：四条命令退出 0。
 - [x] 6.6 父协调者负责的真机集成视觉验收（实现者不启动 dev server）：在本 worktree 用 `vp run dev --no-seed`（隔离 `.t3`）、需要回合时用 `Replay (dev)`，OMP/Pi 目录只读采样、不做付费推理；在浅色、深色与 360 px 窄视口检查浏览栏、来源列表、分组、范围切换、同名行第二行身份、参数列身份、焦点与滚动。验证：父协调者附实际截图证据；未执行的组合列入 `Not tried`。
 - [x] 6.7 交付报告按 `FORK.md` 输出 `Verified`（实际命令、测试文件数/通过数、视觉证据）、`Broken by hand`（6.3 九项）、`Not tried`（至少：原生 Mobile、`@` 提及菜单、Windows/Linux 桌面、未授权时的本地 DMG 试装、fx 与 OpenCode 真实目录、Pi RPC `get_available_models` 载荷与真实显示名、多环境远程连接）。验证：报告逐项对应真实命令输出，未运行的平台或门禁不得标为通过。
+
+## 7. 本地安装验收
+
+- [ ] 7.1 重新取得安装授权后，以本分支构建的正式身份应用完成本地覆盖安装、`scripts/smoke-desktop-app.ts` 隔离线程冒烟和桌面启动验收，再同步主规格并归档。当前因 macOS 钥匙串授权阻塞，已按用户选择恢复旧版，不得将新版桌面验收标记为通过。
 
 ## Workflow follow-up
 
