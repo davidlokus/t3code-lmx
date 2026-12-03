@@ -8,6 +8,7 @@ import {
   type ServerProvider,
   type ServerProviderModel,
   type ServerProviderSlashCommand,
+  type ServerProviderUsageLimits,
 } from "@t3tools/contracts";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
@@ -213,6 +214,18 @@ interface AntigravityProviderOptions {
   readonly rememberRuntimeModes?: (modes: ReadonlyArray<RuntimeMode>) => Effect.Effect<void>;
   /** Last saved values, because the health check does not run a PATH agy and observes neither. */
   readonly rememberedMetadata?: Pick<ServerProvider, "version" | "slashCommands">;
+  /** Account quota; may answer from a short cache that `invalidateUsageCache` clears. */
+  readonly checkUsageLimits?: Effect.Effect<ServerProviderUsageLimits | undefined>;
+  readonly invalidateUsageCache?: Effect.Effect<void>;
+}
+
+function withUsageLimits(
+  snapshot: ServerProvider,
+  usageLimits: ServerProviderUsageLimits | undefined,
+): ServerProvider {
+  if (snapshot.usageLimits === usageLimits) return snapshot;
+  const { usageLimits: _previous, ...rest } = snapshot;
+  return usageLimits ? { ...rest, usageLimits } : rest;
 }
 
 const RUNTIME_MODES_WITHOUT_AUTO = [
@@ -310,6 +323,20 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const getSnapshot = SubscriptionRef.get(metadata).pipe(
     Effect.flatMap((state) => options.stampIdentity(state.draft)),
   );
+  const providerScope = yield* Effect.scope;
+  const invalidateUsageCache = options.invalidateUsageCache ?? Effect.void;
+  // Limits read before the last sign-out belong to that account and are never shown again.
+  let usageClearedAt: number | undefined;
+  const visibleUsage = (snapshot: ServerProvider): ServerProvider => {
+    const limits = snapshot.usageLimits;
+    if (limits === undefined) return snapshot;
+    const stale =
+      snapshot.auth.status === "unauthenticated" ||
+      (usageClearedAt !== undefined && Date.parse(limits.checkedAt) <= usageClearedAt);
+    return stale ? withUsageLimits(snapshot, undefined) : snapshot;
+  };
+  // Bound once the managed provider exists; its state keeps limits that the draft does not.
+  let readPublishedUsage: Effect.Effect<ServerProviderUsageLimits | undefined> = Effect.undefined;
 
   const checkProvider = Effect.fn("checkAntigravityProvider")(function* () {
     if (!settings.enabled) return yield* getSnapshot;
@@ -388,7 +415,17 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       const stored = deferFailure && state.draft.status === "ready" ? state : checked;
       return [checked, stored === state ? Option.none() : Option.some(stored)];
     });
-    return yield* options.stampIdentity(next.draft);
+    const checked = yield* options.stampIdentity(next.draft);
+    if (options.checkUsageLimits === undefined) return checked;
+    // Quota is read only for a known account; a check that cannot read it keeps the last report.
+    const published = yield* readPublishedUsage;
+    const usageLimits =
+      next.draft.auth.status === "unauthenticated"
+        ? undefined
+        : initialized !== undefined && next.draft.auth.status === "authenticated"
+          ? ((yield* options.checkUsageLimits) ?? published)
+          : published;
+    return visibleUsage(withUsageLimits(checked, usageLimits));
   });
 
   const resolveMaintenance =
@@ -406,6 +443,13 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     haveSettingsChanged: () => false,
     initialSnapshot: () => getSnapshot,
     checkProvider: checkProvider(),
+    ...(options.checkUsageLimits === undefined
+      ? {}
+      : {
+          // Explicit refreshes read past the cache that health checks share.
+          checkUsageLimits: invalidateUsageCache.pipe(Effect.andThen(options.checkUsageLimits)),
+          invalidateUsageCache,
+        }),
     enrichSnapshot: ({ publishSnapshot }) =>
       Stream.merge(
         SubscriptionRef.changes(metadata),
@@ -417,6 +461,26 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           options.stampIdentity(state.draft).pipe(Effect.flatMap(publishSnapshot)),
         ),
       ),
+  });
+  readPublishedUsage = managed.getSnapshot.pipe(Effect.map((snapshot) => snapshot.usageLimits));
+  const publicSnapshot = Effect.all([getSnapshot, managed.getSnapshot]).pipe(
+    Effect.map(([own, published]) => visibleUsage(withUsageLimits(own, published.usageLimits))),
+  );
+
+  // A new sign-in reads its quota now instead of waiting for the next health check.
+  const readUsageAfterSignIn = Effect.fn("AntigravityProvider.readUsageAfterSignIn")(function* () {
+    const checkUsageLimits = options.checkUsageLimits;
+    if (checkUsageLimits === undefined) return;
+    const usageLimits = yield* invalidateUsageCache.pipe(Effect.andThen(checkUsageLimits));
+    if (usageLimits === undefined || usageLimits.unavailable || usageLimits.windows.length === 0) {
+      return;
+    }
+    if ((yield* SubscriptionRef.get(metadata)).draft.auth.status !== "authenticated") return;
+    yield* managed.applyUsageLimits({
+      checkedAt: usageLimits.checkedAt,
+      windows: usageLimits.windows,
+      complete: true,
+    });
   });
 
   const onSessionStarted = Effect.fn("AntigravityProvider.onSessionStarted")(function* (
@@ -485,6 +549,15 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       return [draft.supportedRuntimeModes, next] as const;
     });
     yield* rememberRuntimeModes(previousModes, supportedRuntimeModes);
+    if (
+      before.draft.auth.status !== "authenticated" &&
+      (yield* SubscriptionRef.get(metadata)).draft.auth.status === "authenticated"
+    ) {
+      yield* readUsageAfterSignIn().pipe(
+        Effect.ignoreCause({ log: true }),
+        Effect.forkIn(providerScope),
+      );
+    }
   });
 
   const onConfigOptionsUpdated = Effect.fn("AntigravityProvider.onConfigOptionsUpdated")(function* (
@@ -546,6 +619,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const clearAccountMetadata = Effect.fn("AntigravityProvider.clearAccountMetadata")(function* () {
     if (!settings.enabled) return;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
+    usageClearedAt = Date.parse(updatedAt);
+    yield* invalidateUsageCache;
     const previousModes = yield* SubscriptionRef.modify(metadata, (state) => [
       state.draft.supportedRuntimeModes,
       {
@@ -579,7 +654,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     cwd: string,
     skills?: ServerProvider["skills"],
   ) {
-    const snapshot = yield* getSnapshot;
+    const snapshot = yield* publicSnapshot;
     const workspace = snapshot.workspaceSnapshots?.find((entry) => entry.cwd === cwd);
     if (skills) {
       discoveredSkills.set(cwd, skills);
@@ -607,7 +682,13 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   });
 
   return {
-    snapshot: { ...managed, getSnapshot },
+    snapshot: {
+      ...managed,
+      getSnapshot: publicSnapshot,
+      get streamChanges() {
+        return managed.streamChanges.pipe(Stream.map(visibleUsage));
+      },
+    },
     onSessionStarted,
     onConfigOptionsUpdated,
     onAvailableCommands,

@@ -23,6 +23,8 @@ import {
 } from "@t3tools/shared/nodeRuntime";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Cache from "effect/Cache";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -81,6 +83,11 @@ import {
 } from "../../orchestration-v2/Adapters/AntigravityAdapterV2.ts";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import { ProviderDriverError } from "../Errors.ts";
+import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
+import {
+  antigravityUsageEnvironment,
+  probeAntigravityUsageLimits,
+} from "../antigravityUsageLimits.ts";
 import {
   AntigravityProbeIncompatibility,
   makeAntigravityProvider,
@@ -111,6 +118,8 @@ const encodeRememberedRuntimeModes = Schema.encodeSync(RememberedRuntimeModes);
 const REFRESH_FAILED =
   "Could not refresh Antigravity models. The previous model list is unchanged.";
 const PYTHON_SOCKS_REQUIRED = "python-socks is required to use a SOCKS proxy";
+// Health checks and the composer share one `agy usage` run; explicit refreshes bypass it.
+const USAGE_CACHE_TTL = "30 seconds";
 
 const INSTALLING_PHASES: ReadonlySet<ProviderInstallState["phase"]> = new Set([
   "downloading",
@@ -763,6 +772,38 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
+    // `agy usage` reads only Google account quota; API key and Agent Platform sign-ins have none.
+    const readUsageLimits = Effect.gen(function* () {
+      if (!settings.enabled || authConfigIssue !== null) return undefined;
+      const checkedAt = DateTime.formatIso(yield* DateTime.now);
+      if (!antigravityAuthUsesBrowser(auth.authMethod)) {
+        return makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
+      }
+      const executable = yield* installation
+        .resolve(settings.binaryPath, processEnvironment)
+        .pipe(Effect.option);
+      if (Option.isNone(executable)) {
+        return makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" });
+      }
+      return yield* probeAntigravityUsageLimits({
+        command: executable.value.executablePath,
+        env: antigravityUsageEnvironment({
+          baseEnv: processEnvironment,
+          geminiHome: profileDirectory,
+          authMethod: auth.authMethod,
+        }),
+        checkedAt,
+      });
+    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+    const usageCache = yield* Cache.makeWith(() => readUsageLimits, {
+      capacity: 1,
+      // A failed or signed-out read is retried by the next caller.
+      timeToLive: (exit) =>
+        Exit.isSuccess(exit) && exit.value !== undefined && exit.value.unavailable === undefined
+          ? USAGE_CACHE_TTL
+          : 0,
+    });
+
     const provider = yield* makeAntigravityProvider(settings, {
       environment: processEnvironment,
       stampIdentity: classifyModels,
@@ -809,6 +850,8 @@ export const AntigravityDriver: ProviderDriver<
         Effect.provideService(Path.Path, path),
         Effect.orElseSucceed(() => false),
       ),
+      checkUsageLimits: Cache.get(usageCache, "usage"),
+      invalidateUsageCache: Cache.invalidateAll(usageCache),
     }).pipe(
       Effect.mapError(
         (cause) =>
