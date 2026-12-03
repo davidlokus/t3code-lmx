@@ -483,6 +483,8 @@ export interface AcpAdapterV2Flavor {
   readonly driver: ProviderDriverKind;
   readonly capabilities: OrchestrationV2ProviderCapabilities;
   readonly supportsNativeGoals?: Effect.Effect<boolean>;
+  // fork: allow flavors whose CLI gained standard session/fork in a later release to advertise it dynamically.
+  readonly supportsNativeFork?: Effect.Effect<boolean>;
   readonly clientCapabilitiesMeta?: NonNullable<
     EffectAcpSchema.InitializeRequest["clientCapabilities"]
   >["_meta"];
@@ -2618,13 +2620,27 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
   const continuationRequests = options.continuationRequests;
 
   const readCapabilities = Effect.gen(function* () {
-    if (flavor.supportsNativeGoals === undefined) return flavor.capabilities;
+    if (flavor.supportsNativeGoals === undefined && flavor.supportsNativeFork === undefined) {
+      return flavor.capabilities;
+    }
     return {
       ...flavor.capabilities,
-      turns: {
-        ...flavor.capabilities.turns,
-        supportsNativeGoals: yield* flavor.supportsNativeGoals,
-      },
+      ...(flavor.supportsNativeFork === undefined
+        ? {}
+        : {
+            threads: {
+              ...flavor.capabilities.threads,
+              canForkThread: yield* flavor.supportsNativeFork,
+            },
+          }),
+      ...(flavor.supportsNativeGoals === undefined
+        ? {}
+        : {
+            turns: {
+              ...flavor.capabilities.turns,
+              supportsNativeGoals: yield* flavor.supportsNativeGoals,
+            },
+          }),
     };
   });
 

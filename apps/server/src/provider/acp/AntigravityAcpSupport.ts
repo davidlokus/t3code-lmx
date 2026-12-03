@@ -76,6 +76,13 @@ function compareVersions(left: ReadonlyArray<number>, right: ReadonlyArray<numbe
 export const OPEN_MODEL_ACCESS_RELEASE = [1, 5, 1] as const;
 // `agy acp` 1.5.0 steers a running turn with the next prompt; the 1.4 harness queues it.
 const PROMPT_STEERING_RELEASE = [1, 5, 0] as const;
+// `agy acp` 1.5.23 advertises standard ACP `session/fork` (session head only).
+const SESSION_FORK_RELEASE = [1, 5, 23] as const;
+
+export const antigravitySupportsSessionFork = (version: string | null | undefined) => {
+  const parsed = parseAntigravityVersion(version);
+  return parsed !== undefined && compareVersions(parsed, SESSION_FORK_RELEASE) >= 0;
+};
 
 export const antigravitySteersWithPrompt = (
   initializeResult: EffectAcpSchema.InitializeResponse,

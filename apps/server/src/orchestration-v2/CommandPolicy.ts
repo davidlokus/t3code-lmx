@@ -5,9 +5,13 @@ import {
   OrchestrationV2ProviderCapabilities,
   type OrchestrationV2GoalCommand,
   type OrchestrationV2ProviderGoalStatus,
+  type OrchestrationV2ProviderThread,
+  type OrchestrationV2ProviderTurn,
   type OrchestrationV2Run,
+  type OrchestrationV2RunAttempt,
   OrchestrationV2ThreadProjection,
   ProviderInstanceId,
+  type ProviderTurnId,
   ThreadId,
 } from "@t3tools/contracts";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
@@ -166,6 +170,53 @@ export function canForkBusySourceNatively(
     capabilities.threads.canForkWhileSourceRunning === true &&
     (hasNativeTurnBoundary || !capabilities.turns.exposesNativeTurnId)
   );
+}
+
+/**
+ * Whether `sourceRun` is still at the native session head of `sourceProviderThread`,
+ * so a head-only `session/fork` captures the exact conversation through `sourceRun`.
+ */
+export function isForkAtProviderThreadHead(input: {
+  readonly sourceRun: Pick<OrchestrationV2Run, "id" | "ordinal" | "activeAttemptId">;
+  readonly sourceProviderThread: Pick<
+    OrchestrationV2ProviderThread,
+    "id" | "status" | "nativeThreadRef"
+  >;
+  readonly sourceProviderTurnId: ProviderTurnId | undefined;
+  readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "ordinal" | "providerThreadId">>;
+  readonly attempts: ReadonlyArray<Pick<OrchestrationV2RunAttempt, "id" | "nativeThreadId">>;
+  readonly providerTurns: ReadonlyArray<
+    Pick<OrchestrationV2ProviderTurn, "id" | "ordinal" | "providerThreadId">
+  >;
+}): boolean {
+  if (input.sourceProviderThread.status === "error") return false;
+  const currentNativeId = input.sourceProviderThread.nativeThreadRef?.nativeId;
+  if (currentNativeId == null) return false;
+  if (input.sourceRun.activeAttemptId !== null) {
+    const attempt = input.attempts.find(
+      (candidate) => candidate.id === input.sourceRun.activeAttemptId,
+    );
+    if (attempt?.nativeThreadId !== undefined && attempt.nativeThreadId !== currentNativeId) {
+      return false;
+    }
+  }
+  if (
+    input.runs.some(
+      (candidate) =>
+        candidate.providerThreadId === input.sourceProviderThread.id &&
+        candidate.ordinal > input.sourceRun.ordinal,
+    )
+  ) {
+    return false;
+  }
+  const threadTurns = input.providerTurns.filter(
+    (turn) => turn.providerThreadId === input.sourceProviderThread.id,
+  );
+  if (threadTurns.length === 0) return input.sourceProviderTurnId === undefined;
+  if (input.sourceProviderTurnId === undefined) return false;
+  const targetTurn = threadTurns.find((turn) => turn.id === input.sourceProviderTurnId);
+  if (targetTurn === undefined) return false;
+  return threadTurns.every((turn) => turn.ordinal <= targetTurn.ordinal);
 }
 
 /** The run a follow-up to a finished child binds to: the latest active one, else the last that ran. */

@@ -61,6 +61,7 @@ import {
   antigravityModelOptions,
   antigravityServesT3Code,
   antigravitySessionMode,
+  antigravitySupportsSessionFork,
   antigravityThinkingConfig,
   makeAntigravityAcpRuntime,
   OPEN_MODEL_ACCESS_RELEASE,
@@ -634,6 +635,18 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
+    let negotiatedSessionFork:
+      | { readonly version: string | null; readonly supported: boolean }
+      | undefined;
+    const recordNegotiatedSessionFork = (
+      started: AcpSessionRuntime.AcpSessionRuntimeStartResult,
+    ) => {
+      negotiatedSessionFork = {
+        version: started.initializeResult.agentInfo?.version ?? null,
+        supported: started.initializeResult.agentCapabilities?.sessionCapabilities?.fork != null,
+      };
+    };
+
     const publishCatalog = Effect.fn("AntigravityDriver.publishCatalog")(function* (
       started: AcpSessionRuntime.AcpSessionRuntimeStartResult,
       runtime: Pick<
@@ -641,6 +654,7 @@ export const AntigravityDriver: ProviderDriver<
         "getEvents" | "drainEvents" | "setModel"
       >,
     ) {
+      recordNegotiatedSessionFork(started);
       yield* provider.onSessionStarted(started);
       yield* authFlow.onSignedInElsewhere;
       yield* Stream.runForEach(runtime.getEvents(), (event) => {
@@ -734,7 +748,11 @@ export const AntigravityDriver: ProviderDriver<
         agentCapabilities: {
           loadSession: true,
           promptCapabilities: { image: true, audio: true, embeddedContext: true },
-          sessionCapabilities: { list: {}, resume: {} },
+          sessionCapabilities: {
+            list: {},
+            resume: {},
+            ...(antigravitySupportsSessionFork(version) ? { fork: {} } : {}),
+          },
         },
         authMethods: [{ id: "oauth-personal", name: "Log in with Google" }],
         agentInfo: {
@@ -814,11 +832,20 @@ export const AntigravityDriver: ProviderDriver<
           (snapshot) => snapshot.slashCommands?.some((command) => command.name === "goal") === true,
         ),
       ),
+      supportsNativeFork: provider.snapshot.getSnapshot.pipe(
+        Effect.map((snapshot) =>
+          negotiatedSessionFork !== undefined && negotiatedSessionFork.version === snapshot.version
+            ? negotiatedSessionFork.supported
+            : antigravitySupportsSessionFork(snapshot.version),
+        ),
+      ),
       profileDirectory,
-      onSessionStarted: (started, cwd, session) =>
-        provider
+      onSessionStarted: (started, cwd, session) => {
+        recordNegotiatedSessionFork(started);
+        return provider
           .onSessionStarted(started, cwd, session)
-          .pipe(Effect.andThen(authFlow.onSignedInElsewhere)),
+          .pipe(Effect.andThen(authFlow.onSignedInElsewhere));
+      },
       onSessionEvent: (event, cwd) => {
         if (event._tag === "ConfigOptionsUpdated") {
           return provider.onConfigOptionsUpdated(event.configOptions);

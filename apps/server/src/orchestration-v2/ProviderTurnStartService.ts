@@ -57,7 +57,11 @@ import type * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
-import { canForkBusySourceNatively, isActiveRun } from "./CommandPolicy.ts";
+import {
+  canForkBusySourceNatively,
+  isActiveRun,
+  isForkAtProviderThreadHead,
+} from "./CommandPolicy.ts";
 import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.ts";
 import {
   DEFAULT_HANDOFF_TOKEN_CAP,
@@ -1826,9 +1830,20 @@ export const layer: Layer.Layer<
           const sourceBusy = sourceProjection.runs.some(
             (candidate) => candidate.ordinal > sourceRun.ordinal && isActiveRun(candidate),
           );
+          const atSourceProviderThreadHead = isForkAtProviderThreadHead({
+            sourceRun,
+            sourceProviderThread,
+            sourceProviderTurnId: sourceProviderTurn?.id,
+            runs: sourceProjection.runs,
+            attempts: sourceProjection.attempts,
+            providerTurns: sourceProjection.providerTurns,
+          });
           let nativeForkFailure: string | undefined;
           if (
             (sourceRun.status === "completed" || sourceRun.status === "waiting") &&
+            session.providerSession.capabilities.threads.canForkThread &&
+            (session.providerSession.capabilities.threads.canForkFromTurn ||
+              atSourceProviderThreadHead) &&
             (!sourceBusy ||
               canForkBusySourceNatively(
                 session.providerSession.capabilities,

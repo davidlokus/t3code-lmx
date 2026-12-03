@@ -4,9 +4,11 @@ import {
   MessageId,
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ThreadProjection,
+  ProviderDriverKind,
   ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
+  ProviderTurnId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -361,5 +363,139 @@ layer("CommandPolicyV2", (it) => {
         assert.equal(yield* decide(false), "native_fork");
         assert.equal(yield* decide(true), busyStrategy);
       }),
+  );
+
+  it.effect("uses native_fork only at session head for head-only fork providers", () =>
+    Effect.gen(function* () {
+      const policy = yield* CommandPolicy.CommandPolicyV2;
+      const headOnlyCapabilities: OrchestrationV2ProviderCapabilities = {
+        ...CodexProviderCapabilitiesV2,
+        threads: {
+          ...CodexProviderCapabilitiesV2.threads,
+          canForkThread: true,
+          canForkFromTurn: false,
+          canForkWhileSourceRunning: undefined,
+        },
+      };
+      const decide = (fromSpecificTurn: boolean) =>
+        policy.decideForkExecution({
+          commandId,
+          threadId,
+          providerInstanceId: ProviderInstanceId.make("antigravity"),
+          capabilities: headOnlyCapabilities,
+          sameProvider: true,
+          hasStrongNativeSource: true,
+          hasNativeTurnBoundary: false,
+          sourceRunStatus: "completed",
+          fromSpecificTurn,
+          sourceBusy: false,
+        });
+
+      assert.equal(yield* decide(false), "native_fork");
+      assert.equal(yield* decide(true), "portable_context");
+    }),
+  );
+});
+
+it("detects whether a fork source run is still at its provider thread head", () => {
+  const providerThreadId = ProviderThreadId.make("pt-head");
+  const otherProviderThreadId = ProviderThreadId.make("pt-other");
+  const run1 = RunId.make("run-1");
+  const run2 = RunId.make("run-2");
+  const attempt1 = RunAttemptId.make("attempt-1");
+  const turn1 = ProviderTurnId.make("turn-1");
+  const turn2 = ProviderTurnId.make("turn-2");
+  const baseThread = {
+    id: providerThreadId,
+    status: "idle" as const,
+    nativeThreadRef: {
+      driver: ProviderDriverKind.make("antigravity"),
+      nativeId: "native-session-1",
+      strength: "strong" as const,
+    },
+  };
+  const baseRun = { id: run1, ordinal: 1, activeAttemptId: attempt1 };
+
+  assert.isTrue(
+    CommandPolicy.isForkAtProviderThreadHead({
+      sourceRun: baseRun,
+      sourceProviderThread: baseThread,
+      sourceProviderTurnId: turn1,
+      runs: [{ id: run1, ordinal: 1, providerThreadId }],
+      attempts: [{ id: attempt1, nativeThreadId: "native-session-1" }],
+      providerTurns: [{ id: turn1, ordinal: 1, providerThreadId }],
+    }),
+  );
+
+  // A later run on a different provider thread leaves this provider thread at head.
+  assert.isTrue(
+    CommandPolicy.isForkAtProviderThreadHead({
+      sourceRun: baseRun,
+      sourceProviderThread: baseThread,
+      sourceProviderTurnId: turn1,
+      runs: [
+        { id: run1, ordinal: 1, providerThreadId },
+        { id: run2, ordinal: 2, providerThreadId: otherProviderThreadId },
+      ],
+      attempts: [{ id: attempt1, nativeThreadId: "native-session-1" }],
+      providerTurns: [
+        { id: turn1, ordinal: 1, providerThreadId },
+        { id: turn2, ordinal: 2, providerThreadId: otherProviderThreadId },
+      ],
+    }),
+  );
+
+  // A later run on the same provider thread (even if rolled back) is not at head.
+  assert.isFalse(
+    CommandPolicy.isForkAtProviderThreadHead({
+      sourceRun: baseRun,
+      sourceProviderThread: baseThread,
+      sourceProviderTurnId: turn1,
+      runs: [
+        { id: run1, ordinal: 1, providerThreadId },
+        { id: run2, ordinal: 2, providerThreadId },
+      ],
+      attempts: [{ id: attempt1, nativeThreadId: "native-session-1" }],
+      providerTurns: [{ id: turn1, ordinal: 1, providerThreadId }],
+    }),
+  );
+
+  // A later provider turn on the same provider thread is not at head.
+  assert.isFalse(
+    CommandPolicy.isForkAtProviderThreadHead({
+      sourceRun: baseRun,
+      sourceProviderThread: baseThread,
+      sourceProviderTurnId: turn1,
+      runs: [{ id: run1, ordinal: 1, providerThreadId }],
+      attempts: [{ id: attempt1, nativeThreadId: "native-session-1" }],
+      providerTurns: [
+        { id: turn1, ordinal: 1, providerThreadId },
+        { id: turn2, ordinal: 2, providerThreadId },
+      ],
+    }),
+  );
+
+  // A replaced native session (e.g. non-truncating rollback) is not at head.
+  assert.isFalse(
+    CommandPolicy.isForkAtProviderThreadHead({
+      sourceRun: baseRun,
+      sourceProviderThread: baseThread,
+      sourceProviderTurnId: turn1,
+      runs: [{ id: run1, ordinal: 1, providerThreadId }],
+      attempts: [{ id: attempt1, nativeThreadId: "native-session-old" }],
+      providerTurns: [{ id: turn1, ordinal: 1, providerThreadId }],
+    }),
+  );
+
+  // A broken provider thread cannot be forked as head.
+  assert.isFalse(
+    CommandPolicy.isForkAtProviderThreadHead({
+      sourceRun: baseRun,
+      sourceProviderThread: { ...baseThread, status: "error" },
+      sourceProviderTurnId: turn1,
+      runs: [{ id: run1, ordinal: 1, providerThreadId }],
+      attempts: [{ id: attempt1, nativeThreadId: "native-session-1" }],
+      providerTurns: [{ id: turn1, ordinal: 1, providerThreadId }],
+    }),
   );
 });
