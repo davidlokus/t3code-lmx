@@ -45,6 +45,7 @@ anything.
 
 - [00 · Glossary](./internals/00_glossary.md)
 - [01 · Architecture](./internals/01_architecture.md)
+- [T3 Lab (Extend) 架构全景](./internals/t3lab-architecture.md)（Fork 专用）
 - [02 · Effect services](./internals/02_effect-services.md)
 - [03 · Providers](./internals/03_providers.md)
 - [04 · Environment auth](./internals/04_environment-auth.md)
