@@ -30,6 +30,7 @@ export interface ComposerSpeedControlProps {
   readonly subagentSummarySlot?: ReactNode;
   readonly size?: ComposerControlSize;
   readonly hidden?: boolean;
+  readonly onOpen?: () => void;
 }
 
 const SPEED_TONE_CLASS: Record<SpeedTone, string> = {
@@ -91,7 +92,13 @@ export function ComposerSpeedControl(props: ComposerSpeedControlProps) {
       : gt`Open session statistics`;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+        if (nextOpen) props.onOpen?.();
+      }}
+    >
       <Tooltip>
         <TooltipTrigger
           render={

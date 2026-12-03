@@ -681,7 +681,11 @@ it.layer(NodeServices.layer)("readAntigravityThreadTelemetry", (it) => {
     id: providerThreadId,
     driver: ProviderDriverKind.make(driver),
     providerInstanceId: instanceId,
-    nativeThreadRef: { driver: ProviderDriverKind.make(driver), nativeId: SESSION_ID },
+    nativeThreadRef: {
+      driver: ProviderDriverKind.make(driver),
+      nativeId: SESSION_ID,
+      strength: "strong" as const,
+    },
   });
 
   it.effect("reads the active Antigravity provider thread's session", () =>
