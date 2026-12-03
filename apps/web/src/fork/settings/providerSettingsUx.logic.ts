@@ -4,13 +4,7 @@ import {
   resolveProviderInstanceEnabled,
 } from "@t3tools/contracts";
 
-export interface ModelSourceDescriptor {
-  /** Lowercased grouping key; `default`, `custom` and `other` are reserved for the non-provider kinds. */
-  readonly key: string;
-  readonly kind: "default" | "provider" | "custom" | "other";
-  /** The source as the provider spelled it; null for kinds the UI labels itself. */
-  readonly rawLabel: string | null;
-}
+import { type ModelSourceDescriptor, resolveModelSourceGroup } from "~/fork/models/modelSource";
 
 interface SourceModel {
   readonly slug: string;
@@ -33,26 +27,6 @@ export interface ModelSourceSummary {
 export interface ModelSourceGroup<T> extends ModelSourceSummary {
   /** The source's visible, non-favorite rows in display order. */
   readonly models: ReadonlyArray<T>;
-}
-
-const ALIAS_SLUGS = new Set(["default", "auto"]);
-
-const DEFAULT_SOURCE: ModelSourceDescriptor = { key: "default", kind: "default", rawLabel: null };
-const CUSTOM_SOURCE: ModelSourceDescriptor = { key: "custom", kind: "custom", rawLabel: null };
-const OTHER_SOURCE: ModelSourceDescriptor = { key: "other", kind: "other", rawLabel: null };
-
-export function resolveModelSourceGroup(
-  model: Pick<SourceModel, "slug" | "subProvider" | "isCustom">,
-): ModelSourceDescriptor {
-  if (ALIAS_SLUGS.has(model.slug)) return DEFAULT_SOURCE;
-  const subProvider = model.subProvider?.trim();
-  if (subProvider) {
-    return { key: subProvider.toLowerCase(), kind: "provider", rawLabel: subProvider };
-  }
-  const slashIndex = model.slug.indexOf("/");
-  const prefix = slashIndex > 0 ? model.slug.slice(0, slashIndex).trim() : "";
-  if (prefix) return { key: prefix.toLowerCase(), kind: "provider", rawLabel: prefix };
-  return model.isCustom ? CUSTOM_SOURCE : OTHER_SOURCE;
 }
 
 /** Inside a source group the `<source>/` prefix repeats the header, so it is dropped. */

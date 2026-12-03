@@ -1,24 +1,11 @@
 import { ChevronRightIcon } from "lucide-react";
-import { msg, useGT, useMessages } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 
 import { cn } from "~/lib/utils";
 import { Switch } from "~/components/ui/switch";
-import type { MessageResolver } from "~/i18n/messages";
+import { modelSourceLabel } from "~/fork/models/modelSource";
 
-import type { ModelSourceDescriptor, ModelSourceSummary } from "./providerSettingsUx.logic";
-
-export function modelSourceLabel(source: ModelSourceDescriptor, resolve: MessageResolver): string {
-  switch (source.kind) {
-    case "default":
-      return resolve(msg({ context: "group of provider default model aliases" })`Default`);
-    case "custom":
-      return resolve(msg({ context: "group of user-added models" })`Custom`);
-    case "other":
-      return resolve(msg({ context: "group of models without a source" })`Other`);
-    case "provider":
-      return source.rawLabel ?? source.key;
-  }
-}
+import type { ModelSourceSummary } from "./providerSettingsUx.logic";
 
 export function ProviderModelSourceGroupHeader({
   group,

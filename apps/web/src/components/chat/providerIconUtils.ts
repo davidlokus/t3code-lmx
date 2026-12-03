@@ -11,6 +11,7 @@ export type ModelEsque = {
   badge?: "new" | undefined;
   isLegacy?: boolean | undefined;
   isUnavailable?: boolean | undefined;
+  isCustom?: boolean | undefined; // fork: tells user-added models from unprefixed built-ins
 };
 
 function escapeRegExp(value: string): string {

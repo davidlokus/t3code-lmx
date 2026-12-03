@@ -11,7 +11,8 @@ import {
 } from "~/components/ui/select";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 
-import { modelSourceLabel } from "./ProviderModelSourceGroupHeader";
+import { modelSourceLabel } from "~/fork/models/modelSource";
+
 import type { ModelSourceSummary, ModelStatusFilter } from "./providerSettingsUx.logic";
 
 export type ModelListViewMode = "grouped" | "flat";

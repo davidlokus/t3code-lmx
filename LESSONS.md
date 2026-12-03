@@ -206,6 +206,18 @@
 - 守卫：`apps/web/src/components/settings/AddUsageLimitSourceDialog.logic.test.ts`、`apps/web/src/components/settings/AddUsageLimitSourceDialog.browser.test.tsx`
 - Seen：1（PR #23）
 
+### #17 来源筛选身份包含来源类型
+
+- 规则：来源筛选的内部 ID 须包含来源类型与规范化 key，不得只用显示 key；真实 provider 名为 `custom`、`default` 或 `other` 时，仍须与同名回退类别独立计数、过滤和选择。
+- 守卫：`apps/web/src/fork/model-picker/modelPickerNavigation.logic.test.ts`、`apps/web/src/fork/model-picker/modelPickerNavigation.browser.test.tsx`
+- Seen：1（`feat/chat-model-picker-navigation` 合入前验收，尚未创建 PR）
+
+### #18 浮层验收覆盖实际绘制边界
+
+- 规则：新增浮层控件须同时验证遮盖顺序、窄屏弹层边界与全部控件可达；`inert` 不隔离绘制层级，工具栏的 min-content 也不得撑开受视口约束的弹层。
+- 守卫：`apps/web/src/fork/model-picker/modelPickerNavigation.browser.test.tsx`
+- Seen：1（`feat/chat-model-picker-navigation` 合入前验收，尚未创建 PR）
+
 ## 持久化、密钥与本机文件系统
 
 ### #9b 升级缓存版本同步旧文件名

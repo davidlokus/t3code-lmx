@@ -1,6 +1,8 @@
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { resolveModelSourceGroup } from "~/fork/models/modelSource";
+
 import {
   findRemovableDisabledInstances,
   formatModelSlugInGroup,
@@ -8,7 +10,6 @@ import {
   matchesModelFilters,
   nextHiddenModelsForScopedBulkToggle,
   resolveExpandedSourceGroups,
-  resolveModelSourceGroup,
 } from "./providerSettingsUx.logic";
 
 const model = (slug: string, extra: { subProvider?: string; isCustom?: boolean } = {}) => ({
@@ -16,37 +17,6 @@ const model = (slug: string, extra: { subProvider?: string; isCustom?: boolean }
   name: slug,
   isCustom: extra.isCustom ?? false,
   ...(extra.subProvider === undefined ? {} : { subProvider: extra.subProvider }),
-});
-
-describe("resolveModelSourceGroup", () => {
-  it("puts provider aliases in the default group", () => {
-    expect(resolveModelSourceGroup(model("default"))).toEqual({
-      key: "default",
-      kind: "default",
-      rawLabel: null,
-    });
-    expect(resolveModelSourceGroup(model("auto", { subProvider: "cursor" })).key).toBe("default");
-  });
-
-  it("prefers the reported subProvider over the slug prefix", () => {
-    expect(
-      resolveModelSourceGroup(model("deepseek/deepseek-v4", { subProvider: " CommandCode " })),
-    ).toEqual({ key: "commandcode", kind: "provider", rawLabel: "CommandCode" });
-  });
-
-  it("falls back to the first slug segment", () => {
-    expect(resolveModelSourceGroup(model("commandcode/deepseek/deepseek-v4-flash"))).toEqual({
-      key: "commandcode",
-      kind: "provider",
-      rawLabel: "commandcode",
-    });
-    expect(resolveModelSourceGroup(model("/leading-slash")).kind).toBe("other");
-  });
-
-  it("separates unprefixed custom models from unprefixed built-in models", () => {
-    expect(resolveModelSourceGroup(model("my-model", { isCustom: true })).kind).toBe("custom");
-    expect(resolveModelSourceGroup(model("claude-opus-5-5")).kind).toBe("other");
-  });
 });
 
 describe("formatModelSlugInGroup", () => {
