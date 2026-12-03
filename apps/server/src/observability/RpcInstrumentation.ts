@@ -93,6 +93,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverDeleteAcpRegistrySession]: "server",
   [WS_METHODS.serverListAcpRegistryProviders]: "server",
   [WS_METHODS.serverGetProviderRuntimeModeLimits]: "server",
+  // fork: Antigravity session telemetry.
+  [WS_METHODS.serverGetAntigravitySessionTelemetry]: "server",
   [WS_METHODS.serverSetAcpRegistryProvider]: "server",
   [WS_METHODS.serverDisableAcpRegistryProvider]: "server",
   [WS_METHODS.serverLogoutAcpRegistry]: "server",
