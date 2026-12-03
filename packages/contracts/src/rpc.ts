@@ -513,6 +513,11 @@ import {
   AutoswarmSubscribeCountsInput,
   AutoswarmSubscribeSessionsInput,
 } from "./autoswarm.ts";
+// fork: Antigravity session telemetry RPC schemas.
+import {
+  AntigravitySessionTelemetryInput,
+  AntigravitySessionTelemetryResult,
+} from "./antigravityTelemetry.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -620,6 +625,8 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
+  // fork: Antigravity session telemetry.
+  serverGetAntigravitySessionTelemetry: "server.getAntigravitySessionTelemetry",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
   serverUpdateServerWithProgress: "server.updateServerWithProgress",
@@ -863,6 +870,16 @@ const WsServerGetProviderRuntimeModeLimitsRpc = Rpc.make(
   {
     payload: ProviderRuntimeModeLimitsInput,
     success: ProviderRuntimeModeLimitsResult,
+    error: EnvironmentAuthorizationError,
+  },
+);
+
+// fork: Antigravity session telemetry.
+const WsServerGetAntigravitySessionTelemetryRpc = Rpc.make(
+  WS_METHODS.serverGetAntigravitySessionTelemetry,
+  {
+    payload: AntigravitySessionTelemetryInput,
+    success: AntigravitySessionTelemetryResult,
     error: EnvironmentAuthorizationError,
   },
 );
@@ -2721,6 +2738,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerDeleteAcpRegistrySessionRpc,
   WsServerListAcpRegistryProvidersRpc,
   WsServerGetProviderRuntimeModeLimitsRpc,
+  // fork: Antigravity session telemetry.
+  WsServerGetAntigravitySessionTelemetryRpc,
   WsServerSetAcpRegistryProviderRpc,
   WsServerDisableAcpRegistryProviderRpc,
   WsServerLogoutAcpRegistryRpc,

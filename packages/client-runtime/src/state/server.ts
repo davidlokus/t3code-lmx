@@ -25,9 +25,12 @@ import {
   type UsageSummary,
   type WorkflowRunsSnapshot,
   WS_METHODS,
+  // fork: Antigravity session telemetry.
+  unavailableAntigravitySessionTelemetry,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
 import * as Deferred from "effect/Deferred";
@@ -592,6 +595,25 @@ function sameCacheValue(previous: unknown, next: unknown, ignoreCheckStamps = fa
 }
 
 const CHECK_STAMP_SAVE_INTERVAL_MS = 5 * 60_000;
+
+// fork: An older server answers an RPC it does not register with this defect.
+function isUnknownRpcMethodCause(cause: Cause.Cause<unknown>, method: string): boolean {
+  const expected = `Unknown request tag: ${method}`;
+  return cause.reasons.some((reason) => {
+    if (!Cause.isDieReason(reason)) return false;
+    const defect = reason.defect;
+    const text =
+      typeof defect === "string"
+        ? defect
+        : typeof defect === "object" &&
+            defect !== null &&
+            "message" in defect &&
+            typeof defect.message === "string"
+          ? defect.message
+          : "";
+    return text.includes(expected);
+  });
+}
 
 export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConfigState.make")(
   function* (
@@ -1707,6 +1729,29 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:provider-runtime-mode-limits",
       tag: WS_METHODS.serverGetProviderRuntimeModeLimits,
       staleTimeMs: 5_000,
+    }),
+    // fork: Antigravity session telemetry for a thread's details card. A server that predates the
+    // RPC answers as if the thread had no Antigravity session.
+    antigravitySessionTelemetry: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:server:antigravity-session-telemetry",
+      staleTimeMs: 2_500,
+      idleTtlMs: 30_000,
+      execute: (
+        input: EnvironmentRpcInput<typeof WS_METHODS.serverGetAntigravitySessionTelemetry>,
+      ) =>
+        request(WS_METHODS.serverGetAntigravitySessionTelemetry, input).pipe(
+          Effect.timeout("5 seconds"),
+          Effect.catchCauseIf(
+            (cause) =>
+              isUnknownRpcMethodCause(cause, WS_METHODS.serverGetAntigravitySessionTelemetry),
+            () =>
+              DateTime.now.pipe(
+                Effect.map((now) =>
+                  unavailableAntigravitySessionTelemetry(DateTime.formatIso(now)),
+                ),
+              ),
+          ),
+        ),
     }),
     traceDiagnostics: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:trace-diagnostics",

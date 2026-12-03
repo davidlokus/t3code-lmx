@@ -130,6 +130,8 @@ import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
+// fork: Antigravity session telemetry.
+import { readAntigravityThreadTelemetry } from "./provider/acp/AntigravitySessionTelemetry.ts";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Keybindings from "./keybindings.ts";
@@ -2780,6 +2782,12 @@ export const layerWsRpc = (
             }),
           };
         }),
+        // fork: Antigravity session telemetry (read-only; answers `available: false` elsewhere).
+        [WS_METHODS.serverGetAntigravitySessionTelemetry]: (input) =>
+          readAntigravityThreadTelemetry({
+            stateDir: config.stateDir,
+            records: threadManagement.getThreadRecords(input.threadId, ["providerThreads"]),
+          }),
         [WS_METHODS.mcpAppsCallTool]: (input) => mcpAppRequests.callTool(input),
         [WS_METHODS.mcpAppsToolInfo]: (input) => mcpAppRequests.toolInfo(input),
         [WS_METHODS.mcpAppsUpdateModelContext]: (input) => mcpAppRequests.updateModelContext(input),
