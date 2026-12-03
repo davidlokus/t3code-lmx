@@ -123,6 +123,9 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const directories = yield* resolveAntigravityInstanceDirectories(config.stateDir, instanceId);
   const profileDirectory = directories.profile;
   const instancePath = `${path.join(root, "instance-bin")}:${baseEnv.PATH ?? ""}`;
+  // `agy usage --json` sources this script when present; otherwise the account reads signed out.
+  const usageScript = path.join(root, "usage.sh");
+  const usageCalls = path.join(root, "usage-calls.log");
 
   const agentExecutables = new Set<string>();
   const makeExecutable = Effect.fn("AntigravityDriverTest.makeExecutable")(function* (
@@ -145,6 +148,12 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       executablePath,
       [
         "#!/bin/sh",
+        'if [ "$1" = "usage" ]; then',
+        `  printf '%s\\n' "$*" >> ${shellQuote(usageCalls)}`,
+        `  if [ -f ${shellQuote(usageScript)} ]; then . ${shellQuote(usageScript)}; fi`,
+        "  echo 'Error: Please sign in to view account usage.' >&2",
+        "  exit 1",
+        "fi",
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
           : []),
@@ -275,7 +284,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           blockedCredentialKeys.has(key.toUpperCase()),
         ),
         geminiApiKey: env("GEMINI_API_KEY"),
-        agent: agentExecutables.has(command.command),
+        agent: agentExecutables.has(command.command) && command.args[0] !== "usage",
         handle,
       });
       return handle;
@@ -317,6 +326,21 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       decodeRequest(line),
     );
   });
+  const setUsageScript = (lines: ReadonlyArray<string> | null) =>
+    lines === null
+      ? fs.remove(usageScript, { force: true })
+      : fs.writeFileString(usageScript, [...lines, ""].join("\n"));
+  const readUsageCalls = fs
+    .exists(usageCalls)
+    .pipe(
+      Effect.flatMap((exists) =>
+        exists
+          ? fs
+              .readFileString(usageCalls)
+              .pipe(Effect.map((text) => text.split("\n").filter(Boolean)))
+          : Effect.succeed([]),
+      ),
+    );
   const assertClosed = Effect.gen(function* () {
     for (const launch of launches) {
       yield* launch.handle.exitCode.pipe(Effect.ignore);
@@ -344,6 +368,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     releases,
     launches,
     readRequests,
+    setUsageScript,
+    readUsageCalls,
     assertClosed,
   };
 });
@@ -558,7 +584,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             modelSelection,
             runtimePolicy: cliPolicy,
           });
-          expect(h.launches.at(-1)?.args).toEqual([
+          expect(h.launches.filter((launch) => launch.agent).at(-1)?.args).toEqual([
             "acp",
             "--gemini-dir",
             h.profileDirectory,
@@ -630,7 +656,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         // Gemini Enterprise can strip the native MCP servers, and the documented `acp-mcp-call`
         // fallback reads these from the shell.
         const agentLaunches = h.launches.filter(
-          (launch) => launch.command === h.first.executablePath,
+          (launch) => launch.agent && launch.command === h.first.executablePath,
         );
         expect(agentLaunches).toHaveLength(2);
         expect(agentLaunches[1]?.environment).toMatchObject({
@@ -1171,6 +1197,149 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         const disabledCaps = yield* h.instance.orchestrationAdapter.getCapabilities();
         expect(disabledCaps.threads.canForkThread).toBe(false);
         yield* h.assertClosed;
+      }),
+  );
+
+  // Verified against `agy usage --json` from agy 1.5.23.
+  const usageReport = JSON.stringify({
+    conversation_id: "",
+    status: "SUCCESS",
+    command: {
+      name: "usage",
+      data: {
+        groups: [
+          {
+            name: "Gemini Models",
+            buckets: [
+              {
+                id: "gemini-weekly",
+                description: "You have used some of your weekly limit.",
+                window: "weekly",
+                remaining_fraction: 0.9182029962539673,
+                reset_time: "2026-12-08T12:53:31Z",
+              },
+              {
+                id: "gemini-5h",
+                description: "You have used some of your 5-hour limit.",
+                window: "5h",
+                remaining_fraction: 0.9613075256347656,
+                reset_time: "2026-12-03T20:51:23Z",
+              },
+            ],
+          },
+          {
+            name: "Claude and GPT models",
+            buckets: [
+              {
+                id: "3p-weekly",
+                window: "weekly",
+                remaining_fraction: 1,
+                reset_time: "1970-01-01T00:00:00Z",
+              },
+              {
+                id: "3p-5h",
+                window: "5h",
+                remaining_fraction: 1,
+                reset_time: "1970-01-01T00:00:00Z",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  const printUsageReport = [`  printf '%s' ${shellQuote(usageReport)}`, "  exit 0"];
+
+  it.effect.skipIf(windowsHost)(
+    "reads Google account quota with `agy usage --json` from the instance runtime and profile",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+        yield* h.setUsageScript(printUsageReport);
+        yield* h.refresh();
+        const checked = yield* h.instance.snapshot.refresh;
+        expect(checked.usageLimits?.windows.map((window) => [window.id, window.label])).toEqual([
+          ["3p-5h", "Claude/GPT 5h"],
+          ["gemini-5h", "Gemini 5h"],
+          ["3p-weekly", "Claude/GPT weekly"],
+          ["gemini-weekly", "Gemini weekly"],
+        ]);
+        expect(checked.usageLimits?.unavailable).toBeUndefined();
+        expect(
+          (yield* h.instance.snapshot.getSnapshot).usageLimits?.windows.find(
+            (window) => window.id === "gemini-5h",
+          ),
+        ).toMatchObject({
+          kind: "session",
+          windowDurationMins: 300,
+          scopeLabel: "Gemini Models",
+          resetsAt: "2026-12-03T20:51:23.000Z",
+        });
+
+        const usageLaunches = h.launches.filter((launch) => launch.args[0] === "usage");
+        expect(usageLaunches.length).toBeGreaterThan(0);
+        for (const launch of usageLaunches) {
+          expect(launch.command).toBe(h.first.executablePath);
+          expect(launch.args).toEqual(["usage", "--json"]);
+          expect(launch.extendEnv).toBe(false);
+          expect(launch.profileDirectory).toBe(h.profileDirectory);
+          expect(launch.credentialKeys).toEqual([]);
+          expect(launch.environment).toMatchObject({
+            PATH: h.instancePath,
+            AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+            MISE_OFFLINE: "1",
+          });
+          expect(launch.environment.BROWSER).toBeUndefined();
+        }
+        yield* h.assertClosed;
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "keeps the last good quota when a refresh fails or reads signed out",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+        yield* h.setUsageScript(printUsageReport);
+        yield* h.refresh();
+        yield* h.instance.snapshot.refresh;
+        const before = (yield* h.instance.snapshot.getSnapshot).usageLimits;
+        expect(before?.windows).toHaveLength(4);
+
+        const refreshUsage = h.instance.snapshot.refreshUsage;
+        if (!refreshUsage) return yield* Effect.die("Antigravity does not refresh usage.");
+        const callsBefore = (yield* h.readUsageCalls).length;
+        yield* h.setUsageScript(["  echo 'token=secret' >&2", "  exit 2"]);
+        yield* refreshUsage;
+        // An explicit refresh reads past the health check's cache.
+        expect((yield* h.readUsageCalls).length).toBeGreaterThan(callsBefore);
+        expect((yield* h.instance.snapshot.getSnapshot).usageLimits).toEqual(before);
+
+        yield* h.setUsageScript(null);
+        yield* refreshUsage;
+        expect((yield* h.instance.snapshot.getSnapshot).usageLimits).toEqual(before);
+        yield* h.assertClosed;
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "reports API key sign-ins as unsupported without running agy usage",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          config: { authMethod: "gemini-api-key", apiKey: "gemini-test-key" },
+        });
+        yield* h.setUsageScript(printUsageReport);
+        yield* h.instance.snapshot.refresh;
+        const refreshUsage = h.instance.snapshot.refreshUsage;
+        if (!refreshUsage) return yield* Effect.die("Antigravity does not refresh usage.");
+        yield* refreshUsage;
+        expect((yield* h.instance.snapshot.getSnapshot).usageLimits).toMatchObject({
+          windows: [],
+          unavailable: { reason: "unsupported" },
+        });
+        expect(yield* h.readUsageCalls).toEqual([]);
+        expect(h.launches.filter((launch) => launch.args[0] === "usage")).toEqual([]);
       }),
   );
 });
