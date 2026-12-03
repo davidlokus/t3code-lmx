@@ -7,23 +7,30 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { page, userEvent } from "vite-plus/test/browser";
+import { AsyncResult } from "effect/reactivity";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 
 import { act, render } from "../../../test/render";
+import { useClientSettings } from "../../hooks/useSettings";
 import Sidebar from "../../components/Sidebar";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { SidebarChromeHeader } from "../../components/sidebar/SidebarChrome";
 import { SidebarProvider } from "../../components/ui/sidebar";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useThreadActions } from "../../hooks/useThreadActions";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
+import { readLocalApi } from "../../localApi";
+import type { LocalApi } from "@t3tools/contracts";
 import {
+  readThreadShell,
   useProjects,
   useQuietThreadShells,
   useServerConfigs,
   useThreadShell,
 } from "../../state/entities";
+import { useEnvironmentScope } from "../../state/session";
 import { makeThreadFixture } from "../../test-fixtures";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -31,8 +38,12 @@ import type { Project } from "../../types";
 import { SIDEBAR_OPTIONS_STORAGE_KEY, useSidebarOptionsStore } from "./sidebarOptionsStore";
 
 vi.mock("../../state/entities", { spy: true });
+vi.mock("../../state/session", { spy: true });
+vi.mock("../../hooks/useSettings", { spy: true });
+vi.mock("../../localApi", { spy: true });
 vi.mock("../../hooks/useHandleNewThread", { spy: true });
 vi.mock("../../hooks/useNowMinute", { spy: true });
+vi.mock("../../hooks/useThreadActions", { spy: true });
 vi.mock("../../hooks/useThreadRouteTarget", { spy: true });
 vi.mock("../../components/sidebar/SidebarChrome", async (original) => {
   const actual = await original<typeof import("../../components/sidebar/SidebarChrome")>();
@@ -74,6 +85,9 @@ function mockSidebarData(input: {
   vi.mocked(useQuietThreadShells).mockReturnValue([...input.threads]);
   vi.mocked(useThreadShell).mockImplementation((ref) =>
     ref === null ? null : (input.threads.find((t) => t.id === ref.threadId) ?? null),
+  );
+  vi.mocked(readThreadShell).mockImplementation(
+    (ref) => input.threads.find((t) => t.id === ref.threadId) ?? null,
   );
   vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: routeThreadRef });
   vi.mocked(useHandleNewThread).mockReturnValue({
@@ -446,5 +460,262 @@ describe("T3 Lab sidebar redesign", () => {
       .element(screen.getByTestId("sidebar-project-branch-badge"))
       .not.toBeInTheDocument();
     await expect.element(screen.getByText("feat/foo")).not.toBeInTheDocument();
+  });
+
+  it("exposes hover pin and archive across folder, slim, and card views while guarding running and pinned rows", async () => {
+    using stack = new DisposableStack();
+    resetSidebarOptions(stack);
+    stack.defer(() => window.localStorage.removeItem(SETTLED_SHELF_EXPANDED_KEY));
+    stack.defer(() => {
+      vi.mocked(useThreadActions).mockReset();
+      vi.mocked(useEnvironmentScope).mockReset();
+    });
+    window.localStorage.removeItem(SETTLED_SHELF_EXPANDED_KEY);
+
+    const alpha = makeProject("alpha");
+    const routeThread = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-open"),
+      projectId: alpha.id,
+      title: "Current open thread",
+      updatedAt: "2026-01-05T00:00:00.000Z",
+    });
+    const idleThread = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-idle"),
+      projectId: alpha.id,
+      title: "Idle folder task",
+      updatedAt: "2026-01-04T00:00:00.000Z",
+    });
+    const pinnedThread = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-pinned"),
+      projectId: alpha.id,
+      title: "Already pinned task",
+      pinnedAt: "2026-01-04T00:00:00.000Z",
+      updatedAt: "2026-01-03T00:00:00.000Z",
+    });
+    const runningThread = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-running"),
+      projectId: alpha.id,
+      title: "Running task",
+      updatedAt: "2026-01-05T00:04:00.000Z",
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("run-active"),
+        providerInstanceId: ProviderInstanceId.make("codex-default"),
+        providerName: "codex",
+        lastError: null,
+        updatedAt: "2026-01-05T00:04:00.000Z",
+      },
+    });
+    const settledThread = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-settled"),
+      projectId: alpha.id,
+      title: "Settled history task",
+      settledOverride: "settled",
+      settledAt: "2026-01-02T00:00:00.000Z",
+      updatedAt: "2026-01-02T00:00:00.000Z",
+    });
+
+    const actualThreadActionsModule = await vi.importActual<
+      typeof import("../../hooks/useThreadActions")
+    >("../../hooks/useThreadActions");
+    const archiveThread = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+    const pinThread = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    vi.mocked(useThreadActions).mockImplementation(() => ({
+      ...actualThreadActionsModule.useThreadActions(),
+      archiveThread,
+      pinThread,
+    }));
+
+    mockSidebarData({
+      projects: [alpha],
+      threads: [routeThread, idleThread, pinnedThread, runningThread, settledThread],
+      routeThread,
+      withServerConfig: true,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    const rowOf = (thread: EnvironmentThreadShell, testId?: string) => {
+      const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+      const selector = testId
+        ? `[data-testid="${testId}"][data-sidebar-row="${key}"]`
+        : `[data-sidebar-row="${key}"]`;
+      return page.elementLocator(screen.container.querySelector<HTMLElement>(selector)!);
+    };
+
+    // Folder row: unpinned idle thread exposes both Pin and Archive without triggering row click
+    const idleRow = rowOf(idleThread, "sidebar-row-folder");
+    await expect.element(idleRow).toBeInTheDocument();
+    await userEvent.hover(idleRow);
+    const idlePinBtn = idleRow.getByRole("button", { name: "Pin thread", exact: true });
+    const idleArchiveBtn = idleRow.getByRole("button", { name: "Archive thread", exact: true });
+    await expect.element(idlePinBtn).toBeInTheDocument();
+    await expect.element(idleArchiveBtn).toBeInTheDocument();
+
+    await userEvent.click(idlePinBtn);
+    expect(pinThread).toHaveBeenCalledExactlyOnceWith(
+      scopeThreadRef(idleThread.environmentId, idleThread.id),
+    );
+    await userEvent.click(idleArchiveBtn);
+    expect(archiveThread).toHaveBeenCalledTimes(1);
+    expect(archiveThread.mock.calls[0]?.[0]).toEqual(
+      scopeThreadRef(idleThread.environmentId, idleThread.id),
+    );
+
+    // Pinned row: keeps Unpin on pinIndicator and exposes Archive, with no duplicate Pin button
+    const pinnedRow = rowOf(pinnedThread);
+    await expect
+      .element(pinnedRow.getByRole("button", { name: "Unpin thread", exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(pinnedRow.getByRole("button", { name: "Archive thread", exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(pinnedRow.getByRole("button", { name: "Pin thread", exact: true }))
+      .not.toBeInTheDocument();
+
+    // Running row: keeps Pin, hides Archive while runtime is active
+    const runningRow = rowOf(runningThread, "sidebar-row-folder");
+    await expect
+      .element(runningRow.getByRole("button", { name: "Pin thread", exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(runningRow.getByRole("button", { name: "Archive thread", exact: true }))
+      .not.toBeInTheDocument();
+
+    // Slim row (Settled shelf): exposes both Pin and Archive
+    const shelf = screen.container.querySelector<HTMLElement>(
+      '[data-sidebar-row="shelf:settled"]',
+    )!;
+    if (shelf.getAttribute("aria-expanded") === "false") await act(() => shelf.click());
+    const settledRow = rowOf(settledThread, "sidebar-row-slim");
+    await expect.element(settledRow).toBeInTheDocument();
+    await userEvent.hover(settledRow);
+    await expect
+      .element(settledRow.getByRole("button", { name: "Pin thread", exact: true }))
+      .toBeInTheDocument();
+    await userEvent.click(settledRow.getByRole("button", { name: "Archive thread", exact: true }));
+    expect(archiveThread).toHaveBeenCalledTimes(2);
+    expect(archiveThread.mock.calls[1]?.[0]).toEqual(
+      scopeThreadRef(settledThread.environmentId, settledThread.id),
+    );
+
+    // Card row (Status grouping): exposes both Pin and Archive
+    await act(() => useSidebarOptionsStore.getState().setGroupBy("status"));
+    const idleCard = rowOf(idleThread, "sidebar-row-card");
+    await expect.element(idleCard).toBeInTheDocument();
+    await userEvent.hover(idleCard);
+    await expect
+      .element(idleCard.getByRole("button", { name: "Pin thread", exact: true }))
+      .toBeInTheDocument();
+    await userEvent.click(idleCard.getByRole("button", { name: "Archive thread", exact: true }));
+    expect(archiveThread).toHaveBeenCalledTimes(3);
+    expect(archiveThread.mock.calls[2]?.[0]).toEqual(
+      scopeThreadRef(idleThread.environmentId, idleThread.id),
+    );
+  });
+
+  it("respects confirmThreadArchive, read-only permissions, and zh locale labels for hover actions", async () => {
+    using stack = new DisposableStack();
+    resetSidebarOptions(stack);
+    stack.defer(() => {
+      vi.mocked(useThreadActions).mockReset();
+      vi.mocked(useEnvironmentScope).mockReset();
+      vi.mocked(useClientSettings).mockReset();
+      vi.mocked(readLocalApi).mockReset();
+    });
+
+    const alpha = makeProject("alpha");
+    const idleThread = makeThreadFixture({
+      environmentId: alpha.environmentId,
+      id: ThreadId.make("thread-zh"),
+      projectId: alpha.id,
+      title: "中文测试会话",
+      updatedAt: "2026-01-04T00:00:00.000Z",
+    });
+
+    const actualThreadActionsModule = await vi.importActual<
+      typeof import("../../hooks/useThreadActions")
+    >("../../hooks/useThreadActions");
+    const actualSettingsModule =
+      await vi.importActual<typeof import("../../hooks/useSettings")>("../../hooks/useSettings");
+    const archiveThread = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+    const confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    vi.mocked(useClientSettings).mockImplementation(((
+      selector?: (settings: ReturnType<typeof actualSettingsModule.useClientSettings>) => unknown,
+    ) =>
+      actualSettingsModule.useClientSettings((settings) => {
+        const overridden = { ...settings, confirmThreadArchive: true };
+        return selector ? selector(overridden) : overridden;
+      })) as typeof useClientSettings);
+    vi.mocked(readLocalApi).mockReturnValue({
+      dialogs: { confirm },
+    } as unknown as LocalApi);
+    vi.mocked(useThreadActions).mockImplementation(() => ({
+      ...actualThreadActionsModule.useThreadActions(),
+      archiveThread,
+    }));
+
+    mockSidebarData({
+      projects: [alpha],
+      threads: [idleThread],
+      routeThread: idleThread,
+      withServerConfig: true,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+      { locale: "zh" },
+    );
+
+    const row = page.elementLocator(
+      screen
+        .getByText("中文测试会话", { exact: true })
+        .element()
+        .closest<HTMLElement>("[data-sidebar-row]")!,
+    );
+    await userEvent.hover(row);
+    await expect
+      .element(row.getByRole("button", { name: "置顶会话", exact: true }))
+      .toBeInTheDocument();
+    const archiveBtn = row.getByRole("button", { name: "归档会话", exact: true });
+    await expect.element(archiveBtn).toBeInTheDocument();
+
+    // First click cancelled -> archiveThread not invoked
+    await userEvent.click(archiveBtn);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(archiveThread).not.toHaveBeenCalled();
+
+    // Second click confirmed -> archiveThread invoked
+    await userEvent.click(archiveBtn);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(archiveThread).toHaveBeenCalledTimes(1);
+
+    // Read-only environment hides both hover Pin and Archive buttons
+    vi.mocked(useEnvironmentScope).mockReturnValue(false);
+    await screen.rerender(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    await expect
+      .element(row.getByRole("button", { name: "置顶会话", exact: true }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(row.getByRole("button", { name: "归档会话", exact: true }))
+      .not.toBeInTheDocument();
   });
 });

@@ -40,6 +40,7 @@ import {
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   AlarmClockOffIcon,
+  ArchiveIcon,
   ArrowRightLeftIcon,
   BotIcon,
   CheckIcon,
@@ -166,6 +167,7 @@ import {
   SidebarCompactHostPill,
   SidebarRightSignal,
 } from "../../fork/sidebar/SidebarRowSlots";
+import { resolveSidebarRowQuickActions } from "../../fork/sidebar/sidebarQuickActions.logic";
 
 const KNOWN_PROVIDER_DRIVER_KINDS: ReadonlySet<string> = new Set<string>([
   ...providerClients.definitions.map((definition) => definition.driverKind),
@@ -769,7 +771,10 @@ type SidebarThreadRowProps = {
   onUnsettle: (threadRef: ScopedThreadRef) => void;
   onSnooze: (threadRef: ScopedThreadRef, preset: Pick<SnoozePreset, "snoozedUntil">) => void;
   onUnsnooze: (threadRef: ScopedThreadRef) => void;
+  // fork: optional one-click hover Pin and Archive callbacks
+  onPin?: ((threadRef: ScopedThreadRef) => void) | undefined;
   onUnpin: (threadRef: ScopedThreadRef) => void;
+  onArchive?: ((threadRef: ScopedThreadRef) => void) | undefined;
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
@@ -892,7 +897,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     onThreadClick,
     onUnsettle,
     onUnsnooze,
+    onPin,
     onUnpin,
+    onArchive,
     readOpensPullRequestsInRightPanel,
     renamingTitle,
     thread,
@@ -1213,6 +1220,70 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.stopPropagation();
     onUnpin(threadRef);
   };
+  // fork: one-click hover Pin and Archive actions stay isolated from row click, rename, drag, and sweep
+  const handlePinClick = (event: ReactMouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onPin?.(threadRef);
+  };
+  const handleArchiveClick = (event: ReactMouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onArchive?.(threadRef);
+  };
+  const stopQuickActionPropagation = (event: ReactPointerEvent | ReactMouseEvent) => {
+    event.stopPropagation();
+  };
+  const quickActions = resolveSidebarRowQuickActions({
+    preview: Boolean(props.preview),
+    canOperateThread,
+    pinningSupported: props.pinningSupported,
+    isPinned: props.isPinned,
+    runtime: thread.runtime,
+    hasOnPin: onPin !== undefined,
+    hasOnArchive: onArchive !== undefined,
+  });
+  const pinThreadLabel = gt`Pin thread`;
+  const archiveThreadLabel = gt`Archive thread`;
+  const quickActionIconClassName = variant === "card" ? "size-3.5" : "size-3";
+  const quickActionButtonClassName =
+    variant === "card"
+      ? "inline-flex cursor-pointer items-center rounded-md bg-transparent px-1 text-xs text-muted-foreground hover:text-foreground"
+      : "inline-flex h-full cursor-pointer items-center rounded-md bg-transparent px-1 text-xs text-muted-foreground hover:text-foreground";
+  const quickPinButton = quickActions.showPin ? (
+    <SharedTooltipTrigger
+      render={
+        <button
+          type="button"
+          aria-label={pinThreadLabel}
+          onClick={handlePinClick}
+          onPointerDown={stopQuickActionPropagation}
+          onDoubleClick={stopQuickActionPropagation}
+          className={quickActionButtonClassName}
+        />
+      }
+      label={pinThreadLabel}
+    >
+      <PinIcon aria-hidden className={quickActionIconClassName} />
+    </SharedTooltipTrigger>
+  ) : null;
+  const quickArchiveButton = quickActions.showArchive ? (
+    <SharedTooltipTrigger
+      render={
+        <button
+          type="button"
+          aria-label={archiveThreadLabel}
+          onClick={handleArchiveClick}
+          onPointerDown={stopQuickActionPropagation}
+          onDoubleClick={stopQuickActionPropagation}
+          className={quickActionButtonClassName}
+        />
+      }
+      label={archiveThreadLabel}
+    >
+      <ArchiveIcon aria-hidden className={quickActionIconClassName} />
+    </SharedTooltipTrigger>
+  ) : null;
   const handleSnoozePreset = (preset: Pick<SnoozePreset, "snoozedUntil">) => {
     onSnooze(threadRef, preset);
   };
@@ -1871,9 +1942,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     const inFolder = variant === "folder" || multiline;
     const renderFolderSecondRow = multiline && metaLine !== null;
     const hasHoverActions =
-      variantAction === "unsnooze"
+      quickActions.showPin ||
+      quickActions.showArchive ||
+      (variantAction === "unsnooze"
         ? props.snoozeSupported
-        : props.settlementSupported || (inFolder && (showSnoozeButton || hasUnsentDraft));
+        : props.settlementSupported || (inFolder && (showSnoozeButton || hasUnsentDraft)));
     return (
       <li
         data-thread-item={threadKey}
@@ -1954,8 +2027,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                           hasHoverActions &&
                             !isWoke &&
                             rightSignal.kind !== "loud-pill" &&
-                            "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:opacity-0 group-has-[:focus-visible]/sidebar-status-slot:pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:opacity-0",
-                          snoozeMenuOpen && "pointer-events-none opacity-0",
+                            "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0 group-has-[:focus-visible]/sidebar-status-slot:pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0",
+                          snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
                         )}
                       >
                         {sharedRightSignal}
@@ -1963,10 +2036,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       {hasHoverActions ? (
                         <span
                           className={cn(
-                            "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex items-center opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                            (isWoke || rightSignal.kind === "loud-pill") &&
-                              "group-any-hover/sidebar-row:static",
-                            snoozeMenuOpen && "pointer-events-auto opacity-100",
+                            "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex h-5 items-center opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:static has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100",
+                            snoozeMenuOpen && "pointer-events-auto static opacity-100",
                           )}
                         >
                           {hasUnsentDraft && variantAction === "settle" ? (
@@ -2050,6 +2121,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                               <CheckIcon className="size-3" />
                             </SharedTooltipTrigger>
                           )}
+                          {quickPinButton}
+                          {quickArchiveButton}
                         </span>
                       ) : null}
                       {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
@@ -2106,7 +2179,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               ) : (
                 <span
                   className={cn(
-                    "relative ml-auto flex h-6 min-w-8 shrink-0 items-center justify-end",
+                    "group/sidebar-status-slot relative ml-auto flex h-6 min-w-8 shrink-0 items-center justify-end",
                     props.sweepAction !== null && "hidden",
                     jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                   )}
@@ -2114,75 +2187,73 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   <span
                     className={cn(
                       "inline-flex items-center justify-end tabular-nums text-secondary-label transition-opacity",
-                      !isWoke &&
+                      hasHoverActions &&
+                        !isWoke &&
                         rightSignal.kind !== "loud-pill" &&
-                        "group-any-hover/sidebar-row:opacity-0",
+                        "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0 group-has-[:focus-visible]/sidebar-status-slot:pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0",
                     )}
                   >
                     {sharedRightSignal}
                   </span>
-                  {variantAction === "unsnooze" ? (
-                    !props.snoozeSupported ? null : (
-                      <button
-                        type="button"
-                        aria-label={gt`Wake thread now`}
-                        onClick={handleUnsnoozeClick}
-                        onPointerDown={handleActionPointerDown}
-                        className={cn(
-                          "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                          isWoke && "group-any-hover/sidebar-row:static",
-                        )}
-                      >
-                        <AlarmClockOffIcon className="mb-px size-3" />
-                      </button>
-                    )
-                  ) : !props.settlementSupported ? null : variantAction === "unsettle" ? (
-                    <SharedTooltipTrigger
-                      side="right"
-                      render={
-                        <button
-                          type="button"
-                          aria-label={gt`Un-settle thread`}
-                          onClick={handleUnsettleClick}
-                          onPointerDown={handleActionPointerDown}
-                          className={cn(
-                            "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                            isWoke && "group-any-hover/sidebar-row:static",
-                          )}
-                        />
-                      }
-                      label={
-                        <>
-                          <T>Un-settle thread</T>
-                        </>
-                      }
-                    >
-                      <Undo2Icon className="mb-px size-3.5" />
-                    </SharedTooltipTrigger>
-                  ) : (
-                    <SharedTooltipTrigger
-                      side="right"
-                      render={
-                        <button
-                          type="button"
-                          aria-label={gt`Settle thread`}
-                          onClick={handleSettleClick}
-                          onPointerDown={handleActionPointerDown}
-                          className={cn(
-                            "pointer-events-none absolute inset-y-0 right-0 -mr-2 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                            isWoke && "group-any-hover/sidebar-row:static",
-                          )}
-                        />
-                      }
-                      label={
-                        <>
-                          <T>Settle thread</T>
-                        </>
-                      }
-                    >
-                      <CheckIcon className="size-3" />
-                    </SharedTooltipTrigger>
-                  )}
+                  {hasHoverActions ? (
+                    <span className="pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex h-6 items-center opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:static has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100">
+                      {variantAction === "unsnooze" ? (
+                        !props.snoozeSupported ? null : (
+                          <button
+                            type="button"
+                            aria-label={gt`Wake thread now`}
+                            onClick={handleUnsnoozeClick}
+                            onPointerDown={handleActionPointerDown}
+                            className="inline-flex h-full cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                          >
+                            <AlarmClockOffIcon className="mb-px size-3" />
+                          </button>
+                        )
+                      ) : !props.settlementSupported ? null : variantAction === "unsettle" ? (
+                        <SharedTooltipTrigger
+                          side="right"
+                          render={
+                            <button
+                              type="button"
+                              aria-label={gt`Un-settle thread`}
+                              onClick={handleUnsettleClick}
+                              onPointerDown={handleActionPointerDown}
+                              className="inline-flex h-full cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                            />
+                          }
+                          label={
+                            <>
+                              <T>Un-settle thread</T>
+                            </>
+                          }
+                        >
+                          <Undo2Icon className="mb-px size-3.5" />
+                        </SharedTooltipTrigger>
+                      ) : (
+                        <SharedTooltipTrigger
+                          side="right"
+                          render={
+                            <button
+                              type="button"
+                              aria-label={gt`Settle thread`}
+                              onClick={handleSettleClick}
+                              onPointerDown={handleActionPointerDown}
+                              className="inline-flex h-full cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                            />
+                          }
+                          label={
+                            <>
+                              <T>Settle thread</T>
+                            </>
+                          }
+                        >
+                          <CheckIcon className="size-3" />
+                        </SharedTooltipTrigger>
+                      )}
+                      {quickPinButton}
+                      {quickArchiveButton}
+                    </span>
+                  ) : null}
                   {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
                 </span>
               )}
@@ -2284,12 +2355,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 >
                   {statusInSlot ? statusNode : null}
                 </span>
-                {props.settlementSupported || showSnoozeButton || hasUnsentDraft ? (
+                {props.settlementSupported ||
+                showSnoozeButton ||
+                hasUnsentDraft ||
+                quickActions.showPin ||
+                quickActions.showArchive ? (
                   <span
                     className={cn(
                       // Mouse clicks leave Settle focused; focus-within would pin controls over
                       // the status label after the pointer leaves. Use focus-visible instead.
-                      "pointer-events-none absolute inset-y-0 right-0 flex items-stretch opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:static has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100",
+                      "pointer-events-none absolute inset-y-0 right-0 -mr-1 flex items-stretch opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:static has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100",
                       snoozeMenuOpen && "pointer-events-auto static opacity-100",
                     )}
                   >
@@ -2330,7 +2405,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                             aria-label={gt`Settle thread`}
                             onClick={handleSettleClick}
                             onPointerDown={handleActionPointerDown}
-                            className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
                           />
                         }
                         label={
@@ -2343,6 +2418,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         <T>Settle</T>
                       </SharedTooltipTrigger>
                     ) : null}
+                    {quickPinButton}
+                    {quickArchiveButton}
                   </span>
                 ) : null}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
