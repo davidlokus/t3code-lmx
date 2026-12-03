@@ -138,6 +138,7 @@ import {
   followUpOwnerRun,
   goalCommandStopsActiveRun,
   isActiveRun,
+  isForkAtProviderThreadHead,
   isNativeMaintenanceCommand,
   providerSwitchWaitsForTurn,
   providerTurnCapabilities,
@@ -9454,6 +9455,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : sourceProjection.runs.filter(
             (candidate) => sourceRun === null || candidate.ordinal > sourceRun.ordinal,
           );
+    const forkFromSpecificTurn =
+      sourceRun !== null &&
+      (sourceProviderThread === undefined ||
+        !isForkAtProviderThreadHead({
+          sourceRun,
+          sourceProviderThread,
+          sourceProviderTurnId,
+          runs: sourceProjection?.runs ?? [],
+          attempts: sourceProjection?.attempts ?? [],
+          providerTurns: sourceProjection?.providerTurns ?? [],
+        }));
     const forkExecution =
       pendingForkTransfer === undefined || sourceRun === null
         ? null
@@ -9470,7 +9482,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 sourceProjection?.providerTurns.find((turn) => turn.id === sourceProviderTurnId)
                   ?.nativeTurnRef != null,
               sourceRunStatus: sourceRun.status,
-              fromSpecificTurn: sourceRun !== null,
+              fromSpecificTurn: forkFromSpecificTurn,
               sourceBusy: sourceRunsAfterFork.some(isActiveRun),
             }),
           );
@@ -9484,7 +9496,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           providerInstanceId: modelSelection.instanceId,
           capabilities,
-          fromSpecificTurn: sourceRun !== null,
+          fromSpecificTurn: forkFromSpecificTurn,
         }),
       );
     }

@@ -4,6 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  ANTIGRAVITY_DEFAULT_MODEL,
   ChatFileAttachment,
   EnvironmentId,
   MessageId,
@@ -5441,6 +5442,96 @@ describe("AntigravityAdapterV2 failed edits", () => {
       assert.equal(item?.type, "file_change");
       assert.equal(item?.status, "failed");
       assert.equal(item?.type === "file_change" ? item.diffStr : undefined, error);
+    }).pipe(Effect.provide(layerSession)),
+  );
+});
+
+describe("AntigravityAdapterV2 native session/fork", () => {
+  it.live("negotiates standard ACP head-only session/fork on agy 1.5.23+", () =>
+    Effect.gen(function* () {
+      const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const crypto = yield* SecureRandom.SecureRandom;
+      const mockAgentPath = yield* path.fromFileUrl(
+        new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+      );
+      const logs = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-fork-" });
+      const requestLog = path.join(logs, "requests.ndjson");
+      const instanceId = ProviderInstanceId.make("antigravity-fork-test");
+      const adapter = yield* makeAntigravityAdapterV2({
+        instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        makeRuntime: (input) =>
+          makeAntigravityAcpRuntime({
+            ...input,
+            childProcessSpawner,
+            spawn: {
+              command: process.execPath,
+              args: [mockAgentPath],
+              cwd: input.cwd,
+              env: {
+                T3_ACP_ANTIGRAVITY: "1",
+                T3_ACP_SESSION_LIFECYCLE: "1",
+                T3_ACP_AGENT_VERSION: "1.5.23",
+                T3_ACP_AUTH_METHOD_ID: "oauth-personal",
+                T3_ACP_REQUEST_LOG_PATH: requestLog,
+              },
+            },
+          }).pipe(Effect.provideService(SecureRandom.SecureRandom, crypto)),
+        withProcess: (_stop, task) => task,
+        defaultModel: Effect.undefined,
+        supportsNativeFork: Effect.succeed(true),
+      });
+
+      const staticCapabilities = yield* adapter.getCapabilities();
+      assert.isTrue(staticCapabilities.threads.canForkThread);
+      assert.isFalse(staticCapabilities.threads.canForkFromTurn);
+
+      const sourceThreadId = ThreadId.make("thread-ag-fork-source");
+      const targetThreadId = ThreadId.make("thread-ag-fork-target");
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const modelSelection = { instanceId, model: ANTIGRAVITY_DEFAULT_MODEL } as const;
+      const runtime = yield* adapter.openSession({
+        threadId: sourceThreadId,
+        providerSessionId: ProviderSessionId.make("provider-session-ag-fork"),
+        modelSelection,
+        runtimePolicy,
+      });
+
+      assert.isTrue(runtime.providerSession.capabilities.threads.canForkThread);
+      assert.isFalse(runtime.providerSession.capabilities.threads.canForkFromTurn);
+
+      const sourceProviderThread = yield* runtime.ensureThread({
+        threadId: sourceThreadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const forkedProviderThread = yield* runtime.forkThread({
+        sourceProviderThread,
+        targetThreadId,
+      });
+      assert.equal(forkedProviderThread.appThreadId, targetThreadId);
+      assert.equal(forkedProviderThread.forkedFrom?.providerThreadId, sourceProviderThread.id);
+      assert.notEqual(
+        forkedProviderThread.nativeThreadRef?.nativeId,
+        sourceProviderThread.nativeThreadRef?.nativeId,
+      );
+
+      const logLines = (yield* fileSystem.readFileString(requestLog))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as { readonly method?: string; readonly params?: unknown });
+      const forkRequest = logLines.find((entry) => entry.method === "session/fork");
+      assert.isDefined(forkRequest);
+      assert.equal(
+        (forkRequest?.params as { readonly sessionId?: string } | undefined)?.sessionId,
+        sourceProviderThread.nativeThreadRef?.nativeId,
+      );
     }).pipe(Effect.provide(layerSession)),
   );
 });

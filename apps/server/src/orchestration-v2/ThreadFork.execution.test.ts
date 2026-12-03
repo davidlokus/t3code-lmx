@@ -2079,3 +2079,360 @@ it.effect("a native fork that fails before its last attempt still forks natively
     assert.equal(projection.contextTransfers[0]?.resolution?.strategy, "native_fork");
   }),
 );
+
+const runHeadOnlyNativeFork = (options: {
+  readonly scenario: "head" | "prior-turn" | "post-dispatch-newer-run" | "downgraded-runtime";
+}) => {
+  const driver = ProviderDriverKind.make("antigravity");
+  const instanceId = ProviderInstanceId.make("antigravity");
+  const modelSelection = { instanceId, model: "gemini-3.5-pro" };
+  const headOnlyCapabilities = {
+    ...CodexProviderCapabilitiesV2,
+    threads: {
+      ...CodexProviderCapabilitiesV2.threads,
+      canForkThread: true,
+      canForkFromTurn: false,
+      canForkWhileSourceRunning: undefined,
+    },
+    checkpointing: {
+      ...CodexProviderCapabilitiesV2.checkpointing,
+      providerCanRollbackConversation: false,
+    },
+  };
+  const liveCapabilities =
+    options.scenario === "downgraded-runtime"
+      ? {
+          ...headOnlyCapabilities,
+          threads: { ...headOnlyCapabilities.threads, canForkThread: false },
+        }
+      : headOnlyCapabilities;
+  const started = Deferred.makeUnsafe<ProviderAdapter.ProviderAdapterV2TurnInput>();
+  let forkCalls = 0;
+  const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
+    instanceId,
+    driver,
+    getCapabilities: () => Effect.succeed(headOnlyCapabilities),
+    planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
+    openSession: (input) =>
+      Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        return {
+          instanceId,
+          driver,
+          providerSessionId: input.providerSessionId,
+          providerSession: {
+            id: input.providerSessionId,
+            driver,
+            providerInstanceId: instanceId,
+            status: "ready",
+            cwd: `/tmp/head-only-fork-${options.scenario}`,
+            model: modelSelection.model,
+            capabilities: liveCapabilities,
+            createdAt: now,
+            updatedAt: now,
+            lastError: null,
+          },
+          events: Stream.never,
+          ensureThread: ({ threadId, existingProviderThread }) =>
+            Effect.succeed({
+              ...existingProviderThread!,
+              appThreadId: threadId,
+              nativeThreadRef: { driver, nativeId: "native-fresh", strength: "strong" },
+              status: "idle",
+              updatedAt: now,
+            }),
+          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+          startTurn: (turn) => Deferred.succeed(started, turn).pipe(Effect.asVoid),
+          steerTurn: () => Effect.void,
+          interruptTurn: () => Effect.void,
+          respondToRuntimeRequest: () => Effect.void,
+          readThreadSnapshot: () => Effect.die("unused"),
+          rollbackThread: () => Effect.die("unused"),
+          forkThread: ({ sourceProviderThread, targetThreadId }) => {
+            forkCalls += 1;
+            return Effect.succeed({
+              ...sourceProviderThread,
+              id: ProviderThreadId.make(`head-only-forked-${options.scenario}`),
+              providerSessionId: input.providerSessionId,
+              appThreadId: targetThreadId,
+              nativeThreadRef: { driver, nativeId: "native-forked-head", strength: "strong" },
+              updatedAt: now,
+            });
+          },
+        } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      }),
+  };
+
+  return Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+    const now = yield* DateTime.now;
+    const sourceThreadId = ThreadId.make(`head-only-source-${options.scenario}`);
+    const targetThreadId = ThreadId.make(`head-only-target-${options.scenario}`);
+    const providerThreadId = ProviderThreadId.make(`head-only-pt-${options.scenario}`);
+    const run1Id = RunId.make(`head-only-run-1-${options.scenario}`);
+    const run2Id = RunId.make(`head-only-run-2-${options.scenario}`);
+    const rootNode1Id = NodeId.make(`head-only-node-1-${options.scenario}`);
+    const attempt1Id = RunAttemptId.make(`head-only-attempt-1-${options.scenario}`);
+    const turn1Id = ProviderTurnId.make(`head-only-turn-1-${options.scenario}`);
+    const userMessage1Id = MessageId.make(`head-only-msg-1-${options.scenario}`);
+
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make(`head-only-create-${options.scenario}`),
+      threadId: sourceThreadId,
+      projectId: ProjectId.make("head-only-project"),
+      title: "Head-only fork source",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+
+    const addRun2Events = () => [
+      {
+        id: EventId.make(`head-only-run-2-evt-${options.scenario}`),
+        type: "run.created" as const,
+        threadId: sourceThreadId,
+        runId: run2Id,
+        occurredAt: now,
+        payload: {
+          id: run2Id,
+          threadId: sourceThreadId,
+          ordinal: 2,
+          providerInstanceId: instanceId,
+          modelSelection,
+          providerThreadId,
+          userMessageId: MessageId.make(`head-only-msg-2-${options.scenario}`),
+          rootNodeId: null,
+          activeAttemptId: null,
+          status: "completed" as const,
+          queuePosition: null,
+          requestedAt: now,
+          startedAt: now,
+          completedAt: now,
+          checkpointId: null,
+          contextHandoffId: null,
+        },
+      },
+    ];
+
+    yield* eventSink.write({
+      events: [
+        {
+          id: EventId.make(`head-only-pt-evt-${options.scenario}`),
+          type: "provider-thread.updated",
+          threadId: sourceThreadId,
+          occurredAt: now,
+          payload: {
+            id: providerThreadId,
+            driver,
+            providerInstanceId: instanceId,
+            providerSessionId: null,
+            appThreadId: sourceThreadId,
+            ownerNodeId: null,
+            nativeThreadRef: { driver, nativeId: "native-source-head", strength: "strong" },
+            nativeConversationHeadRef: null,
+            status: "idle",
+            firstRunOrdinal: 1,
+            lastRunOrdinal: options.scenario === "prior-turn" ? 2 : 1,
+            handoffIds: [],
+            forkedFrom: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        },
+        {
+          id: EventId.make(`head-only-run-1-evt-${options.scenario}`),
+          type: "run.created",
+          threadId: sourceThreadId,
+          runId: run1Id,
+          occurredAt: now,
+          payload: {
+            id: run1Id,
+            threadId: sourceThreadId,
+            ordinal: 1,
+            providerInstanceId: instanceId,
+            modelSelection,
+            providerThreadId,
+            userMessageId: userMessage1Id,
+            rootNodeId: rootNode1Id,
+            activeAttemptId: attempt1Id,
+            status: "completed",
+            queuePosition: null,
+            requestedAt: now,
+            startedAt: now,
+            completedAt: now,
+            checkpointId: null,
+            contextHandoffId: null,
+          },
+        },
+        {
+          id: EventId.make(`head-only-attempt-1-evt-${options.scenario}`),
+          type: "run-attempt.created",
+          threadId: sourceThreadId,
+          runId: run1Id,
+          occurredAt: now,
+          payload: {
+            id: attempt1Id,
+            runId: run1Id,
+            attemptOrdinal: 1,
+            rootNodeId: rootNode1Id,
+            providerInstanceId: instanceId,
+            providerThreadId,
+            providerTurnId: turn1Id,
+            nativeThreadId: "native-source-head",
+            reason: "initial",
+            status: "completed",
+            startedAt: now,
+            completedAt: now,
+          },
+        },
+        {
+          id: EventId.make(`head-only-turn-1-evt-${options.scenario}`),
+          type: "provider-turn.updated",
+          threadId: sourceThreadId,
+          runId: run1Id,
+          occurredAt: now,
+          payload: {
+            id: turn1Id,
+            providerThreadId,
+            nodeId: rootNode1Id,
+            runAttemptId: attempt1Id,
+            nativeTurnRef: null,
+            ordinal: 1,
+            status: "completed",
+            startedAt: now,
+            completedAt: now,
+          },
+        },
+        {
+          id: EventId.make(`head-only-item-1-evt-${options.scenario}`),
+          type: "turn-item.updated",
+          threadId: sourceThreadId,
+          runId: run1Id,
+          occurredAt: now,
+          payload: {
+            id: TurnItemId.make(`head-only-item-1-${options.scenario}`),
+            threadId: sourceThreadId,
+            runId: run1Id,
+            nodeId: null,
+            providerThreadId,
+            providerTurnId: turn1Id,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 1,
+            status: "completed",
+            title: null,
+            startedAt: now,
+            completedAt: now,
+            updatedAt: now,
+            type: "user_message",
+            createdBy: "user",
+            creationSource: "web",
+            inputIntent: "turn_start",
+            messageId: userMessage1Id,
+            text: "HEAD_ONLY_SOURCE_MARKER",
+            attachments: [],
+          },
+        },
+        ...(options.scenario === "prior-turn" ? addRun2Events() : []),
+      ],
+    });
+
+    yield* orchestrator.dispatch({
+      type: "thread.fork",
+      commandId: CommandId.make(`head-only-fork-${options.scenario}`),
+      sourceThreadId,
+      targetThreadId,
+      sourcePoint: { type: "run", runId: run1Id },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(`head-only-send-${options.scenario}`),
+      threadId: targetThreadId,
+      messageId: MessageId.make(`head-only-send-${options.scenario}`),
+      text: "Continue from head",
+      attachments: [],
+      modelSelection,
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+
+    if (options.scenario === "post-dispatch-newer-run") {
+      yield* eventSink.write({ events: addRun2Events() });
+    }
+
+    yield* worker.drain();
+
+    const projection = yield* orchestrator.getThreadProjection(targetThreadId);
+    assert.equal(projection.runs[0]?.status, "running");
+    return { projection, turn: yield* Deferred.await(started), forkCalls };
+  }).pipe(
+    Effect.provide(
+      ProviderReplayHarness.layerWithRegistry(
+        { name: `head-only-fork-${options.scenario}` },
+        ProviderAdapterRegistry.layerFromAdapters([adapter]),
+        { runEffectWorker: false },
+      ),
+    ),
+  );
+};
+
+it.effect("a head-only native fork provider forks natively at the session head", () =>
+  Effect.gen(function* () {
+    const { projection, forkCalls } = yield* runHeadOnlyNativeFork({ scenario: "head" });
+    assert.equal(forkCalls, 1);
+    assert.equal(projection.contextTransfers[0]?.status, "consumed");
+    assert.equal(projection.contextTransfers[0]?.resolution?.strategy, "native_fork");
+    assert.equal(projection.providerThreads[0]?.nativeThreadRef?.nativeId, "native-forked-head");
+  }),
+);
+
+it.effect(
+  "a head-only native fork provider uses portable context when forking an earlier turn",
+  () =>
+    Effect.gen(function* () {
+      const { projection, turn, forkCalls } = yield* runHeadOnlyNativeFork({
+        scenario: "prior-turn",
+      });
+      assert.equal(forkCalls, 0);
+      assert.equal(projection.contextTransfers[0]?.resolution?.strategy, "portable_context");
+      assert.include(JSON.stringify(turn), "HEAD_ONLY_SOURCE_MARKER");
+    }),
+);
+
+it.effect(
+  "a head-only native fork falls back cleanly to portable context if the source advances before start",
+  () =>
+    Effect.gen(function* () {
+      const { projection, turn, forkCalls } = yield* runHeadOnlyNativeFork({
+        scenario: "post-dispatch-newer-run",
+      });
+      assert.equal(forkCalls, 0);
+      assert.equal(projection.contextTransfers[0]?.status, "resolved_portable");
+      assert.equal(projection.contextTransfers[0]?.resolution?.strategy, "portable_context");
+      assert.include(JSON.stringify(turn), "HEAD_ONLY_SOURCE_MARKER");
+    }),
+);
+
+it.effect(
+  "a planned native fork falls back cleanly without retries when the live runtime lacks session/fork",
+  () =>
+    Effect.gen(function* () {
+      const { projection, turn, forkCalls } = yield* runHeadOnlyNativeFork({
+        scenario: "downgraded-runtime",
+      });
+      assert.equal(forkCalls, 0);
+      assert.equal(projection.contextTransfers[0]?.status, "resolved_portable");
+      assert.equal(projection.contextTransfers[0]?.resolution?.strategy, "portable_context");
+      assert.include(JSON.stringify(turn), "HEAD_ONLY_SOURCE_MARKER");
+    }),
+);

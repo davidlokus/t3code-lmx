@@ -133,6 +133,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       readonly newSessionErrorData?: unknown;
       readonly initialMode?: string;
       readonly agentVersion?: string;
+      readonly sessionLifecycle?: boolean;
     } = {},
   ) {
     const directory = path.join(root, name);
@@ -155,6 +156,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
         ...(options.initialMode === undefined
           ? []
           : [`export T3_ACP_INITIAL_MODE=${shellQuote(options.initialMode)}`]),
+        ...(options.sessionLifecycle === true ? ["export T3_ACP_SESSION_LIFECYCLE=1"] : []),
         `export T3_ACP_AGENT_VERSION=${shellQuote(options.agentVersion ?? "1.5.12")}`,
         `exec ${shellQuote(nodePath)} ${shellQuote(mockAgentPath)} "$@"`,
         "",
@@ -1126,6 +1128,48 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           }),
         );
         expect(levelOf(yield* h.instance.snapshot.getSnapshot, "gemini-test-low")).toBe("high");
+        yield* h.assertClosed;
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "exposes head-only native fork capability from version 1.5.23+ and live handshake negotiation",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+
+        // Older runtimes (< 1.5.23) keep canForkThread disabled.
+        h.controls.selected = yield* h.makeExecutable("1.5.22", {
+          agentVersion: "1.5.22",
+        });
+        yield* h.instance.snapshot.refresh;
+        const legacyCaps = yield* h.instance.orchestrationAdapter.getCapabilities();
+        expect(legacyCaps.threads.canForkThread).toBe(false);
+        expect(legacyCaps.threads.canForkFromTurn).toBe(false);
+
+        // 1.5.23+ advertises head-only native fork from the probe version, and confirms it live.
+        h.controls.selected = yield* h.makeExecutable("1.5.23", {
+          agentVersion: "1.5.23",
+          sessionLifecycle: true,
+        });
+        yield* h.instance.snapshot.refresh;
+        const probedCaps = yield* h.instance.orchestrationAdapter.getCapabilities();
+        expect(probedCaps.threads.canForkThread).toBe(true);
+        expect(probedCaps.threads.canForkFromTurn).toBe(false);
+
+        yield* h.refresh();
+        const negotiatedCaps = yield* h.instance.orchestrationAdapter.getCapabilities();
+        expect(negotiatedCaps.threads.canForkThread).toBe(true);
+        expect(negotiatedCaps.threads.canForkFromTurn).toBe(false);
+
+        // If a 1.5.23+ runtime does not advertise session/fork at handshake, live negotiation wins.
+        h.controls.selected = yield* h.makeExecutable("1.5.23-nofork", {
+          agentVersion: "1.5.23",
+          sessionLifecycle: false,
+        });
+        yield* h.refresh();
+        const disabledCaps = yield* h.instance.orchestrationAdapter.getCapabilities();
+        expect(disabledCaps.threads.canForkThread).toBe(false);
         yield* h.assertClosed;
       }),
   );

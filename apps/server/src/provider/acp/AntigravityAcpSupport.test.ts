@@ -19,6 +19,7 @@ import {
   antigravityServesT3Code,
   antigravitySessionMeta,
   antigravitySessionMode,
+  antigravitySupportsSessionFork,
   buildAntigravityPrompt,
 } from "./AntigravityAcpSupport.ts";
 
@@ -69,6 +70,23 @@ describe("antigravityServesT3Code", () => {
     ["custom", true],
   ] as const)("%s → %s", (version, serves) => {
     expect(antigravityServesT3Code(version)).toBe(serves);
+  });
+});
+
+describe("antigravitySupportsSessionFork", () => {
+  it.each([
+    [undefined, false],
+    [null, false],
+    ["unknown", false],
+    ["1.5.22", false],
+    ["v1.5.22", false],
+    ["agy_acp_server_1.5.22", false],
+    ["1.5.23", true],
+    ["v1.5.23", true],
+    ["agy_acp_server_1.5.24", true],
+    ["1.6.0", true],
+  ] as const)("%s → %s", (version, supported) => {
+    expect(antigravitySupportsSessionFork(version)).toBe(supported);
   });
 });
 
