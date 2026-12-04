@@ -193,6 +193,7 @@ export const probeAntigravityUsageLimits = Effect.fn("probeAntigravityUsageLimit
         env: input.env,
         extendEnv: false,
         shell: false,
+        stdin: "ignore",
       }),
       { maxStdoutBytes: MAX_USAGE_STDOUT_BYTES },
     ).pipe(Effect.timeoutOption(USAGE_PROBE_TIMEOUT), Effect.option);

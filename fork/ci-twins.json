@@ -52,6 +52,15 @@
       "description": "The usage chart test lists one band per usage provider in PROVIDER_ORDER, the key order of PROVIDER_PRESENTATION that must cover every UsageProviderKind.",
       "sources": ["apps/web/src/components/usage/usageProviders.ts"],
       "tests": ["apps/web/src/components/usage/UsageProviderChart.test.ts"]
+    },
+    {
+      "id": "antigravity-runtime-health",
+      "description": "AntigravityRuntimeHealth exercises real AntigravityDriver health checks against a stdio ACP mock under Effect TestClock, catching probe hangs or status regressions in AntigravityProvider and antigravityUsageLimits.",
+      "sources": [
+        "apps/server/src/provider/antigravityUsageLimits.ts",
+        "apps/server/src/provider/AntigravityProvider.ts"
+      ],
+      "tests": ["apps/server/src/provider/Drivers/AntigravityRuntimeHealth.test.ts"]
     }
   ]
 }

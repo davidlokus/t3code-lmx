@@ -316,4 +316,21 @@ it.layer(NodeServices.layer)("probeAntigravityUsageLimits", (it) => {
       expect(missing).toEqual(failed);
     }),
   );
+
+  it.effect.skipIf(windowsHost)(
+    "closes stdin so stdio-based wrappers receive immediate EOF instead of hanging",
+    () =>
+      Effect.gen(function* () {
+        const agy = yield* makeAgy([
+          "cat >/dev/null",
+          `printf '%s' '${JSON.stringify(REAL_OUTPUT)}'`,
+        ]);
+        const limits = yield* probeAntigravityUsageLimits({
+          command: agy.command,
+          env: {},
+          checkedAt: CHECKED_AT,
+        });
+        expect(limits?.windows).toHaveLength(4);
+      }),
+  );
 });
