@@ -27,6 +27,7 @@ export type ThreadHistoryHandler = {
     range?: ThreadHistoryRangeRequest,
   ) => Effect.Effect<ThreadHistoryLoadEarlierResult>;
   readonly reconcilePendingWork: () => Effect.Effect<void>;
+  readonly wakeMissingThread?: () => Effect.Effect<void>; // fork:
 };
 
 export type ThreadHistoryRegistration = {
@@ -55,27 +56,35 @@ export class ThreadHistoryController extends Context.Service<
       environmentId: EnvironmentId,
       threadId: ThreadId,
     ) => Effect.Effect<void>;
+    // fork: wake mounted thread detail streams parked in missing-thread backoff once the thread exists.
+    readonly wakeMissingThread: (
+      environmentId: EnvironmentId,
+      threadId: ThreadId,
+    ) => Effect.Effect<void>;
+    readonly wakeMissingThreads: (
+      environmentId: EnvironmentId,
+      threadIds: ReadonlySet<ThreadId>,
+    ) => Effect.Effect<void>;
   }
 >()("@t3tools/client-runtime/state/threadHistoryController") {}
 
 export const layer: Layer.Layer<ThreadHistoryController> = Layer.effect(
   ThreadHistoryController,
   Effect.gen(function* () {
-    const handlers = yield* Ref.make(new Map<string, ThreadHistoryHandler>());
+    const handlers = yield* Ref.make(new Map<string, ThreadHistoryRegistration>());
     return ThreadHistoryController.of({
       register: Effect.fn("ThreadHistoryController.register")(
         function (environmentId, threadId, handler) {
+          const registration: ThreadHistoryRegistration = {
+            environmentId,
+            threadId,
+            handler,
+          };
           return Ref.update(handlers, (current) => {
             const next = new Map(current);
-            next.set(threadKey({ environmentId, threadId }), handler);
+            next.set(threadKey({ environmentId, threadId }), registration);
             return next;
-          }).pipe(
-            Effect.as({
-              environmentId,
-              threadId,
-              handler,
-            } satisfies ThreadHistoryRegistration),
-          );
+          }).pipe(Effect.as(registration));
         },
       ),
       unregister: Effect.fn("ThreadHistoryController.unregister")(function (registration) {
@@ -86,7 +95,7 @@ export const layer: Layer.Layer<ThreadHistoryController> = Layer.effect(
           });
           // Only remove when this registration still owns the slot. An older
           // fiber finalizer must not delete a newer handler for the same key.
-          if (current.get(key) !== registration.handler) {
+          if (current.get(key)?.handler !== registration.handler) {
             return current;
           }
           const next = new Map(current);
@@ -98,11 +107,11 @@ export const layer: Layer.Layer<ThreadHistoryController> = Layer.effect(
         function (environmentId, threadId, throughEntryId, workAnchorId, range) {
           return Ref.get(handlers).pipe(
             Effect.flatMap((current) => {
-              const handler = current.get(threadKey({ environmentId, threadId }));
-              if (handler === undefined) {
+              const registration = current.get(threadKey({ environmentId, threadId }));
+              if (registration === undefined) {
                 return Effect.succeed({ _tag: "noop" } satisfies ThreadHistoryLoadEarlierResult);
               }
-              return handler.loadEarlier(throughEntryId, workAnchorId, range);
+              return registration.handler.loadEarlier(throughEntryId, workAnchorId, range);
             }),
           );
         },
@@ -112,9 +121,44 @@ export const layer: Layer.Layer<ThreadHistoryController> = Layer.effect(
           return Ref.get(handlers).pipe(
             Effect.flatMap(
               (current) =>
-                current.get(threadKey({ environmentId, threadId }))?.reconcilePendingWork() ??
-                Effect.void,
+                current
+                  .get(threadKey({ environmentId, threadId }))
+                  ?.handler.reconcilePendingWork() ?? Effect.void,
             ),
+          );
+        },
+      ),
+      wakeMissingThread: Effect.fn("ThreadHistoryController.wakeMissingThread")(
+        function (environmentId, threadId) {
+          return Ref.get(handlers).pipe(
+            Effect.flatMap(
+              (current) =>
+                current
+                  .get(threadKey({ environmentId, threadId }))
+                  ?.handler.wakeMissingThread?.() ?? Effect.void,
+            ),
+          );
+        },
+      ),
+      wakeMissingThreads: Effect.fn("ThreadHistoryController.wakeMissingThreads")(
+        function (environmentId, threadIds) {
+          return Ref.get(handlers).pipe(
+            Effect.flatMap((current) => {
+              if (current.size === 0 || threadIds.size === 0) return Effect.void;
+              const wakes: Array<Effect.Effect<void>> = [];
+              for (const registration of current.values()) {
+                if (
+                  registration.environmentId === environmentId &&
+                  threadIds.has(registration.threadId) &&
+                  registration.handler.wakeMissingThread !== undefined
+                ) {
+                  wakes.push(registration.handler.wakeMissingThread());
+                }
+              }
+              return wakes.length === 0
+                ? Effect.void
+                : Effect.forEach(wakes, (wake) => wake, { discard: true });
+            }),
           );
         },
       ),

@@ -258,6 +258,25 @@ export function createThreadEnvironmentAtoms<R, E>(
         history: registry.get(commandHistoryAtom(environmentId)),
       }));
 
+  // fork: wake any detail stream parked in 404 backoff as soon as creation/launch lands.
+  const wakeMissingThreadAfter = <I extends { readonly threadId: ThreadId }, A, E, R2>(
+    execute: (input: I) => Effect.Effect<A, E, R2>,
+    shouldWake: (input: I) => boolean = () => true,
+  ) =>
+    Effect.fn("ThreadCommands.wakeMissingThreadAfter")(function* (input: I) {
+      const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+      const controller = yield* Effect.serviceOption(
+        ThreadHistoryController.ThreadHistoryController,
+      );
+      return yield* execute(input).pipe(
+        Effect.tap(() =>
+          !shouldWake(input) || Option.isNone(controller)
+            ? Effect.void
+            : controller.value.wakeMissingThread(supervisor.target.environmentId, input.threadId),
+        ),
+      );
+    });
+
   const sent = {
     armTitleRegeneration: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:regenerate-title",
@@ -268,7 +287,7 @@ export function createThreadEnvironmentAtoms<R, E>(
 
     create: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:create",
-      execute: createThread,
+      execute: wakeMissingThreadAfter(createThread),
       scheduler,
       concurrency,
     }),
@@ -433,7 +452,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     startTurn: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:start-turn",
-      execute: startThreadTurn,
+      execute: wakeMissingThreadAfter(startThreadTurn, (input) => input.bootstrap !== undefined),
       scheduler,
       concurrency,
     }),

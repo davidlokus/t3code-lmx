@@ -15,6 +15,7 @@ import {
 } from "@t3tools/provider-pi/server/commands";
 import type { PiDialectConnectOptions } from "@t3tools/provider-pi/server/dialect";
 import { PiRpcError } from "@t3tools/provider-pi/server/rpc";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -172,17 +173,32 @@ export const OmpAdapterV2Driver = {
               return yield* OMP_DIALECT.connect(options);
             }
             let pushedCatalog = false;
+            const ready = yield* Deferred.make<void>();
             const connection = yield* makeOmpRpcConnection({
               ...options,
+              onReady: () => Deferred.succeed(ready, undefined).pipe(Effect.asVoid),
               onCommands: (frame) =>
                 Effect.suspend(() => {
                   pushedCatalog = true;
                   return onCommands(cwd, parsePiDiscoveredCommands(projectOmpCommands(frame)));
                 }),
             });
-            yield* connection.request({ type: "get_commands" }).pipe(
-              Effect.flatMap((data) =>
-                pushedCatalog ? Effect.void : onCommands(cwd, parsePiDiscoveredCommands(data)),
+            // Wait for `ready` so `get_state` is never queued behind the fallback catalog fetch.
+            yield* Deferred.await(ready).pipe(
+              Effect.andThen(
+                Effect.suspend(() =>
+                  pushedCatalog
+                    ? Effect.void
+                    : connection
+                        .request({ type: "get_commands" })
+                        .pipe(
+                          Effect.flatMap((data) =>
+                            pushedCatalog
+                              ? Effect.void
+                              : onCommands(cwd, parsePiDiscoveredCommands(data)),
+                          ),
+                        ),
+                ),
               ),
               Effect.ignore,
               Effect.forkScoped,

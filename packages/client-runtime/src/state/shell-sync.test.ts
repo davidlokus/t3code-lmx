@@ -36,6 +36,7 @@ import {
   shellCommandHistoryInvalidated,
 } from "./shell.ts";
 import * as ShellSnapshotLoader from "./shellSnapshotHttp.ts";
+import * as ThreadHistoryController from "./threadHistoryController.ts";
 import { v2Project, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 
 const TARGET = new PrimaryConnectionTarget({
@@ -2078,5 +2079,37 @@ describe("environment shell cold start", () => {
         yield* TestClock.adjust("1 millis");
         expect((yield* SubscriptionRef.get(cancelled.shellState)).status).toBe("live");
       }),
+  );
+
+  it.effect("wakes mounted missing-thread detail streams when a thread arrives in the shell", () =>
+    Effect.gen(function* () {
+      const woken = yield* Queue.unbounded<ReadonlyArray<ThreadId>>();
+      const controller = ThreadHistoryController.ThreadHistoryController.of({
+        register: () => Effect.die("unused"),
+        unregister: () => Effect.void,
+        loadEarlier: () => Effect.die("unused"),
+        reconcilePendingWork: () => Effect.void,
+        wakeMissingThread: (_env, threadId) => Queue.offer(woken, [threadId]).pipe(Effect.asVoid),
+        wakeMissingThreads: (_env, threadIds) =>
+          Queue.offer(woken, [...threadIds]).pipe(Effect.asVoid),
+      });
+      const h = yield* makeColdStart(RECENT_ORIGIN).pipe(
+        Effect.provideService(ThreadHistoryController.ThreadHistoryController, controller),
+      );
+      const initial = yield* Queue.take(h.subscriptions);
+      const createdThreadId = ThreadId.make("thread-created-later");
+      yield* Queue.offerAll(initial.events, [
+        {
+          kind: "thread.updated",
+          sequence: HTTP_SEQUENCE + 1,
+          location: "active",
+          thread: { ...v2ThreadShell, id: createdThreadId, deletedAt: null },
+        },
+        { kind: "synchronized" },
+      ]);
+      yield* h.liveAt(HTTP_SEQUENCE + 1);
+      const notified = yield* Queue.take(woken);
+      expect(notified).toContain(createdThreadId);
+    }),
   );
 });

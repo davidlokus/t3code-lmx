@@ -830,3 +830,258 @@ it.effect("keeps the pre-rewind snapshot of a folder a failed rewind could not p
     assert.deepEqual(captured, ["/repo/first", "/repo/second", "/repo/second"]);
   }).pipe(Effect.provide(layerTest));
 });
+
+it.effect(
+  "backs off persistently slow tracked repositories after repeated baseline timeouts and recovers after a clean capture",
+  () =>
+    Effect.gen(function* () {
+      const makeScope = (index: number): OrchestrationV2CheckpointScope => ({
+        id: CheckpointScopeId.make(`checkpoint-scope:slow-repo:${index}`),
+        threadId: ThreadId.make(`thread:slow-repo:${index}`),
+        runId: RunId.make(`run:slow-repo:${index}`),
+        nodeId: NodeId.make(`node:slow-repo:${index}`),
+        parentScopeId: null,
+        providerThreadId: ProviderThreadId.make(`provider-thread:slow-repo:${index}`),
+        kind: "root_run",
+        ordinalWithinParent: 0,
+        advancesAppRunCount: true,
+        cwd: "/wrapper",
+        createdAt: DateTime.makeUnsafe("2026-07-28T00:00:00.000Z"),
+      });
+      const thread = { projectId: ProjectId.make("project:slow-repo"), worktreePath: null };
+      const fastRepository = "/wrapper/repo-fast";
+      const slowRepository = "/wrapper/repo-slow";
+      const startHead = "a".repeat(40);
+      const slow = yield* Ref.make(true);
+      const calls = yield* Ref.make<ReadonlyArray<string>>([]);
+      const slowStarted = yield* Queue.unbounded<void>();
+      const layerTest = CheckpointService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            NodeServices.layer,
+            Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+              forThread: () =>
+                Effect.succeed({
+                  folders: [
+                    { name: "repo-fast", path: fastRepository, isGitRepository: true },
+                    { name: "repo-slow", path: slowRepository, isGitRepository: true },
+                  ],
+                  extraRoots: [],
+                }),
+              submodules: () => Effect.succeed([]),
+            }),
+            Layer.mock(CheckpointStore.CheckpointStore)({
+              isGitRepository: (cwd) => Effect.succeed(cwd !== "/wrapper"),
+              resolveCleanHead: (cwd) =>
+                Effect.gen(function* () {
+                  yield* Ref.update(calls, (current) => [...current, `status ${cwd}`]);
+                  if (cwd === slowRepository && (yield* Ref.get(slow))) {
+                    yield* Queue.offer(slowStarted, undefined);
+                    yield* Effect.sleep("1 minute");
+                  }
+                  return startHead;
+                }),
+              hasCheckpointRef: () => Effect.succeed(false),
+              listAuthoredPaths: () => Effect.succeed(null),
+            }),
+          ),
+        ),
+        Layer.provideMerge(NodeCrypto.layer),
+      );
+
+      yield* Effect.gen(function* () {
+        const checkpoints = yield* CheckpointService.CheckpointServiceV2;
+        for (const index of [1, 2]) {
+          const turn = yield* checkpoints
+            .captureBaseline({ scope: makeScope(index), ordinalWithinScope: 0, thread })
+            .pipe(Effect.forkChild);
+          yield* Queue.take(slowStarted);
+          yield* TestClock.adjust("5 seconds");
+          yield* Fiber.join(turn);
+        }
+
+        // After two baseline budget timeouts, the slow repository backs off across new threads
+        // without delaying the fast sibling or advancing the clock.
+        yield* Ref.set(calls, []);
+        yield* checkpoints.captureBaseline({ scope: makeScope(3), ordinalWithinScope: 0, thread });
+        assert.deepEqual(yield* Ref.get(calls), [`status ${fastRepository}`]);
+
+        // Once a post-turn capture observes a clean head for the repository, backoff resets.
+        yield* Ref.set(slow, false);
+        const scope3 = makeScope(3);
+        const scopes = yield* checkpoints.repositoryScopes({ rootScope: scope3, ...thread });
+        const slowScope = scopes.find((repository) => repository.cwd === slowRepository);
+        assert.isDefined(slowScope);
+        yield* checkpoints.captureRepository({
+          scope: slowScope!,
+          runId: scope3.runId!,
+          nodeId: scope3.nodeId,
+          ordinalWithinScope: 1,
+          capturedAt: scope3.createdAt,
+          baselineCapturedAt: scope3.createdAt,
+          baselineRecorded: false,
+        });
+
+        yield* Ref.set(calls, []);
+        yield* checkpoints.captureBaseline({ scope: makeScope(4), ordinalWithinScope: 0, thread });
+        assert.sameMembers(
+          [...(yield* Ref.get(calls))],
+          [`status ${fastRepository}`, `status ${slowRepository}`],
+        );
+      }).pipe(Effect.provide(layerTest));
+    }),
+);
+
+it.effect(
+  "preserves and advances baseline backoff when post-turn captures stay slow near the 5s budget",
+  () =>
+    Effect.gen(function* () {
+      const makeScope = (index: number): OrchestrationV2CheckpointScope => ({
+        id: CheckpointScopeId.make(`checkpoint-scope:borderline-repo:${index}`),
+        threadId: ThreadId.make(`thread:borderline-repo:${index}`),
+        runId: RunId.make(`run:borderline-repo:${index}`),
+        nodeId: NodeId.make(`node:borderline-repo:${index}`),
+        parentScopeId: null,
+        providerThreadId: ProviderThreadId.make(`provider-thread:borderline-repo:${index}`),
+        kind: "root_run",
+        ordinalWithinParent: 0,
+        advancesAppRunCount: true,
+        cwd: "/wrapper",
+        createdAt: DateTime.makeUnsafe("2026-07-28T00:00:00.000Z"),
+      });
+      const thread = { projectId: ProjectId.make("project:borderline-repo"), worktreePath: null };
+      const fastRepository = "/wrapper/repo-fast";
+      const borderlineRepository = "/wrapper/repo-borderline";
+      const captureDelayMs = yield* Ref.make(6_000);
+      const calls = yield* Ref.make<ReadonlyArray<string>>([]);
+      const captureStarted = yield* Queue.unbounded<string>();
+      const layerTest = CheckpointService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            NodeServices.layer,
+            Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+              forThread: () =>
+                Effect.succeed({
+                  folders: [
+                    { name: "repo-fast", path: fastRepository, isGitRepository: true },
+                    { name: "repo-borderline", path: borderlineRepository, isGitRepository: true },
+                  ],
+                  extraRoots: [],
+                }),
+              submodules: () => Effect.succeed([]),
+            }),
+            Layer.mock(CheckpointStore.CheckpointStore)({
+              isGitRepository: (cwd) => Effect.succeed(cwd !== "/wrapper"),
+              resolveCleanHead: (cwd) =>
+                Ref.update(calls, (current) => [...current, `status ${cwd}`]).pipe(
+                  Effect.as(cwd === borderlineRepository ? null : "a".repeat(40)),
+                ),
+              hasCheckpointRef: () => Effect.succeed(false),
+              captureCheckpoint: ({ cwd }) =>
+                Effect.gen(function* () {
+                  yield* Ref.update(calls, (current) => [...current, `capture ${cwd}`]);
+                  if (cwd === borderlineRepository) {
+                    const delay = yield* Ref.get(captureDelayMs);
+                    yield* Queue.offer(captureStarted, cwd);
+                    if (delay > 0) yield* Effect.sleep(`${delay} millis`);
+                  }
+                  return null;
+                }),
+              diffCheckpoints: () => Effect.succeed(""),
+              listAuthoredPaths: () => Effect.succeed(null),
+            }),
+          ),
+        ),
+        Layer.provideMerge(NodeCrypto.layer),
+      );
+
+      yield* Effect.gen(function* () {
+        const checkpoints = yield* CheckpointService.CheckpointServiceV2;
+        const scope1 = makeScope(1);
+        const scopes1 = yield* checkpoints.repositoryScopes({ rootScope: scope1, ...thread });
+        const borderlineScope1 = scopes1.find((repo) => repo.cwd === borderlineRepository)!;
+
+        // Turn 1 baseline times out at 5s (count -> 1).
+        const baseline1 = yield* checkpoints
+          .captureBaseline({ scope: scope1, ordinalWithinScope: 0, thread })
+          .pipe(Effect.forkChild);
+        yield* Queue.take(captureStarted);
+        yield* TestClock.adjust("5 seconds");
+        yield* Fiber.join(baseline1);
+
+        // Post-turn 1 takes 4.5s and succeeds: too close to 5s to clear count (stays 1).
+        yield* Ref.set(captureDelayMs, 4_500);
+        const post1 = yield* checkpoints
+          .captureRepository({
+            scope: borderlineScope1,
+            runId: scope1.runId!,
+            nodeId: scope1.nodeId,
+            ordinalWithinScope: 1,
+            capturedAt: scope1.createdAt,
+            baselineCapturedAt: scope1.createdAt,
+            baselineRecorded: true,
+          })
+          .pipe(Effect.forkChild);
+        yield* Queue.take(captureStarted);
+        yield* TestClock.adjust("4500 millis");
+        yield* Fiber.join(post1);
+
+        // Post-turn 2 takes 5.5s and succeeds: advances count (1 -> 2) into baseline backoff.
+        yield* Ref.set(captureDelayMs, 5_500);
+        const post2 = yield* checkpoints
+          .captureRepository({
+            scope: borderlineScope1,
+            runId: scope1.runId!,
+            nodeId: scope1.nodeId,
+            ordinalWithinScope: 2,
+            capturedAt: scope1.createdAt,
+            baselineCapturedAt: scope1.createdAt,
+            baselineRecorded: true,
+          })
+          .pipe(Effect.forkChild);
+        yield* Queue.take(captureStarted);
+        yield* TestClock.adjust("5500 millis");
+        yield* Fiber.join(post2);
+
+        // A new thread skips the slow repository immediately without advancing TestClock.
+        yield* Ref.set(calls, []);
+        yield* checkpoints.captureBaseline({ scope: makeScope(2), ordinalWithinScope: 0, thread });
+        assert.deepEqual(yield* Ref.get(calls), [`status ${fastRepository}`]);
+
+        // Once a post-turn capture finishes quickly (<2.5s), baseline probing resumes.
+        yield* Ref.set(captureDelayMs, 100);
+        const postFast = yield* checkpoints
+          .captureRepository({
+            scope: borderlineScope1,
+            runId: scope1.runId!,
+            nodeId: scope1.nodeId,
+            ordinalWithinScope: 3,
+            capturedAt: scope1.createdAt,
+            baselineCapturedAt: scope1.createdAt,
+            baselineRecorded: true,
+          })
+          .pipe(Effect.forkChild);
+        yield* Queue.take(captureStarted);
+        yield* TestClock.adjust("100 millis");
+        yield* Fiber.join(postFast);
+
+        yield* Ref.set(calls, []);
+        const baseline3 = yield* checkpoints
+          .captureBaseline({ scope: makeScope(3), ordinalWithinScope: 0, thread })
+          .pipe(Effect.forkChild);
+        yield* Queue.take(captureStarted);
+        yield* TestClock.adjust("100 millis");
+        yield* Fiber.join(baseline3);
+        assert.sameMembers(
+          [...(yield* Ref.get(calls))],
+          [
+            `status ${fastRepository}`,
+            `status ${borderlineRepository}`,
+            `capture ${borderlineRepository}`,
+          ],
+        );
+      }).pipe(Effect.provide(layerTest));
+    }),
+);

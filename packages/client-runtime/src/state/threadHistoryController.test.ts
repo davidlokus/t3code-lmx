@@ -49,4 +49,32 @@ describe("ThreadHistoryController", () => {
       expect(yield* controller.loadEarlier(ENV, THREAD)).toEqual({ _tag: "noop" });
     }).pipe(Effect.provide(ThreadHistoryController.layer)),
   );
+
+  it.effect(
+    "wakes only matching mounted handlers via wakeMissingThread and wakeMissingThreads",
+    () =>
+      Effect.gen(function* () {
+        const controller = yield* ThreadHistoryController.ThreadHistoryController;
+        const otherEnv = "env-other" as EnvironmentId;
+        const otherThread = "thread-other" as ThreadId;
+        const woken: Array<string> = [];
+        const makeWakeHandler = (label: string): ThreadHistoryController.ThreadHistoryHandler => ({
+          ...handler(label),
+          wakeMissingThread: () =>
+            Effect.sync(() => {
+              woken.push(label);
+            }),
+        });
+
+        yield* controller.register(ENV, THREAD, makeWakeHandler("target"));
+        yield* controller.register(ENV, otherThread, makeWakeHandler("sibling"));
+        yield* controller.register(otherEnv, THREAD, makeWakeHandler("other-env"));
+
+        yield* controller.wakeMissingThread(ENV, THREAD);
+        expect(woken).toEqual(["target"]);
+
+        yield* controller.wakeMissingThreads(ENV, new Set([THREAD, otherThread]));
+        expect(woken).toEqual(["target", "target", "sibling"]);
+      }).pipe(Effect.provide(ThreadHistoryController.layer)),
+  );
 });

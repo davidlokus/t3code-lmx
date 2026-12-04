@@ -7936,6 +7936,143 @@ describe("PiAdapterV2", () => {
       assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "completed");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
+
+  it.effect(
+    "reports launch startup phase during openSession and avoids redundant turn-1 model discovery",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* makeFakePi;
+        fake.queueModels([{ provider: "anthropic", id: "claude-sonnet", contextWindow: 200_000 }]);
+        const { runtime, takeEvent } = yield* openRuntime(fake, "anthropic/custom-routed");
+        assert.equal(runtime.providerSession.startupPhase, "launch");
+
+        const providerThread = yield* runtime.ensureThread({
+          threadId: THREAD_ID,
+          modelSelection: modelSelection("anthropic/custom-routed"),
+          runtimePolicy,
+        });
+        assert.equal(
+          fake.allRequests().filter((request) => request["type"] === "get_available_models").length,
+          1,
+        );
+
+        // Even when the selected slug is absent from the just-fetched catalog, turn 1 skips re-querying.
+        yield* startTurn(runtime, providerThread, "anthropic/custom-routed");
+        yield* fake.takeRequest("prompt");
+        assert.equal(
+          fake.allRequests().filter((request) => request["type"] === "get_available_models").length,
+          1,
+        );
+        assert.deepInclude(
+          fake.allRequests().find((request) => request["type"] === "set_model"),
+          { provider: "anthropic", modelId: "custom-routed" },
+        );
+
+        yield* fake.emit({ type: "agent_start" });
+        yield* fake.emit({ type: "agent_end", messages: [], willRetry: false });
+        yield* fake.emit({ type: "agent_settled" });
+        const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
+        assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "completed");
+
+        // Turn 2 resets freshness so newly added models are discovered on demand.
+        fake.queueModels([
+          { provider: "anthropic", id: "claude-sonnet", contextWindow: 200_000 },
+          { provider: "openai", id: "gpt-5.4", contextWindow: 400_000 },
+        ]);
+        yield* startTurn(runtime, providerThread, "openai/gpt-5.4", [], "Turn 2", undefined, 2);
+        yield* fake.takeRequest("prompt");
+        assert.equal(
+          fake.allRequests().filter((request) => request["type"] === "get_available_models").length,
+          2,
+        );
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "memoizes oversized get_available_models transport failures across turns and sessions",
+    () =>
+      Effect.gen(function* () {
+        const failDiscovery = (request: PiRpcRecord, response: PiRpcRecord) =>
+          Effect.succeed(
+            request["type"] === "get_available_models"
+              ? {
+                  ...response,
+                  success: false,
+                  data: undefined,
+                  error: "RPC response exceeded the transport limit",
+                }
+              : response,
+          );
+        const firstFake = yield* makeFakePiWithResponses(failDiscovery);
+        const secondFake = yield* makeFakePiWithResponses(failDiscovery);
+        let spawnCount = 0;
+        const multiSpawner = ChildProcessSpawner.make((command) => {
+          spawnCount += 1;
+          return (spawnCount === 1 ? firstFake : secondFake).spawner.spawn(command);
+        });
+        const adapter = yield* makePiAdapterV2({
+          instanceId: PI_INSTANCE_ID,
+          settings: { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
+          environment: {},
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, multiSpawner));
+
+        const firstRuntime = yield* adapter.openSession({
+          threadId: THREAD_ID,
+          providerSessionId: SESSION_ID,
+          modelSelection: modelSelection("anthropic/claude-sonnet"),
+          runtimePolicy,
+        });
+        const firstThread = yield* firstRuntime.ensureThread({
+          threadId: THREAD_ID,
+          modelSelection: modelSelection("anthropic/claude-sonnet"),
+          runtimePolicy,
+        });
+        yield* startTurn(firstRuntime, firstThread, "anthropic/claude-sonnet");
+        yield* firstFake.takeRequest("prompt");
+        assert.equal(
+          firstFake.allRequests().filter((request) => request["type"] === "get_available_models")
+            .length,
+          1,
+        );
+        assert.deepInclude(
+          firstFake.allRequests().find((request) => request["type"] === "set_model"),
+          { provider: "anthropic", modelId: "claude-sonnet" },
+        );
+
+        const secondThreadId = ThreadId.make("thread-pi-second");
+        const secondRuntime = yield* adapter.openSession({
+          threadId: secondThreadId,
+          providerSessionId: ProviderSessionId.make("provider-session-pi-second"),
+          modelSelection: modelSelection("openai/gpt-5.4"),
+          runtimePolicy,
+        });
+        const secondThread = yield* secondRuntime.ensureThread({
+          threadId: secondThreadId,
+          modelSelection: modelSelection("openai/gpt-5.4"),
+          runtimePolicy,
+        });
+        yield* startTurn(
+          secondRuntime,
+          secondThread,
+          "openai/gpt-5.4",
+          [],
+          "Second session",
+          undefined,
+          1,
+          secondThreadId,
+        );
+        yield* secondFake.takeRequest("prompt");
+        assert.equal(
+          secondFake.allRequests().filter((request) => request["type"] === "get_available_models")
+            .length,
+          0,
+        );
+        assert.deepInclude(
+          secondFake.allRequests().find((request) => request["type"] === "set_model"),
+          { provider: "openai", modelId: "gpt-5.4" },
+        );
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
 });
 
 describe("PiRpc framing", () => {
