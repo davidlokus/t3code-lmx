@@ -7,8 +7,11 @@ import {
   userInputRequestQuestions,
 } from "@t3tools/client-runtime/work-log/user-input";
 import {
+  AuthOrchestrationOperateScope,
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
   type EnvironmentId,
+  type OrchestrationV2PlanStep,
+  type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -52,13 +55,23 @@ import {
 import { Button, InlineButton } from "../ui/button";
 import { Badge } from "~/components/ui/badge";
 import { observeResize } from "../../lib/observeResize";
-import { useThreadShell } from "../../state/entities";
+import { useQuietThreadProjection, useThreadShell } from "../../state/entities";
+// fork:
+import { useEnvironmentProviders } from "../../state/environments";
+// fork:
+import { serverEnvironment } from "../../state/server";
+// fork:
+import { useEnvironmentScope } from "../../state/session";
+// fork:
+import { useAtomCommand } from "../../state/use-atom-command";
+// fork:
+import { toastManager } from "~/components/ui/toast";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { environmentPresentations } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useLinkedEnvironments } from "../../state/peerLinks";
-import { useEnvironmentQuerySelector } from "../../state/query";
+import { useEnvironmentQuery, useEnvironmentQuerySelector } from "../../state/query";
 import { workEntryDisplayLabel, workEntryReadOutput } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "~/i18n/messages";
@@ -97,6 +110,7 @@ import { OmpDiagnosticsCountBadge, OmpWebReadLink } from "~/fork/timeline/OmpToo
 import { QuestionAnswerCard } from "~/fork/timeline/QuestionAnswerCard";
 // fork:
 import { TodoTimelineCard } from "~/fork/timeline/TodoTimelineCard";
+import { DEFAULT_OMP_TODO_PHASE_NAME, stepsToOmpTodoPhases } from "~/fork/timeline/ompLiveUi.logic";
 import { ReasoningCollapsedLabel, ReasoningTraceRail } from "~/fork/timeline/ReasoningTimelineView";
 
 const NO_TARGET_ENVIRONMENT = Atom.make(null);
@@ -277,6 +291,83 @@ const toolCallExpandedBodyClassName =
 
 const stopRowToggle = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
+// fork: write-back for the newest todo snapshot of a live omp session. Every other row passes a
+// null query, so a non-omp thread, a history snapshot or a read-only viewer adds no RPC at all.
+function useOmpTodoStepToggle(input: {
+  readonly steps: ReadonlyArray<OrchestrationV2PlanStep> | null;
+  readonly threadRef: ScopedThreadRef | null;
+  readonly enabled: boolean;
+}): {
+  readonly onToggleStep: ((stepId: string) => Promise<boolean>) | undefined;
+  readonly savingStepId: string | null;
+} {
+  const gt = useGT();
+  const m = useMessages();
+  const [savingStepId, setSavingStepId] = useState<string | null>(null);
+  const environmentId = input.threadRef?.environmentId ?? null;
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const providersByEnvironment = useEnvironmentProviders();
+  const projection = useQuietThreadProjection(input.enabled ? input.threadRef : null);
+  const providerInstanceId = projection?.projection.thread.modelSelection.instanceId ?? null;
+  const provider =
+    providerInstanceId === null
+      ? undefined
+      : (environmentId === null ? undefined : providersByEnvironment.get(environmentId))?.find(
+          (entry) => entry.instanceId === providerInstanceId,
+        );
+  const isOmpThread = provider?.driver === "omp";
+  const capabilities = useEnvironmentQuery(
+    input.enabled && canOperate && isOmpThread && input.threadRef !== null
+      ? serverEnvironment.ompCapabilities({
+          environmentId: input.threadRef.environmentId,
+          input: { threadId: input.threadRef.threadId },
+        })
+      : null,
+    m,
+  ).data;
+  const setTodos = useAtomCommand(serverEnvironment.ompSetTodos, { reportFailure: false });
+  const canWrite =
+    input.enabled &&
+    isOmpThread &&
+    canOperate &&
+    input.steps !== null &&
+    input.threadRef !== null &&
+    capabilities?.available === true &&
+    capabilities.capabilities.setTodos;
+
+  if (!canWrite || input.steps === null || input.threadRef === null) {
+    return { onToggleStep: undefined, savingStepId };
+  }
+  const { steps, threadRef } = input;
+  return {
+    savingStepId,
+    onToggleStep: async (stepId: string) => {
+      setSavingStepId(stepId);
+      const result = await setTodos({
+        environmentId: threadRef.environmentId,
+        input: {
+          threadId: threadRef.threadId,
+          phases: stepsToOmpTodoPhases(steps, stepId, DEFAULT_OMP_TODO_PHASE_NAME),
+        },
+      });
+      setSavingStepId(null);
+      if (result._tag === "Failure") {
+        toastManager.add({ type: "error", title: gt`Could not update the task list` });
+        return false;
+      }
+      if (!result.value.ok) {
+        toastManager.add({
+          type: "error",
+          title: gt`Could not update the task list`,
+          ...(result.value.error === undefined ? {} : { description: result.value.error }),
+        });
+        return false;
+      }
+      return true;
+    },
+  };
+}
+
 export function ReasoningTraceContent({ entries }: { entries: ReadonlyArray<TimelineWorkEntry> }) {
   const ctx = use(TimelineRowCtx);
   const { isWorking, latestRunId } = use(TimelineRowActivityCtx);
@@ -436,6 +527,12 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     return observeResize(label, measure);
   }, [labelOnly, expanded, previewText]);
   const wrapLabel = expanded && labelOnly;
+  // fork: the newest snapshot of a live omp session can write statuses back.
+  const ompTodoToggle = useOmpTodoStepToggle({
+    steps: item?.type === "todo_list" ? item.steps : null,
+    threadRef: ctx.threadRef,
+    enabled: props.isLatestTodo === true && ctx.threadRef !== null,
+  });
   const pendingApproval =
     item?.type === "approval_request" ? ctx.pendingApprovals.get(item.requestId) : undefined;
   if (pendingApproval) return <TimelinePendingApprovalRow approval={pendingApproval} />;
@@ -450,6 +547,8 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         defaultExpanded={props.isLatestTodo === true}
         workEntryId={workEntry.id}
         visibility={workEntry.projectedItem?.visibility}
+        onToggleStep={ompTodoToggle.onToggleStep}
+        savingStepId={ompTodoToggle.savingStepId}
       />
     );
   }

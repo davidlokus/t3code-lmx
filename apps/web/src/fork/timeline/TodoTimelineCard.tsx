@@ -53,31 +53,76 @@ function groupTodoSteps(
   return groups;
 }
 
-function TodoStepRow({ step, label }: TodoStepEntry) {
+function TodoStepRow({
+  step,
+  label,
+  onToggleStep,
+  saving,
+}: TodoStepEntry & {
+  readonly onToggleStep?: ((stepId: string) => Promise<boolean> | void) | undefined;
+  readonly saving?: boolean | undefined;
+}) {
   const gt = useGT();
-  const statusText =
-    step.status === "completed"
-      ? gt`Completed`
-      : step.status === "running"
-        ? gt`Running`
-        : gt`Pending`;
+  // Keyed to the status it was derived from, so a newer snapshot retires the preview on its own.
+  const [preview, setPreview] = useState<{
+    readonly stepId: string;
+    readonly from: OrchestrationV2PlanStep["status"];
+    readonly completed: boolean;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const completed =
+    preview !== null && preview.stepId === step.id && preview.from === step.status
+      ? preview.completed
+      : step.status === "completed";
+  const statusText = completed
+    ? gt`Completed`
+    : step.status === "running"
+      ? gt`Running`
+      : gt`Pending`;
   const duration = formatSlowToolDuration(step.durationMs);
+  const icon = completed ? (
+    <CircleCheckIcon aria-hidden className="size-3.5 text-success" />
+  ) : step.status === "running" ? (
+    <CircleDotIcon aria-hidden className="size-3.5 text-info" />
+  ) : (
+    <CircleIcon aria-hidden className="size-3.5 text-icon-muted" />
+  );
+
+  const toggle = async () => {
+    if (onToggleStep === undefined || busy) return;
+    setPreview({ stepId: step.id, from: step.status, completed: !completed });
+    setBusy(true);
+    try {
+      if ((await onToggleStep(step.id)) === false) setPreview(null);
+    } catch {
+      setPreview(null);
+    }
+    setBusy(false);
+  };
+
   return (
     <li className="flex items-start gap-2 text-xs leading-relaxed">
-      <span className="mt-px flex shrink-0 items-center">
-        {step.status === "completed" ? (
-          <CircleCheckIcon aria-hidden className="size-3.5 text-success" />
-        ) : step.status === "running" ? (
-          <CircleDotIcon aria-hidden className="size-3.5 text-info" />
-        ) : (
-          <CircleIcon aria-hidden className="size-3.5 text-icon-muted" />
-        )}
-      </span>
+      {onToggleStep ? (
+        <button
+          type="button"
+          aria-pressed={completed}
+          aria-label={
+            completed ? gt`Mark ${{ label }} as pending` : gt`Mark ${{ label }} as complete`
+          }
+          disabled={saving === true || busy}
+          onClick={() => void toggle()}
+          className="mt-px flex shrink-0 items-center rounded-sm p-0.5 transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
+        >
+          {icon}
+        </button>
+      ) : (
+        <span className="mt-px flex shrink-0 items-center">{icon}</span>
+      )}
       <span className="sr-only">{statusText}</span>
       <span
         className={cn(
           "min-w-0 flex-1 wrap-anywhere",
-          step.status === "completed"
+          completed
             ? "text-muted-foreground"
             : step.status === "running"
               ? "font-medium text-foreground"
@@ -96,9 +141,14 @@ function TodoStepRow({ step, label }: TodoStepEntry) {
 export function TodoStepList({
   steps,
   explanation,
+  onToggleStep,
+  savingStepId,
 }: {
   readonly steps: ReadonlyArray<OrchestrationV2PlanStep>;
   readonly explanation?: string | undefined;
+  /** Absent keeps the list read-only, as an older snapshot or a non-omp thread always is. */
+  readonly onToggleStep?: ((stepId: string) => Promise<boolean> | void) | undefined;
+  readonly savingStepId?: string | null | undefined;
 }) {
   if (steps.length === 0) {
     return (
@@ -121,7 +171,13 @@ export function TodoStepList({
           ) : null}
           <ul className="space-y-1">
             {group.entries.map((entry) => (
-              <TodoStepRow key={entry.step.id} step={entry.step} label={entry.label} />
+              <TodoStepRow
+                key={entry.step.id}
+                step={entry.step}
+                label={entry.label}
+                onToggleStep={onToggleStep}
+                saving={savingStepId === entry.step.id}
+              />
             ))}
           </ul>
         </div>
@@ -138,6 +194,8 @@ export function TodoTimelineCard({
   defaultExpanded,
   workEntryId,
   visibility,
+  onToggleStep,
+  savingStepId,
 }: {
   readonly steps: ReadonlyArray<OrchestrationV2PlanStep>;
   readonly explanation?: string | undefined;
@@ -147,6 +205,8 @@ export function TodoTimelineCard({
   readonly defaultExpanded: boolean;
   readonly workEntryId?: string | undefined;
   readonly visibility?: string | undefined;
+  readonly onToggleStep?: ((stepId: string) => Promise<boolean> | void) | undefined;
+  readonly savingStepId?: string | null | undefined;
 }) {
   const gt = useGT();
   const [choice, setChoice] = useState<{ defaultExpanded: boolean; open: boolean } | null>(null);
@@ -239,7 +299,12 @@ export function TodoTimelineCard({
         />
       </div>
       <div className="mt-2.5">
-        <TodoStepList steps={steps} explanation={explanation} />
+        <TodoStepList
+          steps={steps}
+          explanation={explanation}
+          onToggleStep={onToggleStep}
+          savingStepId={savingStepId}
+        />
       </div>
     </section>
   );

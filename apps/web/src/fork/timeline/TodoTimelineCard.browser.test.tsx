@@ -1,5 +1,5 @@
 import type { OrchestrationV2PlanStep } from "@t3tools/contracts";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 import { render } from "../../../test/render";
@@ -140,4 +140,139 @@ it("auto-collapses a previously latest snapshot when a newer todo snapshot arriv
 
   await expect.element(screen.getByText("Tasks")).not.toBeInTheDocument();
   await expect.element(screen.getByRole("button")).toHaveAttribute("aria-expanded", "false");
+});
+it("keeps the optimistic preview when the write succeeds", async () => {
+  const toggled: string[] = [];
+  await using screen = await render(
+    <TodoStepList
+      steps={[
+        step("1", "Install dependencies", "pending"),
+        step("2", "Wire the parser", "running"),
+      ]}
+      onToggleStep={async (stepId) => {
+        toggled.push(stepId);
+        return true;
+      }}
+    />,
+  );
+
+  const pending = screen.getByRole("button", { name: "Mark Install dependencies as complete" });
+  await expect.element(pending).toHaveAttribute("aria-pressed", "false");
+  await pending.click();
+
+  await expect
+    .element(screen.getByRole("button", { name: "Mark Install dependencies as pending" }))
+    .toHaveAttribute("aria-pressed", "true");
+  expect(toggled).toEqual(["1"]);
+  // A running step keeps its own affordance and is never toggled by the first click.
+  await expect
+    .element(screen.getByRole("button", { name: "Mark Wire the parser as complete" }))
+    .toHaveAttribute("aria-pressed", "false");
+});
+
+it("previews a toggle while the write is in flight and rolls it back when the write fails", async () => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await using screen = await render(
+    <TodoStepList
+      steps={[step("1", "Install dependencies", "pending")]}
+      onToggleStep={async () => {
+        await gate;
+        return false;
+      }}
+    />,
+  );
+
+  await screen.getByRole("button", { name: "Mark Install dependencies as complete" }).click();
+  const optimistic = screen.getByRole("button", { name: "Mark Install dependencies as pending" });
+  await expect.element(optimistic).toHaveAttribute("aria-pressed", "true");
+
+  release();
+  await expect
+    .element(screen.getByRole("button", { name: "Mark Install dependencies as complete" }))
+    .toHaveAttribute("aria-pressed", "false");
+});
+
+it("rolls the preview back when the write rejects", async () => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await using screen = await render(
+    <TodoStepList
+      steps={[step("1", "Install dependencies", "pending")]}
+      onToggleStep={async () => {
+        await gate;
+        throw new Error("offline");
+      }}
+    />,
+  );
+
+  await screen.getByRole("button", { name: "Mark Install dependencies as complete" }).click();
+  await expect
+    .element(screen.getByRole("button", { name: "Mark Install dependencies as pending" }))
+    .toHaveAttribute("aria-pressed", "true");
+
+  release();
+  await expect
+    .element(screen.getByRole("button", { name: "Mark Install dependencies as complete" }))
+    .toHaveAttribute("aria-pressed", "false");
+});
+
+it("retires the preview once a newer snapshot reports a different status", async () => {
+  await using screen = await render(
+    <TodoStepList
+      steps={[step("1", "Install dependencies", "pending")]}
+      onToggleStep={async () => true}
+    />,
+  );
+
+  await screen.getByRole("button", { name: "Mark Install dependencies as complete" }).click();
+  await expect
+    .element(screen.getByRole("button", { name: "Mark Install dependencies as pending" }))
+    .toHaveAttribute("aria-pressed", "true");
+
+  // The server moves the step on its own, so the preview derived from `pending` must not win.
+  await screen.rerender(
+    <TodoStepList
+      steps={[step("1", "Install dependencies", "running")]}
+      onToggleStep={async () => true}
+    />,
+  );
+  await expect
+    .element(screen.getByRole("button", { name: "Mark Install dependencies as complete" }))
+    .toHaveAttribute("aria-pressed", "false");
+  await vi.waitFor(() => {
+    expect(screen.getByText("Running")).toBeInTheDocument();
+  });
+});
+
+it("renders no toggle buttons when no write-back callback is given", async () => {
+  await using screen = await render(
+    <TodoStepList
+      steps={[
+        step("1", "Install dependencies", "pending"),
+        step("2", "Wire the parser", "running"),
+      ]}
+    />,
+  );
+
+  await expect.element(screen.getByText("Install dependencies")).toBeVisible();
+  await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
+});
+
+it("disables the step being saved", async () => {
+  await using screen = await render(
+    <TodoStepList
+      steps={[step("1", "Install dependencies", "pending")]}
+      onToggleStep={async () => true}
+      savingStepId="1"
+    />,
+  );
+
+  await expect
+    .element(screen.getByRole("button", { name: "Mark Install dependencies as complete" }))
+    .toBeDisabled();
 });

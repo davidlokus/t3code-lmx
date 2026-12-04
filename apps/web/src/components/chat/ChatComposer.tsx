@@ -19,6 +19,8 @@ import { useRightPanelStore } from "~/rightPanelStore";
 // fork: T3 Lab composer footer context/session telemetry ring + popover
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { ComposerTelemetryControl } from "~/fork/telemetry/ComposerTelemetryControl";
+// fork: omp /btw side questions
+import { OmpBtwControl } from "~/fork/timeline/OmpBtwControl";
 import {
   importPastedComposerText,
   type PastedComposerClipboard,
@@ -1044,6 +1046,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     lockedInstanceId:
       activeThread?.runtime?.providerInstanceId ?? activeThreadModelSelection?.instanceId,
   });
+  // fork: the thread's own provider instance decides whether omp's /btw control belongs here.
+  const isOmpBtwThread =
+    providerInstanceEntries.find(
+      (entry) =>
+        entry.instanceId ===
+        (activeThread?.runtime?.providerInstanceId ?? activeThreadModelSelection?.instanceId),
+    )?.driverKind === "omp";
   const noProviderAvailable =
     selectedProviderEntry === undefined && multipleModelSelections === null;
   const providerCatalogPending = noProviderAvailable && !providerCatalogKnown;
@@ -4303,6 +4312,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {composerControls}
                   </div>
+                  {/* fork: omp /btw side questions; a non-omp thread renders nothing. */}
+                  <OmpBtwControl
+                    environmentId={environmentId}
+                    threadId={routeKind === "server" ? routeThreadRef.threadId : null}
+                    isOmpThread={isOmpBtwThread}
+                  />
                   {/* fork: toggleable composer context, speed, and account quota floating indicators */}
                   {!dictationTakesFooter ? (
                     <ComposerTelemetryControl

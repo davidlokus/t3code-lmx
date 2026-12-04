@@ -303,6 +303,8 @@ import {
   useEnvironments,
   usePrimaryEnvironment,
 } from "../state/environments";
+// fork: omp long-running goal strip
+import { OmpGoalStrip } from "~/fork/timeline/OmpGoalStrip";
 import {
   resolveThreadDetailRef,
   useEnvironmentSupportsServerBrowser,
@@ -1499,6 +1501,15 @@ export default function ChatView(props: ChatViewProps) {
     activeProject?.id ?? null,
   );
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
+  // fork: the thread's own provider, not the composer's draft selection, decides omp live controls.
+  const ompGoalEnvironmentId = activeThread?.environmentId;
+  const ompGoalInstanceId = activeThread?.modelSelection.instanceId;
+  const isOmpGoalThread =
+    ompGoalEnvironmentId !== undefined &&
+    ompGoalInstanceId !== undefined &&
+    (providersByEnvironment.get(ompGoalEnvironmentId) ?? EMPTY_PROVIDERS).some(
+      (entry) => entry.instanceId === ompGoalInstanceId && entry.driver === "omp",
+    );
   const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
     candidateInstanceIds: [
@@ -3772,6 +3783,12 @@ export default function ChatView(props: ChatViewProps) {
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
+                {/* fork: omp long-running goal progress; a non-omp thread renders nothing. */}
+                <OmpGoalStrip
+                  environmentId={activeThread.environmentId}
+                  threadId={activeThread.id}
+                  isOmpThread={isOmpGoalThread}
+                />
                 <ThreadTimeline
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
