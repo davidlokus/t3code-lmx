@@ -127,7 +127,7 @@ describe("omp outbound frames", () => {
     "drops late tool progress across the $type boundary",
     (boundary) => {
       const translator = makeOmpTranslator();
-      const call = { toolName: "task", toolCallId: "call-task" };
+      const call = { toolName: "bash", toolCallId: "call-task" };
       const start = { ...call, type: "tool_execution_start" };
       const end = { ...call, type: "tool_execution_end", result: { details: { results: [] } } };
       const update = { ...call, type: "tool_execution_update" };
@@ -174,7 +174,7 @@ describe("omp outbound frames", () => {
     const notAsync = { ...message, message: { ...message.message, customType: "something-else" } };
     expect(outbound(translator, notAsync)).toEqual([notAsync]);
     expect(outbound(translator, wait, message, message)).toEqual([
-      wait,
+      expect.objectContaining({ type: "t3.tool_item_projection", toolCallId: "wait-1" }),
       expect.objectContaining({
         type: "t3.subagent_update",
         taskKey: "first",
@@ -788,6 +788,139 @@ describe("omp session headers", () => {
   });
 });
 
+describe("omp rich tool projections", () => {
+  const endFrame = (toolName: string, result: unknown, extra: Record<string, unknown> = {}) => ({
+    type: "tool_execution_end",
+    toolName,
+    toolCallId: `${toolName}-1`,
+    result,
+    ...extra,
+  });
+
+  it("replaces a hashline edit with a file_change projection", () => {
+    const translator = makeOmpTranslator();
+    const frames = outbound(
+      translator,
+      {
+        type: "tool_execution_start",
+        toolName: "edit",
+        toolCallId: "edit-1",
+        args: { input: "*** Update File: src/a.ts" },
+      },
+      endFrame("edit", { details: { path: "src/a.ts", diff: "+a\n-b" } }),
+    );
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toMatchObject({
+      type: "t3.tool_item_projection",
+      phase: "end",
+      item: { kind: "file_change", fileName: "src/a.ts", additions: 1, deletions: 1 },
+    });
+  });
+
+  it.each([
+    ["grep", { pattern: "x" }, { details: { fileMatches: [{ path: "src/a.ts" }] } }, "file_search"],
+    ["glob", { pattern: "**/*.ts" }, { details: { files: ["src/a.ts"] } }, "file_search"],
+    [
+      "find",
+      { query: "needle" },
+      { details: { hits: [{ rel: "src/a.ts", ranges: [{ start: 4 }] }] } },
+      "file_search",
+    ],
+    [
+      "web_search",
+      { query: "omp" },
+      { details: { response: { sources: [{ url: "https://a.example" }] } } },
+      "web_search",
+    ],
+  ])("projects %s to %s", (toolName, args, result, kind) => {
+    const translator = makeOmpTranslator();
+    const frames = outbound(
+      translator,
+      { type: "tool_execution_start", toolName, toolCallId: `${toolName}-1`, args },
+      endFrame(toolName, result, { args }),
+    );
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toMatchObject({
+      type: "t3.tool_item_projection",
+      phase: "end",
+      item: { kind },
+    });
+  });
+
+  it("emits a proposed plan update for a local://PLAN.md write", () => {
+    const translator = makeOmpTranslator();
+    const frames = outbound(
+      translator,
+      endFrame("write", { details: {} }, { args: { path: "local://PLAN.md", content: "# Plan" } }),
+    );
+    expect(frames.map((frame) => frame["type"])).toEqual([
+      "t3.tool_item_projection",
+      "t3.proposed_plan_update",
+    ]);
+    expect(frames[1]).toMatchObject({ markdown: "# Plan", sourcePath: "local://PLAN.md" });
+  });
+
+  it("suppresses a successful todo mutation but keeps failures and view calls", () => {
+    const translator = makeOmpTranslator();
+    const phases = {
+      details: { phases: [{ name: "P", tasks: [{ content: "a", status: "pending" }] }] },
+    };
+    const ok = outbound(translator, endFrame("todo", phases, { args: { op: "init" } }));
+    expect(ok.map((frame) => frame["type"])).toEqual(["t3.todo_list_update"]);
+    const failed = outbound(
+      translator,
+      endFrame("todo", phases, { args: { op: "init" }, isError: true }),
+    );
+    expect(failed[0]).toMatchObject({ type: "tool_execution_end", isError: true });
+    const view = outbound(translator, endFrame("todo", phases, { args: { op: "view" } }));
+    expect(view[0]).toMatchObject({ type: "tool_execution_end" });
+  });
+
+  it("keeps a failed task and a failed ask visible", () => {
+    const translator = makeOmpTranslator();
+    const failedTask = outbound(
+      translator,
+      endFrame(
+        "task",
+        { details: { results: [{ id: "S", agent: "explore", task: "t" }] } },
+        { isError: true },
+      ),
+    );
+    expect(failedTask[0]).toMatchObject({ type: "tool_execution_end", isError: true });
+    const failedAsk = outbound(translator, endFrame("ask", { details: {} }, { isError: true }));
+    expect(failedAsk).toHaveLength(1);
+    expect(failedAsk[0]).toMatchObject({ type: "tool_execution_end", isError: true });
+  });
+
+  it("hides a resolved ask behind its dialog and keeps an unresolved one", () => {
+    const translator = makeOmpTranslator();
+    const dialog = {
+      type: "extension_ui_request",
+      id: "dialog",
+      method: "ask",
+      questions: [{ id: "db", question: "Which database?", options: [{ label: "SQLite" }] }],
+    };
+    outbound(translator, dialog);
+    translator.toOmp({ type: "extension_ui_response", id: "dialog", answers: { db: "SQLite" } });
+    expect(outbound(translator, endFrame("ask", { details: {} }))).toEqual([]);
+
+    const other = makeOmpTranslator();
+    expect(outbound(other, endFrame("ask", { details: {} }))).toHaveLength(1);
+  });
+
+  it("rejects a late update for a call that already ended", () => {
+    const translator = makeOmpTranslator();
+    const call = { toolName: "grep", toolCallId: "grep-late" };
+    outbound(translator, {
+      ...call,
+      type: "tool_execution_end",
+      args: { pattern: "x" },
+      result: { details: { fileMatches: [] } },
+    });
+    expect(outbound(translator, { ...call, type: "tool_execution_update" })).toEqual([]);
+  });
+});
+
 describe("omp orchestration routing", () => {
   const ask = {
     type: "extension_ui_request",
@@ -804,7 +937,7 @@ describe("omp orchestration routing", () => {
   };
   const reply = { type: "extension_ui_response", id: "dialog" };
 
-  it("keeps raw task results alongside the native subagent rows", () => {
+  it("hides the raw task row once a native subagent card carries the result", () => {
     const translator = makeOmpTranslator();
     const task = {
       type: "tool_execution_end",
@@ -821,7 +954,6 @@ describe("omp orchestration routing", () => {
     expect(translator.fromOmp(task)).toMatchObject({
       replies: [],
       frames: [
-        task,
         {
           type: "t3.subagent_update",
           taskKey: "Scout",
@@ -830,6 +962,7 @@ describe("omp orchestration routing", () => {
         },
       ],
     });
+    // Nothing new to show the second time, so the raw row stays visible rather than vanishing.
     expect(translator.fromOmp(task)).toEqual({ replies: [], frames: [task] });
   });
 

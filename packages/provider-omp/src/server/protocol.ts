@@ -19,6 +19,7 @@ import {
   type OmpAskRequest,
   type OmpFormRequest,
 } from "./orchestration.ts";
+import { OmpToolProjector } from "./toolProjection.ts";
 
 /** omp's approval prompt title: `Allow tool: <name>`, then one detail line per input. */
 const APPROVAL_TITLE = /^Allow tool: ([^\n]+)(?:\n([\s\S]*))?$/;
@@ -116,6 +117,11 @@ export function makeOmpTranslator(): OmpTranslator {
   const formRequests = new Map<string, OmpFormRequest>();
   const subagents = new OmpSubagentTracker();
   const endedToolCalls = new Set<string>();
+  const projector = new OmpToolProjector();
+  // fork: a bare shell tool only hides once its structured replacement is known to exist.
+  const taskCallsWithSubagents = new Set<string>();
+  const pendingAskDialogs = new Set<string>();
+  let resolvedAskDialog = false;
   const MAX_ENDED_TOOL_CALLS = 4_096;
   const rememberEndedToolCall = (toolCallId: string): void => {
     if (endedToolCalls.has(toolCallId)) return;
@@ -208,10 +214,14 @@ export function makeOmpTranslator(): OmpTranslator {
       // The yield settles a turn (see agent_end); omp's quiescence frame would settle it twice.
       case "session_settled":
         emittedErrorNotices.clear();
+        resolvedAskDialog = false;
+        pendingAskDialogs.clear();
         return frames();
       case "agent_start":
         agentRunning = true;
         emittedErrorNotices.clear();
+        resolvedAskDialog = false;
+        pendingAskDialogs.clear();
         return frames(frame);
       case "agent_end": {
         if (!settled(frame)) return frames(frame);
@@ -260,21 +270,47 @@ export function makeOmpTranslator(): OmpTranslator {
       case "subagent_lifecycle":
       case "subagent_progress": {
         const update = subagents.fromSubscription(frame);
+        const owner = recordString(frame["payload"], "parentToolCallId");
+        if (update !== undefined && owner !== undefined) taskCallsWithSubagents.add(owner);
         return update === undefined ? frames() : frames(update);
+      }
+      case "tool_execution_start": {
+        const projection = projector.onToolStart(frame);
+        return projection.suppressRaw
+          ? frames(...projection.frames)
+          : frames(frame, ...projection.frames);
       }
       case "tool_execution_update": {
         const toolCallId = recordString(frame, "toolCallId");
-        return toolCallId !== undefined && endedToolCalls.has(toolCallId)
-          ? frames()
-          : frames(frame);
+        if (toolCallId !== undefined && endedToolCalls.has(toolCallId)) return frames();
+        // bash updates stay raw so the adapter keeps streaming deltas into CommandOutputHub.
+        const projection = projector.onToolUpdate(frame);
+        return projection.suppressRaw
+          ? frames(...projection.frames)
+          : frames(frame, ...projection.frames);
       }
       case "tool_execution_end": {
         const toolCallId = recordString(frame, "toolCallId");
         if (toolCallId !== undefined) rememberEndedToolCall(toolCallId);
-        if (frame["toolName"] === "task") return frames(frame, ...subagents.fromTaskResult(frame));
-        if (frame["toolName"] === "wait") return frames(frame, ...subagents.fromWaitResult(frame));
+        const toolName = frame["toolName"];
         const todo = projectOmpTodoWrite(frame);
-        return todo === undefined ? frames(frame) : frames(frame, todo);
+        const subagentUpdates =
+          toolName === "task"
+            ? subagents.fromTaskResult(frame)
+            : toolName === "wait"
+              ? subagents.fromWaitResult(frame)
+              : [];
+        const projection = projector.onToolEnd(frame, {
+          projectedTodo: todo !== undefined,
+          projectedSubagent:
+            subagentUpdates.length > 0 ||
+            (toolCallId !== undefined && taskCallsWithSubagents.has(toolCallId)),
+          resolvedAskDialog,
+        });
+        const structured = [...(todo === undefined ? [] : [todo]), ...subagentUpdates];
+        return projection.suppressRaw
+          ? frames(...projection.frames, ...structured)
+          : frames(frame, ...projection.frames, ...structured);
       }
       case "extension_ui_request": {
         const method = frame["method"];
@@ -298,11 +334,13 @@ export function makeOmpTranslator(): OmpTranslator {
           const request = parseOmpAskRequest(frame);
           if (request === undefined) return refuseDialog(method, id, false);
           askRequests.set(id, request);
+          pendingAskDialogs.add(id);
           return frames({ ...prompt, questions: request.questions });
         }
         const request = parseOmpFormRequest(frame);
         if (request === undefined) return refuseDialog(method, id, false);
         formRequests.set(id, request);
+        pendingAskDialogs.add(id);
         return frames({ ...prompt, questions: request.questions });
       }
       case "response":
@@ -443,6 +481,7 @@ export function makeOmpTranslator(): OmpTranslator {
         const dialog = askRequests.get(id) ?? formRequests.get(id);
         if (dialog !== undefined) {
           clearPendingUiRequest(id);
+          if (pendingAskDialogs.delete(id)) resolvedAskDialog = true;
           const response = { type: "extension_ui_response", id };
           if (record["cancelled"] === true) return { ...response, cancelled: true };
           const encoded =

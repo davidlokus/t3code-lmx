@@ -8075,6 +8075,288 @@ describe("PiAdapterV2", () => {
   );
 });
 
+describe("Pi dialect tool projections", () => {
+  const openTurn = Effect.fnUntraced(function* () {
+    const fake = yield* makeFakePi;
+    const { runtime, takeEvent } = yield* openRuntime(fake);
+    const providerThread = yield* runtime.ensureThread({
+      threadId: THREAD_ID,
+      modelSelection: modelSelection("default"),
+      runtimePolicy,
+    });
+    yield* startTurn(runtime, providerThread);
+    yield* fake.takeRequest("prompt");
+    yield* fake.emit({ type: "agent_start" });
+    const takeToolItem = (toolCallId: string) =>
+      takeEvent(
+        (event) =>
+          event.type === "turn_item.updated" &&
+          event.turnItem.nativeItemRef?.nativeId === toolCallId,
+      );
+    return { fake, takeEvent, takeToolItem };
+  });
+
+  const projection = (
+    toolCallId: string,
+    phase: "start" | "update" | "end",
+    item: PiRpcRecord,
+    extra: PiRpcRecord = {},
+  ): PiRpcRecord => ({
+    type: "t3.tool_item_projection",
+    phase,
+    toolCallId,
+    toolName: "dialect_tool",
+    isError: false,
+    item,
+    ...extra,
+  });
+
+  it.effect("projects a normalized file_change with its diff and per-file changes", () =>
+    Effect.gen(function* () {
+      const { fake, takeEvent, takeToolItem } = yield* openTurn();
+      yield* fake.emit(
+        projection("call-edit", "end", {
+          kind: "file_change",
+          title: "patch a",
+          fileName: "src/a.ts",
+          additions: 2,
+          deletions: 1,
+          diffStr: "+a\n-b",
+          changes: [{ operation: "update", path: "src/a.ts" }],
+        }),
+      );
+      const node = yield* takeEvent(
+        (event) =>
+          event.type === "node.updated" && event.node.nativeItemRef?.nativeId === "call-edit",
+      );
+      const event = yield* takeToolItem("call-edit");
+      if (
+        node.type !== "node.updated" ||
+        event.type !== "turn_item.updated" ||
+        event.turnItem.type !== "file_change"
+      )
+        return yield* Effect.die("Expected a file_change item");
+      assert.equal(node.node.kind, "tool_call");
+      assert.equal(node.node.status, "completed");
+      assert.equal(event.turnItem.title, "patch a");
+      assert.equal(event.turnItem.fileName, "src/a.ts");
+      assert.equal(event.turnItem.additions, 2);
+      assert.equal(event.turnItem.deletions, 1);
+      assert.equal(event.turnItem.diffStr, "+a\n-b");
+      assert.deepEqual(event.turnItem.changes, [{ operation: "update", path: "src/a.ts" }]);
+      assert.equal(event.turnItem.status, "completed");
+      assert.isNotNull(event.turnItem.completedAt);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("projects a normalized file_search with its pattern and results", () =>
+    Effect.gen(function* () {
+      const { fake, takeToolItem } = yield* openTurn();
+      yield* fake.emit(
+        projection("call-grep", "end", {
+          kind: "file_search",
+          title: "grep x",
+          pattern: "x",
+          results: [
+            { fileName: "src/a.ts", line: 3, preview: "const x" },
+            { fileName: "src/b.ts" },
+          ],
+        }),
+      );
+      const event = yield* takeToolItem("call-grep");
+      if (event.type !== "turn_item.updated" || event.turnItem.type !== "file_search")
+        return yield* Effect.die("Expected a file_search item");
+      assert.equal(event.turnItem.title, "grep x");
+      assert.equal(event.turnItem.pattern, "x");
+      assert.deepEqual(event.turnItem.results, [
+        { fileName: "src/a.ts", line: 3, preview: "const x" },
+        { fileName: "src/b.ts" },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("projects a normalized web_search with its patterns and sources", () =>
+    Effect.gen(function* () {
+      const { fake, takeToolItem } = yield* openTurn();
+      yield* fake.emit(
+        projection("call-web", "end", {
+          kind: "web_search",
+          title: "search omp",
+          patterns: ["omp"],
+          results: [{ title: "Docs", url: "https://a.example", snippet: "snip" }],
+        }),
+      );
+      const event = yield* takeToolItem("call-web");
+      if (event.type !== "turn_item.updated" || event.turnItem.type !== "web_search")
+        return yield* Effect.die("Expected a web_search item");
+      assert.equal(event.turnItem.title, "search omp");
+      assert.deepEqual(event.turnItem.patterns, ["omp"]);
+      assert.deepEqual(event.turnItem.results, [
+        { title: "Docs", url: "https://a.example", snippet: "snip" },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("projects a normalized command_execution with its exit code and monitor flag", () =>
+    Effect.gen(function* () {
+      const { fake, takeToolItem } = yield* openTurn();
+      yield* fake.emit(
+        projection("call-bash", "end", {
+          kind: "command_execution",
+          title: "run tests",
+          input: "pnpm test",
+          output: "ok",
+          exitCode: 0,
+          monitor: true,
+        }),
+      );
+      const event = yield* takeToolItem("call-bash");
+      if (event.type !== "turn_item.updated" || event.turnItem.type !== "command_execution")
+        return yield* Effect.die("Expected a command_execution item");
+      assert.equal(event.turnItem.title, "run tests");
+      assert.equal(event.turnItem.input, "pnpm test");
+      assert.equal(event.turnItem.output, "ok");
+      assert.equal(event.turnItem.exitCode, 0);
+      assert.isTrue(event.turnItem.monitor);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("projects a normalized dynamic_tool with its structured output", () =>
+    Effect.gen(function* () {
+      const { fake, takeToolItem } = yield* openTurn();
+      yield* fake.emit(
+        projection("call-read", "end", {
+          kind: "dynamic_tool",
+          title: "read a",
+          toolName: "read",
+          input: { path: "src/a.ts" },
+          output: {
+            content: [{ type: "text", text: "hi" }],
+            structuredContent: { ompRead: { path: "src/a.ts" } },
+          },
+        }),
+      );
+      const event = yield* takeToolItem("call-read");
+      if (event.type !== "turn_item.updated" || event.turnItem.type !== "dynamic_tool")
+        return yield* Effect.die("Expected a dynamic_tool item");
+      assert.equal(event.turnItem.title, "read a");
+      assert.equal(event.turnItem.toolName, "read");
+      assert.deepEqual(event.turnItem.input, { path: "src/a.ts" });
+      assert.deepEqual(event.turnItem.output, {
+        content: [{ type: "text", text: "hi" }],
+        structuredContent: { ompRead: { path: "src/a.ts" } },
+      });
+      assert.isUndefined(event.turnItem.viewedImagePath);
+
+      yield* fake.emit(
+        projection("call-read-img", "end", {
+          kind: "dynamic_tool",
+          title: "read screenshot",
+          toolName: "read",
+          input: { path: "docs/screenshot.png" },
+        }),
+      );
+      const imgEvent = yield* takeToolItem("call-read-img");
+      if (imgEvent.type !== "turn_item.updated" || imgEvent.turnItem.type !== "dynamic_tool")
+        return yield* Effect.die("Expected a dynamic_tool image read item");
+      assert.equal(imgEvent.turnItem.viewedImagePath, "docs/screenshot.png");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("settles a failed projection as failed", () =>
+    Effect.gen(function* () {
+      const { fake, takeToolItem } = yield* openTurn();
+      yield* fake.emit(
+        projection(
+          "call-failed",
+          "end",
+          { kind: "dynamic_tool", title: "read a", toolName: "read", input: {} },
+          { isError: true },
+        ),
+      );
+      const event = yield* takeToolItem("call-failed");
+      if (event.type !== "turn_item.updated" || event.turnItem.type !== "dynamic_tool")
+        return yield* Effect.die("Expected a failed dynamic_tool item");
+      assert.equal(event.turnItem.status, "failed");
+      assert.isNotNull(event.turnItem.completedAt);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("never lets a late projection regress a settled item", () =>
+    Effect.gen(function* () {
+      const { fake, takeEvent, takeToolItem } = yield* openTurn();
+      const item = { kind: "file_search", title: "grep x", pattern: "x", results: [] };
+      yield* fake.emit(projection("call-late", "start", item));
+      const started = yield* takeToolItem("call-late");
+      yield* fake.emit(projection("call-late", "end", item));
+      const ended = yield* takeToolItem("call-late");
+      // A dialect can still report progress after the call settled; it must not reach the timeline.
+      yield* fake.emit(projection("call-late", "update", item));
+      yield* fake.emit(projection("call-sentinel", "start", { ...item, title: "sentinel" }));
+      const next = yield* takeEvent(
+        (event) =>
+          event.type === "turn_item.updated" &&
+          (event.turnItem.nativeItemRef?.nativeId === "call-late" ||
+            event.turnItem.nativeItemRef?.nativeId === "call-sentinel"),
+      );
+      if (
+        started.type !== "turn_item.updated" ||
+        ended.type !== "turn_item.updated" ||
+        next.type !== "turn_item.updated"
+      )
+        return yield* Effect.die("Expected tool items");
+      assert.equal(started.turnItem.status, "running");
+      assert.equal(ended.turnItem.status, "completed");
+      assert.isNotNull(ended.turnItem.completedAt);
+      assert.equal(next.turnItem.nativeItemRef?.nativeId, "call-sentinel");
+      assert.equal(next.turnItem.title, "sentinel");
+      assert.equal(next.turnItem.status, "running");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("reuses one proposed plan card for every plan update in a turn", () =>
+    Effect.gen(function* () {
+      const { fake, takeEvent } = yield* openTurn();
+      const takePlanItem = () =>
+        takeEvent(
+          (event) => event.type === "turn_item.updated" && event.turnItem.type === "proposed_plan",
+        );
+      yield* fake.emit({
+        type: "t3.proposed_plan_update",
+        markdown: "# Plan\n\n- one",
+        sourcePath: "local://PLAN.md",
+      });
+      const firstPlan = yield* takeEvent((event) => event.type === "plan.updated");
+      const firstItem = yield* takePlanItem();
+      yield* fake.emit({ type: "t3.proposed_plan_update", markdown: "# Plan\n\n- two" });
+      const secondPlan = yield* takeEvent((event) => event.type === "plan.updated");
+      const secondItem = yield* takePlanItem();
+      if (
+        firstPlan.type !== "plan.updated" ||
+        firstPlan.plan.kind !== "proposed_plan" ||
+        secondPlan.type !== "plan.updated" ||
+        secondPlan.plan.kind !== "proposed_plan" ||
+        firstItem.type !== "turn_item.updated" ||
+        firstItem.turnItem.type !== "proposed_plan" ||
+        secondItem.type !== "turn_item.updated" ||
+        secondItem.turnItem.type !== "proposed_plan"
+      )
+        return yield* Effect.die("Expected proposed plan events");
+      assert.equal(firstPlan.plan.status, "active");
+      assert.equal(firstPlan.plan.markdown, "# Plan\n\n- one");
+      assert.equal(secondPlan.plan.id, firstPlan.plan.id);
+      assert.equal(secondPlan.plan.markdown, "# Plan\n\n- two");
+      assert.equal(firstItem.turnItem.planId, firstPlan.plan.id);
+      assert.equal(secondItem.turnItem.planId, firstPlan.plan.id);
+      assert.equal(secondItem.turnItem.markdown, "# Plan\n\n- two");
+      assert.isFalse(secondItem.turnItem.streaming);
+      // One card per turn: the second update lands on the same item instead of adding another.
+      assert.equal(secondItem.turnItem.id, firstItem.turnItem.id);
+      assert.isNull(secondItem.turnItem.nativeItemRef);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
 describe("PiRpc framing", () => {
   it.effect("reassembles records and warns when dropping oversized records", () => {
     const warnings: Array<ReadonlyArray<unknown>> = [];
