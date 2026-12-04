@@ -18,6 +18,11 @@ import { beginAcpMockPrompt } from "./acpMockCancellationState.ts";
 
 const requestLogPath = process.env.T3_ACP_REQUEST_LOG_PATH;
 const antigravityProfile = process.env.T3_ACP_ANTIGRAVITY === "1";
+// fork: AntigravityDriver health checks probe `agy usage --json`; exit instead of entering ACP stdio mode.
+if (antigravityProfile && process.argv[2] === "usage") {
+  process.stderr.write("Error: Please sign in to view account usage.\n");
+  process.exit(1);
+}
 const antigravityThoughtLevel = process.env.T3_ACP_ANTIGRAVITY_THOUGHT_LEVEL === "1";
 const antigravityResumeThoughtLevel = process.env.T3_ACP_RESUME_THOUGHT_LEVEL;
 // GitHub Copilot CLI advertises URL-shaped session mode ids.
