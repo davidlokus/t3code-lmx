@@ -36,7 +36,10 @@ const TOOLS = [
   { name: "t3_thread_list" },
 ];
 
-const stubMcpServer = (callTool?: (signal: AbortSignal | null | undefined) => Promise<unknown>) => {
+const stubMcpServer = (
+  callTool?: (signal: AbortSignal | null | undefined) => Promise<unknown>,
+  onToolsListPage?: (cursor: string | undefined) => void,
+) => {
   const calls: Array<{
     readonly method: string;
     readonly params: unknown;
@@ -57,6 +60,9 @@ const stubMcpServer = (callTool?: (signal: AbortSignal | null | undefined) => Pr
       sessionId: headers.get("mcp-session-id"),
     });
     if (body.id === undefined) return new Response(null, { status: 202 });
+    if (body.method === "tools/list") {
+      onToolsListPage?.(body.params?.cursor);
+    }
     const result =
       body.method === "tools/list"
         ? body.params?.cursor === "page-2"
@@ -384,6 +390,66 @@ describe("omp connection", () => {
         data: { agentInvoked: true },
       });
       assert.deepEqual(yield* Fiber.join(prompt), { agentInvoked: true });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("prefetches MCP tools before ready so set_host_tools sends immediately on ready", () =>
+    Effect.gen(function* () {
+      const toolsListed = Promise.withResolvers<void>();
+      const mcp = stubMcpServer(undefined, (cursor) => {
+        if (cursor === "page-2") toolsListed.resolve();
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(mcp.restore));
+      const stdout = yield* Queue.unbounded<Uint8Array>();
+      const stdin = yield* Queue.unbounded<PiRpcRecord>();
+      const spawner = ChildProcessSpawner.make(() =>
+        Effect.succeed(
+          ChildProcessSpawner.makeHandle({
+            pid: ChildProcessSpawner.ProcessId(999_999_999),
+            exitCode: Effect.never,
+            isRunning: Effect.succeed(true),
+            kill: () => Effect.void,
+            unref: Effect.succeed(Effect.void),
+            stdin: Sink.forEach((chunk: Uint8Array) =>
+              Queue.offer(stdin, decodeRecord(new TextDecoder().decode(chunk))),
+            ),
+            stdout: Stream.fromQueue(stdout),
+            stderr: Stream.empty,
+            all: Stream.empty,
+            getInputFd: () => Sink.drain,
+            getOutputFd: () => Stream.empty,
+          }),
+        ),
+      );
+      const readyNotified = yield* Deferred.make<void>();
+      yield* makeOmpRpcConnection({
+        command: "omp",
+        args: ["--mode", "rpc"],
+        cwd: undefined,
+        env: {},
+        mcpSession,
+        onReady: () => Deferred.succeed(readyNotified, undefined).pipe(Effect.asVoid),
+      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+
+      // Wait for the prefetched MCP catalog pages to complete before `ready` arrives.
+      yield* Effect.promise(() => toolsListed.promise);
+      assert.deepEqual(
+        mcp.calls.map(({ method }) => method),
+        ["initialize", "notifications/initialized", "tools/list", "tools/list"],
+      );
+      assert.isFalse(yield* Deferred.isDone(readyNotified));
+
+      yield* Queue.offer(
+        stdout,
+        new TextEncoder().encode(`${JSON.stringify({ type: "ready" })}\n`),
+      );
+      const setup = [yield* Queue.take(stdin), yield* Queue.take(stdin), yield* Queue.take(stdin)];
+      assert.sameMembers(
+        setup.map((request) => request["type"]),
+        ["set_host_tools", "set_subagent_subscription", "set_ask_dialog"],
+      );
+      yield* Deferred.await(readyNotified);
+      assert.lengthOf(mcp.calls, 4);
     }).pipe(Effect.scoped),
   );
 });

@@ -272,12 +272,18 @@ export default function DiffPanel({
   const activeThreadId = routeThreadRef?.threadId ?? null;
   const serverThread = useQuietThreadShell(routeThreadRef);
   // A new thread has no server thread yet; its draft names the checkout to diff.
+  const routeDraftThread = useComposerDraftStore((store) =>
+    routeThreadRef !== null ? store.getDraftThreadByRef(routeThreadRef) : null,
+  );
   const draftThread = useComposerDraftStore((store) =>
     routeThreadRef === null && typeof composerDraftTarget === "string"
       ? store.getDraftSession(composerDraftTarget)
       : null,
   );
-  const activeThread = serverThread ?? draftThread;
+  // fork: avoid opening a thread detail subscription while a legacy draft route has no server shell yet.
+  const routeThreadDetailRef =
+    routeDraftThread !== null && serverThread === null ? null : routeThreadRef;
+  const activeThread = serverThread ?? routeDraftThread ?? draftThread;
   const panelThreadRef =
     routeThreadRef ??
     (draftThread ? scopeThreadRef(draftThread.environmentId, draftThread.threadId) : null);
@@ -319,7 +325,7 @@ export default function DiffPanel({
   const threadFolderIsRepo = gitStatusQuery.data?.isRepo ?? true;
   // The checkout the Git scopes read: the thread's folder, or a repository the thread changed.
   // A plain folder has no history of its own, so it starts on the latest one changed.
-  const repositoryStructure = useQuietThreadProjection(routeThreadRef);
+  const repositoryStructure = useQuietThreadProjection(routeThreadDetailRef);
   const tracksFolders = (activeProject?.trackedFolders?.length ?? 0) > 0;
   const threadWorktreePath = activeThread?.worktreePath ?? null;
   // Unchanged repositories are listed too: work done outside a turn only shows in these scopes.
@@ -354,7 +360,7 @@ export default function DiffPanel({
     (threadFolderIsRepo ? null : (gitRepositories[0] ?? null));
   const gitCwd = gitRepository?.cwd ?? activeCwd;
   const isGitRepo = threadFolderIsRepo || gitRepository !== null;
-  const turnDiffSummaries = useThreadCheckpointSummaries(routeThreadRef);
+  const turnDiffSummaries = useThreadCheckpointSummaries(routeThreadDetailRef);
   const orderedTurnDiffSummaries = turnDiffSummaries.toSorted((left, right) => {
     if (left.checkpointTurnCount !== right.checkpointTurnCount) {
       return right.checkpointTurnCount - left.checkpointTurnCount;
@@ -386,7 +392,9 @@ export default function DiffPanel({
     diffSelection.kind === "branch" ||
     diffSelection.kind === "unstaged" ||
     diffSelection.kind === "commit";
-  const toolCallItems = useQuietThreadVisibleTurnItems(toolCallSelection ? routeThreadRef : null);
+  const toolCallItems = useQuietThreadVisibleTurnItems(
+    toolCallSelection ? routeThreadDetailRef : null,
+  );
   const toolCallDetail = useTurnItemDetail(
     toolCallSelection && routeThreadRef
       ? {

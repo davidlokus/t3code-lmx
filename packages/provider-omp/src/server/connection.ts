@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -15,7 +16,7 @@ import {
 } from "@t3tools/provider-pi/server/rpc";
 
 import { ompHostToolDefinitions, ompHostToolResult, ompMcpToolName } from "./hostTools.ts";
-import { makeOmpMcpClient, OmpMcpError } from "./mcpClient.ts";
+import { makeOmpMcpClient, OmpMcpError, type OmpMcpTool } from "./mcpClient.ts";
 import { makeOmpTranslator, translateOmpResponseData } from "./protocol.ts";
 
 const HOST_TOOL_SETUP_TIMEOUT = Duration.seconds(10);
@@ -24,9 +25,10 @@ const SESSION_FEATURE_TIMEOUT_MS = 5_000;
 export const makeOmpRpcConnection = Effect.fn("OmpRpc.connect")(function* (
   options: PiDialectConnectOptions & {
     readonly onCommands?: (frame: PiRpcRecord) => Effect.Effect<void>;
+    readonly onReady?: () => Effect.Effect<void>;
   },
 ) {
-  const { mcpSession, onCommands } = options;
+  const { mcpSession, onCommands, onReady } = options;
   const raw = yield* makePiRpcConnection(options);
   const scope = yield* Effect.scope;
   const translator = makeOmpTranslator();
@@ -42,17 +44,31 @@ export const makeOmpRpcConnection = Effect.fn("OmpRpc.connect")(function* (
       ? undefined
       : makeOmpMcpClient(mcpSession.endpoint, mcpSession.authorizationHeader);
 
+  // Prefetch T3's local MCP catalog while omp boots so `set_host_tools` sends as soon as `ready` arrives.
+  const prefetchedTools =
+    mcp === undefined
+      ? undefined
+      : yield* Deferred.make<ReadonlyArray<OmpMcpTool>, OmpMcpError | Cause.TimeoutError>();
+  if (mcp !== undefined && prefetchedTools !== undefined) {
+    yield* Effect.tryPromise({
+      try: async (signal) => {
+        await mcp.connect(signal);
+        return mcp.listTools(signal);
+      },
+      catch: (cause) => new OmpMcpError({ operation: "tools/list", cause }),
+    }).pipe(
+      Effect.timeout(HOST_TOOL_SETUP_TIMEOUT),
+      Effect.exit,
+      Effect.flatMap((exit) => Deferred.done(prefetchedTools, exit)),
+      Effect.forkIn(scope),
+    );
+  }
+
   // Without T3's tools the session is still usable, so a failure here only logs.
   const registerHostTools = Effect.fn("OmpRpc.registerHostTools")(
     function* () {
-      if (mcp === undefined) return;
-      const tools = yield* Effect.tryPromise({
-        try: async (signal) => {
-          await mcp.connect(signal);
-          return mcp.listTools(signal);
-        },
-        catch: (cause) => new OmpMcpError({ operation: "tools/list", cause }),
-      });
+      if (mcp === undefined || prefetchedTools === undefined) return;
+      const tools = yield* Deferred.await(prefetchedTools);
       yield* raw.request({ type: "set_host_tools", tools: ompHostToolDefinitions(tools) });
       registeredTools = new Set(tools.map((tool) => tool.name));
     },
@@ -137,6 +153,7 @@ export const makeOmpRpcConnection = Effect.fn("OmpRpc.connect")(function* (
           readyReceived = true;
           yield* initializeSessionFeatures().pipe(Effect.forkIn(scope));
           if (mcp !== undefined) yield* registerHostTools().pipe(Effect.forkIn(scope));
+          if (onReady !== undefined) yield* onReady().pipe(Effect.ignore, Effect.forkIn(scope));
         }
         return;
       case "host_tool_call": {

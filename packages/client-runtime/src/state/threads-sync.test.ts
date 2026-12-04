@@ -317,6 +317,7 @@ const makeHarness = Effect.fn("TestEnvironmentThreads.makeHarness")(function* (o
         range,
       ),
     reconcilePendingWork: historyController.reconcilePendingWork(TARGET.environmentId, THREAD_ID),
+    wakeMissingThread: historyController.wakeMissingThread(TARGET.environmentId, THREAD_ID),
     inputs,
     observed,
     latest,
@@ -1004,6 +1005,46 @@ describe("EnvironmentThreads", () => {
       const state = yield* awaitThreadState(harness.observed, (value) => value.status === "live");
       expect(Option.getOrThrow(state.data)).toEqual(BASE_PROJECTION);
       expect(yield* Ref.get(harness.loaderCalls)).toBe(3);
+    }),
+  );
+
+  it.effect("wakes a thread parked in 404 backoff immediately when wakeMissingThread fires", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        httpSnapshots: [
+          { _tag: "missing" },
+          { _tag: "missing" },
+          { _tag: "missing" },
+          { _tag: "missing" },
+          { _tag: "missing" },
+          { _tag: "missing" },
+          { _tag: "missing" },
+          { _tag: "missing" },
+          {
+            _tag: "present",
+            snapshot: { snapshotSequence: CACHED_SNAPSHOT_SEQUENCE, projection: BASE_PROJECTION },
+          },
+        ],
+      });
+      yield* awaitThreadState(harness.observed, (value) => value.status === "deleted");
+      for (const delay of [
+        "250 millis",
+        "500 millis",
+        "1 seconds",
+        "2 seconds",
+        "4 seconds",
+        "8 seconds",
+        "16 seconds",
+      ] as const) {
+        yield* TestClock.adjust(delay);
+      }
+      expect(yield* Ref.get(harness.loaderCalls)).toBe(8);
+
+      // Parked in 30s backoff after 8 misses; waking it loads immediately without advancing the clock.
+      yield* harness.wakeMissingThread;
+      const state = yield* awaitThreadState(harness.observed, (value) => value.status === "live");
+      expect(Option.getOrThrow(state.data)).toEqual(BASE_PROJECTION);
+      expect(yield* Ref.get(harness.loaderCalls)).toBe(9);
     }),
   );
 

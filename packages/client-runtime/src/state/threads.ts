@@ -526,6 +526,10 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
 
   // A 404 can arrive before the thread exists, so a miss asks HTTP again while mounted.
   let httpMisses = 0;
+  // fork: tracks whether the subscription is parked in missing-thread backoff so creation wakes it.
+  const waitingForMissing = yield* Ref.make(false);
+  // A stream defect parks the subscription until something resubscribes it.
+  const resubscribes = yield* Queue.unbounded<void>();
   const setDeleted = Effect.fn("EnvironmentThreadState.setDeleted")(function* () {
     yield* Ref.set(awaitingCompletion, false);
     yield* SubscriptionRef.set(state, {
@@ -1041,6 +1045,24 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     },
   );
 
+  // fork: interrupt missing-thread backoff sleep as soon as the thread appears on the server.
+  const wakeMissingThread = Effect.fn("EnvironmentThreadState.wakeMissingThread")(function* () {
+    const current = yield* SubscriptionRef.get(state);
+    if (Option.isSome(current.data)) return;
+    const waiting = yield* Ref.get(waitingForMissing);
+    if (!waiting && !(current.status === "deleted" && httpMisses > 0)) return;
+    httpMisses = 0;
+    yield* Ref.set(waitingForMissing, false);
+    if (current.status === "deleted") {
+      yield* SubscriptionRef.update(state, (latest) =>
+        latest.status === "deleted" && Option.isNone(latest.data)
+          ? { ...latest, status: "synchronizing" as const, error: Option.none() }
+          : latest,
+      );
+    }
+    yield* Queue.offer(resubscribes, undefined);
+  });
+
   if (Option.isSome(historyController)) {
     const scope = yield* Scope.Scope;
     const registration = yield* historyController.value.register(environmentId, threadId, {
@@ -1055,6 +1077,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           Effect.forkIn(scope),
           Effect.flatMap(Fiber.join),
         ),
+      wakeMissingThread: () => wakeMissingThread(),
     });
     yield* Effect.addFinalizer(() => historyController.value.unregister(registration));
   }
@@ -1093,8 +1116,6 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
       (yield* Ref.get(socketOnlyOpen)) && Option.isNone((yield* SubscriptionRef.get(state)).data)
     );
   });
-  // A stream defect parks the subscription until something resubscribes it.
-  const resubscribes = yield* Queue.unbounded<void>();
   // A resumed replay that dies (an event this client cannot decode) dies the same
   // way from the same cursor, so later attempts reload the full snapshot until one applies.
   const resuming = yield* Ref.make(false);
@@ -1129,6 +1150,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     subscribeDynamicWithInput(
       ORCHESTRATION_V2_WS_METHODS.subscribeThread,
       Effect.fn("EnvironmentThreadState.makeSubscribeInput")(function* (session) {
+        yield* Ref.set(waitingForMissing, false); // fork:
         yield* startAttempt;
         let current = yield* SubscriptionRef.get(state);
         // Imports can restore a deleted thread under its id. Check once per attempt
@@ -1195,9 +1217,10 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
               if (current.status !== "deleted") yield* setDeleted();
               // A 404 also means "not created yet". Only a delete event may outlive this mount.
               if (resumeCache?.owner === owner) resumeCache.snapshot = undefined;
+              yield* Ref.set(waitingForMissing, true); // fork:
               yield* Effect.sleep(
                 subscriptionRetryDelay(THREAD_SUBSCRIPTION_RETRY_DELAY, httpMisses++),
-              );
+              ).pipe(Effect.ensuring(Ref.set(waitingForMissing, false)));
               yield* Queue.offer(resubscribes, undefined);
               return yield* Effect.never;
             }
@@ -1250,7 +1273,11 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
         }),
         onExpectedFailure: Effect.fn("EnvironmentThreadState.onExpectedFailure")(function* (cause) {
           const retryOverHttp = !isAuthorizationFailure(cause) && (yield* failedSocketOnlyOpen);
-          if (!retryOverHttp) yield* setStreamError(formatThreadError(cause));
+          if (retryOverHttp) {
+            yield* Ref.set(waitingForMissing, true); // fork: allow immediate wakeup during retry sleep
+          } else {
+            yield* setStreamError(formatThreadError(cause));
+          }
         }),
         retryExpectedFailureAfter: THREAD_SUBSCRIPTION_RETRY_DELAY,
         resubscribe: Stream.merge(foregroundResubscriptions, Stream.fromQueue(resubscribes)),

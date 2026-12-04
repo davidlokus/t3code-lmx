@@ -18,12 +18,16 @@ import {
   type RuntimeMode,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -55,6 +59,9 @@ const layerTest = Layer.mergeAll(
 const INSTANCE_ID = ProviderInstanceId.make("omp");
 const THREAD_ID = ThreadId.make("thread-omp-test");
 const SESSION_ID = ProviderSessionId.make("provider-session-omp-test");
+const decodeJsonRecord = Schema.decodeSync(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+);
 
 const modelSelection = (model = "default"): ModelSelection => ({ instanceId: INSTANCE_ID, model });
 
@@ -354,6 +361,140 @@ describe("OmpAdapterV2", () => {
       );
       assert.isFalse(fake.allRequests().some((request) => request["type"] === "prompt"));
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect(
+    "defers fallback get_available_commands until ready and skips it when omp already pushed commands",
+    () =>
+      Effect.gen(function* () {
+        const makeControlled = (pushBeforeReady: boolean) =>
+          Effect.gen(function* () {
+            const stdout = yield* Queue.unbounded<Uint8Array>();
+            const requests: Array<Record<string, unknown>> = [];
+            const requestQueue = yield* Queue.unbounded<Record<string, unknown>>();
+            let buffer = "";
+            const emit = (frame: Record<string, unknown>) =>
+              Queue.offer(stdout, new TextEncoder().encode(`${JSON.stringify(frame)}\n`)).pipe(
+                Effect.asVoid,
+              );
+            const spawner = ChildProcessSpawner.make(() =>
+              Effect.succeed(
+                ChildProcessSpawner.makeHandle({
+                  pid: ChildProcessSpawner.ProcessId(999_999_999),
+                  exitCode: Effect.never,
+                  isRunning: Effect.succeed(true),
+                  kill: () => Effect.void,
+                  unref: Effect.succeed(Effect.void),
+                  stdin: Sink.forEach((chunk: Uint8Array) =>
+                    Effect.gen(function* () {
+                      buffer += new TextDecoder().decode(chunk);
+                      while (true) {
+                        const nl = buffer.indexOf("\n");
+                        if (nl === -1) return;
+                        const line = buffer.slice(0, nl);
+                        buffer = buffer.slice(nl + 1);
+                        if (line.length === 0) continue;
+                        const record = decodeJsonRecord(line);
+                        requests.push(record);
+                        yield* Queue.offer(requestQueue, record);
+                        if (typeof record["id"] === "string") {
+                          const data =
+                            record["type"] === "get_available_commands"
+                              ? { commands: [{ name: "fallback-cmd", source: "file" }] }
+                              : undefined;
+                          yield* emit({
+                            type: "response",
+                            id: record["id"],
+                            command: String(record["type"]),
+                            success: true,
+                            ...(data === undefined ? {} : { data }),
+                          });
+                        }
+                      }
+                    }),
+                  ),
+                  stdout: Stream.fromQueue(stdout),
+                  stderr: Stream.empty,
+                  all: Stream.empty,
+                  getInputFd: () => Sink.drain,
+                  getOutputFd: () => Stream.empty,
+                }),
+              ),
+            );
+            const observed = yield* Queue.unbounded<PiDiscoveredCommands>();
+            const adapter = yield* OmpAdapterV2Driver.create({
+              instanceId: INSTANCE_ID,
+              displayName: undefined,
+              enabled: true,
+              environment: [],
+              config: { ...OmpAdapterV2Driver.defaultConfig(), launchArgs: "--no-lsp" },
+              onCommands: (_cwd, catalog) => Queue.offer(observed, catalog).pipe(Effect.asVoid),
+            }).pipe(
+              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+              Effect.provideService(HostProcess.Environment, { HOME: "/fake" }),
+              Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+                offer: () => Effect.void,
+                take: Effect.never,
+              } as never),
+            );
+            yield* adapter.openSession({
+              threadId: THREAD_ID,
+              providerSessionId: SESSION_ID,
+              modelSelection: modelSelection(),
+              runtimePolicy: runtimePolicy("full-access"),
+            });
+            // Before ready arrives, no fallback get_available_commands has been sent.
+            yield* Effect.yieldNow;
+            assert.isFalse(
+              requests.some((request) => request["type"] === "get_available_commands"),
+            );
+
+            if (pushBeforeReady) {
+              yield* emit({
+                type: "available_commands_update",
+                commands: [{ name: "pushed-cmd", source: "file" }],
+              });
+              assert.deepEqual((yield* Queue.take(observed)).slashCommands, [
+                { name: "pushed-cmd" },
+              ]);
+            }
+
+            yield* emit({ type: "ready" });
+            const readyAcked = yield* Deferred.make<void>();
+            const settle = yield* Effect.gen(function* () {
+              let seen = 0;
+              while (seen < 2) {
+                const req = yield* Queue.take(requestQueue);
+                if (
+                  req["type"] === "set_subagent_subscription" ||
+                  req["type"] === "set_ask_dialog"
+                ) {
+                  seen += 1;
+                }
+              }
+              yield* Deferred.succeed(readyAcked, undefined);
+            }).pipe(Effect.forkScoped);
+            yield* Deferred.await(readyAcked);
+            yield* Fiber.join(settle);
+
+            if (pushBeforeReady) {
+              yield* Effect.yieldNow;
+              assert.isFalse(
+                requests.some((request) => request["type"] === "get_available_commands"),
+              );
+            } else {
+              assert.deepEqual((yield* Queue.take(observed)).slashCommands, [
+                { name: "fallback-cmd" },
+              ]);
+              assert.isTrue(
+                requests.some((request) => request["type"] === "get_available_commands"),
+              );
+            }
+          }).pipe(Effect.scoped);
+
+        yield* makeControlled(true);
+        yield* makeControlled(false);
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
   it.effect("holds the lease before spawning a resume and rejects duplicate launches", () =>

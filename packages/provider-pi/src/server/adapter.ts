@@ -555,6 +555,8 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
   // fork: the selected dialect owns the driver identity, including all emitted native refs.
   const dialect = options.dialect ?? PI_DIALECT;
   const PI_PROVIDER = dialect.driverKind;
+  // fork: omp enforces a 1 MiB RPC frame cap; skip repeating get_available_models once it overflows.
+  let instanceModelDiscoveryOverLimit = false;
   const providerRef = (
     nativeId: string,
     strength: "strong" | "weak" = "strong",
@@ -738,6 +740,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         driver: PI_PROVIDER,
         providerInstanceId: options.instanceId,
         status: "ready",
+        startupPhase: "launch", // fork: report real launch phase until the spawned process answers
         cwd,
         model: input.modelSelection.model,
         capabilities: dialect.capabilities, // fork:
@@ -831,6 +834,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
       let reportedSessionCostUsd = 0;
       const modelContextWindows = new Map<string, number>();
       let discoveredModels: ReadonlyArray<unknown> | null = null;
+      let discoveredModelsFreshForTurn = false; // fork: avoid re-running discovery within the same turn
       let nextPromptId = 0;
       const pendingPromptResponses: Array<PiPromptSend & { readonly id: string }> = [];
       const pendingCompactResponses: Array<{
@@ -2401,6 +2405,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         const turn = state.activeTurn;
         if (turn === null) return;
         state.activeTurn = null;
+        discoveredModelsFreshForTurn = false; // fork: allow next turn to re-discover newly added models
         const interrupted = turn.interrupted || turn.nativeAborted;
         const completedAt = yield* DateTime.now;
         yield* completeOpenStreamItems(turn);
@@ -3365,9 +3370,22 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
       );
 
       const discoverModels = Effect.fnUntraced(function* () {
+        // fork: skip get_available_models once the binary reported an RPC frame-size overflow.
+        if (instanceModelDiscoveryOverLimit) {
+          discoveredModelsFreshForTurn = true;
+          return;
+        }
         const modelsData = yield* request({ type: "get_available_models" }).pipe(
+          Effect.tapError((error) =>
+            error._tag === "PiRpcError" && /exceeded.*transport limit/i.test(error.detail ?? "")
+              ? Effect.sync(() => {
+                  instanceModelDiscoveryOverLimit = true;
+                })
+              : Effect.void,
+          ),
           Effect.orElseSucceed(() => undefined),
         );
+        discoveredModelsFreshForTurn = true;
         const models = recordField(modelsData, "models");
         if (Array.isArray(models)) {
           for (const model of models) rememberModelContextWindow(model);
@@ -3596,6 +3614,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             lastNativeThreadId = resumeId ?? lastNativeThreadId;
             // Failed lifecycle operations can still change native sessions; invalidate bindings and defaults.
             threadState = null;
+            discoveredModelsFreshForTurn = false; // fork:
             appliedModel = null;
             appliedThinking = null;
             appliedSessionName = null;
@@ -3619,7 +3638,11 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             stateData = undefined;
           }
           stateData ??= yield* request({ type: "get_state" });
-          if (discoveredModels === null) yield* discoverModels();
+          // fork: process has answered; clear initial launch phase silently so turn start republishes ready.
+          if (sessionEntity.startupPhase === "launch") {
+            const { startupPhase: _launch, ...current } = sessionEntity;
+            sessionEntity = current;
+          }
           contextWindow = rememberModelContextWindow(recordField(stateData, "model"));
           // Capture each baseline before applying selections so our own choices cannot become Pi defaults.
           if (baselineModel === null && appliedModel === null) {
@@ -3678,6 +3701,16 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                   createdAt,
                   updatedAt: createdAt,
                 };
+          // fork: overlap model discovery and entry-cursor fetch instead of waiting serially.
+          const [, baselineEntries] = yield* Effect.all(
+            [
+              discoveredModels === null && !instanceModelDiscoveryOverLimit
+                ? discoverModels()
+                : Effect.void,
+              request({ type: "get_entries" }).pipe(Effect.orElseSucceed(() => undefined)),
+            ],
+            { concurrency: 2 },
+          );
           if (
             threadState !== null &&
             threadState.providerThread.id === providerThread.id &&
@@ -3700,9 +3733,6 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               dialectSubagentOwners: new Map(), // fork:
             };
           }
-          const baselineEntries = yield* request({ type: "get_entries" }).pipe(
-            Effect.orElseSucceed(() => undefined),
-          );
           lastKnownLeaf = recordString(baselineEntries, "leafId") ?? null;
           leafCursorStale = baselineEntries === undefined;
           if (publish)
@@ -3767,7 +3797,11 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           }
         } else if (modelDrifted || modelSelection.model !== appliedModel) {
           // Extensions and models.json edits can add providers after the first discovery.
-          if (findReportedPiModel(modelSelection.model, discoveredModels) === undefined) {
+          if (
+            !discoveredModelsFreshForTurn &&
+            !instanceModelDiscoveryOverLimit &&
+            findReportedPiModel(modelSelection.model, discoveredModels) === undefined
+          ) {
             yield* discoverModels();
           }
           const parsed = resolvePiModelSlug(modelSelection.model, discoveredModels);
