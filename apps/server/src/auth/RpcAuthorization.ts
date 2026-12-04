@@ -123,6 +123,18 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverGetProviderRuntimeModeLimits]: AuthOrchestrationReadScope,
   // fork: Antigravity session telemetry is a read-only view of a thread.
   [WS_METHODS.serverGetAntigravitySessionTelemetry]: AuthOrchestrationReadScope,
+  // fork: Reading an omp session's transcript, goal and /btw history is reading a thread.
+  [WS_METHODS.ompGetCapabilities]: AuthOrchestrationReadScope,
+  [WS_METHODS.ompGetSubagentMessages]: AuthOrchestrationReadScope,
+  [WS_METHODS.ompGetGoal]: AuthOrchestrationReadScope,
+  [WS_METHODS.ompGetBtwHistory]: AuthOrchestrationReadScope,
+  // Steering, cancelling, rewriting todos and goal mode each change what a running agent does.
+  [WS_METHODS.ompSteerSubagent]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ompCancelSubagent]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ompSetTodos]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ompSetGoal]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ompAskBtw]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ompCancelBtw]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverSetAcpRegistryProvider]: AuthProvidersManageScope,
   [WS_METHODS.serverDisableAcpRegistryProvider]: AuthProvidersManageScope,
   [WS_METHODS.serverLogoutAcpRegistry]: AuthProvidersManageScope,

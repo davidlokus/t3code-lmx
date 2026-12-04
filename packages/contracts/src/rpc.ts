@@ -518,6 +518,29 @@ import {
   AntigravitySessionTelemetryInput,
   AntigravitySessionTelemetryResult,
 } from "./antigravityTelemetry.ts";
+// fork: omp live control RPC schemas.
+import {
+  OmpAskBtwInput,
+  OmpAskBtwResult,
+  OmpCancelBtwInput,
+  OmpCancelBtwResult,
+  OmpCancelSubagentInput,
+  OmpCancelSubagentResult,
+  OmpGetBtwHistoryInput,
+  OmpGetBtwHistoryResult,
+  OmpGetCapabilitiesInput,
+  OmpGetCapabilitiesResult,
+  OmpGetGoalInput,
+  OmpGetGoalResult,
+  OmpGetSubagentMessagesInput,
+  OmpGetSubagentMessagesResult,
+  OmpSetGoalInput,
+  OmpSetGoalResult,
+  OmpSetTodosInput,
+  OmpSetTodosResult,
+  OmpSteerSubagentInput,
+  OmpSteerSubagentResult,
+} from "./ompLiveControls.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -627,6 +650,17 @@ export const WS_METHODS = {
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   // fork: Antigravity session telemetry.
   serverGetAntigravitySessionTelemetry: "server.getAntigravitySessionTelemetry",
+  // fork: omp live controls (4 read, 6 operate).
+  ompGetCapabilities: "omp.getCapabilities",
+  ompGetSubagentMessages: "omp.getSubagentMessages",
+  ompGetGoal: "omp.getGoal",
+  ompGetBtwHistory: "omp.getBtwHistory",
+  ompSteerSubagent: "omp.steerSubagent",
+  ompCancelSubagent: "omp.cancelSubagent",
+  ompSetTodos: "omp.setTodos",
+  ompSetGoal: "omp.setGoal",
+  ompAskBtw: "omp.askBtw",
+  ompCancelBtw: "omp.cancelBtw",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
   serverUpdateServerWithProgress: "server.updateServerWithProgress",
@@ -883,6 +917,59 @@ const WsServerGetAntigravitySessionTelemetryRpc = Rpc.make(
     error: EnvironmentAuthorizationError,
   },
 );
+
+// fork: omp live controls. A thread without a live omp session answers `available: false` or
+// `ok: false` in the success channel, so these never fail for a business reason.
+const WsOmpGetCapabilitiesRpc = Rpc.make(WS_METHODS.ompGetCapabilities, {
+  payload: OmpGetCapabilitiesInput,
+  success: OmpGetCapabilitiesResult,
+  error: EnvironmentAuthorizationError,
+});
+const WsOmpGetSubagentMessagesRpc = Rpc.make(WS_METHODS.ompGetSubagentMessages, {
+  payload: OmpGetSubagentMessagesInput,
+  success: OmpGetSubagentMessagesResult,
+  error: EnvironmentAuthorizationError,
+});
+const WsOmpGetGoalRpc = Rpc.make(WS_METHODS.ompGetGoal, {
+  payload: OmpGetGoalInput,
+  success: OmpGetGoalResult,
+  error: EnvironmentAuthorizationError,
+});
+const WsOmpGetBtwHistoryRpc = Rpc.make(WS_METHODS.ompGetBtwHistory, {
+  payload: OmpGetBtwHistoryInput,
+  success: OmpGetBtwHistoryResult,
+  error: EnvironmentAuthorizationError,
+});
+const WsOmpSteerSubagentRpc = Rpc.make(WS_METHODS.ompSteerSubagent, {
+  payload: OmpSteerSubagentInput,
+  success: OmpSteerSubagentResult,
+  error: EnvironmentAuthorizationError,
+});
+const WsOmpCancelSubagentRpc = Rpc.make(WS_METHODS.ompCancelSubagent, {
+  payload: OmpCancelSubagentInput,
+  success: OmpCancelSubagentResult,
+  error: EnvironmentAuthorizationError,
+});
+const WsOmpSetTodosRpc = Rpc.make(WS_METHODS.ompSetTodos, {
+  payload: OmpSetTodosInput,
+  success: OmpSetTodosResult,
+  error: EnvironmentAuthorizationError,
+});
+const WsOmpSetGoalRpc = Rpc.make(WS_METHODS.ompSetGoal, {
+  payload: OmpSetGoalInput,
+  success: OmpSetGoalResult,
+  error: EnvironmentAuthorizationError,
+});
+const WsOmpAskBtwRpc = Rpc.make(WS_METHODS.ompAskBtw, {
+  payload: OmpAskBtwInput,
+  success: OmpAskBtwResult,
+  error: EnvironmentAuthorizationError,
+});
+const WsOmpCancelBtwRpc = Rpc.make(WS_METHODS.ompCancelBtw, {
+  payload: OmpCancelBtwInput,
+  success: OmpCancelBtwResult,
+  error: EnvironmentAuthorizationError,
+});
 
 const WsServerUpdateProviderRpc = Rpc.make(WS_METHODS.serverUpdateProvider, {
   payload: ServerProviderUpdateInput,
@@ -2740,6 +2827,17 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetProviderRuntimeModeLimitsRpc,
   // fork: Antigravity session telemetry.
   WsServerGetAntigravitySessionTelemetryRpc,
+  // fork: omp live controls.
+  WsOmpGetCapabilitiesRpc,
+  WsOmpGetSubagentMessagesRpc,
+  WsOmpGetGoalRpc,
+  WsOmpGetBtwHistoryRpc,
+  WsOmpSteerSubagentRpc,
+  WsOmpCancelSubagentRpc,
+  WsOmpSetTodosRpc,
+  WsOmpSetGoalRpc,
+  WsOmpAskBtwRpc,
+  WsOmpCancelBtwRpc,
   WsServerSetAcpRegistryProviderRpc,
   WsServerDisableAcpRegistryProviderRpc,
   WsServerLogoutAcpRegistryRpc,

@@ -132,6 +132,19 @@ import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 // fork: Antigravity session telemetry.
 import { readAntigravityThreadTelemetry } from "./provider/acp/AntigravitySessionTelemetry.ts";
+// fork: omp live controls; a thread without a live omp session answers `available: false` / `ok: false`.
+import {
+  askOmpBtw,
+  cancelOmpBtw,
+  cancelOmpSubagent,
+  getOmpBtwHistory,
+  getOmpGoal,
+  getOmpLiveCapabilities,
+  getOmpSubagentMessages,
+  setOmpGoal,
+  setOmpTodos,
+  steerOmpSubagent,
+} from "@t3tools/provider-omp/server";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Keybindings from "./keybindings.ts";
@@ -2788,6 +2801,17 @@ export const layerWsRpc = (
             stateDir: config.stateDir,
             records: threadManagement.getThreadRecords(input.threadId, ["providerThreads"]),
           }),
+        // fork: omp live controls. Each handler owns its bounds and degrades without a live session.
+        [WS_METHODS.ompGetCapabilities]: (input) => getOmpLiveCapabilities(input),
+        [WS_METHODS.ompGetSubagentMessages]: (input) => getOmpSubagentMessages(input),
+        [WS_METHODS.ompGetGoal]: (input) => getOmpGoal(input),
+        [WS_METHODS.ompGetBtwHistory]: (input) => getOmpBtwHistory(input),
+        [WS_METHODS.ompSteerSubagent]: (input) => steerOmpSubagent(input),
+        [WS_METHODS.ompCancelSubagent]: (input) => cancelOmpSubagent(input),
+        [WS_METHODS.ompSetTodos]: (input) => setOmpTodos(input),
+        [WS_METHODS.ompSetGoal]: (input) => setOmpGoal(input),
+        [WS_METHODS.ompAskBtw]: (input) => askOmpBtw(input),
+        [WS_METHODS.ompCancelBtw]: (input) => cancelOmpBtw(input),
         [WS_METHODS.mcpAppsCallTool]: (input) => mcpAppRequests.callTool(input),
         [WS_METHODS.mcpAppsToolInfo]: (input) => mcpAppRequests.toolInfo(input),
         [WS_METHODS.mcpAppsUpdateModelContext]: (input) => mcpAppRequests.updateModelContext(input),
