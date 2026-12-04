@@ -14,7 +14,7 @@ import {
   type PiDiscoveredCommands,
 } from "@t3tools/provider-pi/server/commands";
 import type { PiDialectConnectOptions } from "@t3tools/provider-pi/server/dialect";
-import { PiRpcError } from "@t3tools/provider-pi/server/rpc";
+import { PiRpcError, type PiRpcConnection } from "@t3tools/provider-pi/server/rpc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -24,6 +24,7 @@ import type { PiSettings } from "@t3tools/provider-pi/settings";
 import { OmpSettings } from "../settings.ts";
 import { OMP_DIALECT, OMP_PROVIDER, resolveOmpSettingsLaunchArgs } from "./dialect.ts";
 import { makeOmpRpcConnection } from "./connection.ts";
+import { registerLiveOmpConnection } from "./liveControls.ts";
 import type { OmpInstancePaths } from "./paths.ts";
 import { projectOmpCommands } from "./protocol.ts";
 import { acquireOmpSessionLease, OmpSessionLeaseConflictError } from "./sessionLease.ts";
@@ -168,9 +169,17 @@ export const OmpAdapterV2Driver = {
                 ),
               );
             }
+            // A fork connection only inspects; it must never take over the thread's live session.
+            const threadId = fork ? undefined : options.env.T3CODE_THREAD_ID;
+            const registerLive = (connection: PiRpcConnection) =>
+              threadId === undefined || threadId.length === 0
+                ? Effect.void
+                : registerLiveOmpConnection(threadId, connection);
             // Fork inspection cannot report the catalog of the live session.
             if (onCommands === undefined || cwd === undefined || fork) {
-              return yield* OMP_DIALECT.connect(options);
+              const connection = yield* OMP_DIALECT.connect(options);
+              yield* registerLive(connection);
+              return connection;
             }
             let pushedCatalog = false;
             const ready = yield* Deferred.make<void>();
@@ -203,6 +212,7 @@ export const OmpAdapterV2Driver = {
               Effect.ignore,
               Effect.forkScoped,
             );
+            yield* registerLive(connection);
             return connection;
           }),
         },

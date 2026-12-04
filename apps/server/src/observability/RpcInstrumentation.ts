@@ -95,6 +95,17 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverGetProviderRuntimeModeLimits]: "server",
   // fork: Antigravity session telemetry.
   [WS_METHODS.serverGetAntigravitySessionTelemetry]: "server",
+  // fork: omp live controls.
+  [WS_METHODS.ompGetCapabilities]: "server",
+  [WS_METHODS.ompGetSubagentMessages]: "server",
+  [WS_METHODS.ompGetGoal]: "server",
+  [WS_METHODS.ompGetBtwHistory]: "server",
+  [WS_METHODS.ompSteerSubagent]: "server",
+  [WS_METHODS.ompCancelSubagent]: "server",
+  [WS_METHODS.ompSetTodos]: "server",
+  [WS_METHODS.ompSetGoal]: "server",
+  [WS_METHODS.ompAskBtw]: "server",
+  [WS_METHODS.ompCancelBtw]: "server",
   [WS_METHODS.serverSetAcpRegistryProvider]: "server",
   [WS_METHODS.serverDisableAcpRegistryProvider]: "server",
   [WS_METHODS.serverLogoutAcpRegistry]: "server",

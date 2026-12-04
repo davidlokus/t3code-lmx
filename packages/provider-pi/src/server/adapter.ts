@@ -407,6 +407,7 @@ interface ActivePiTurn {
   readonly subagentCompletedAt: Map<string, DateTime.Utc>; // fork:
   readonly commandOutputBytes: Map<string, number>;
   todoPlanId?: PlanId; // fork:
+  proposedPlanId?: PlanId; // fork:
   interrupted: boolean;
   nativeAborted: boolean;
   sawAgentActivity: boolean;
@@ -2610,7 +2611,9 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           !interactiveUiRequest &&
           (!String(event["type"]).startsWith("t3.") ||
             event["type"] === "t3.subagent_update" ||
-            event["type"] === "t3.todo_list_update") && // fork: keep dialect results with the wake's turn.
+            event["type"] === "t3.todo_list_update" ||
+            event["type"] === "t3.tool_item_projection" ||
+            event["type"] === "t3.proposed_plan_update") && // fork: keep dialect results with the wake's turn.
           event["type"] !== "response"
         ) {
           pendingWake.events.push(event);
@@ -2848,6 +2851,306 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                 completedAt: time,
                 planId,
                 steps,
+              },
+            });
+            return;
+          }
+          // fork: dialects project normalized tool payloads; the adapter owns T3 identities.
+          case "t3.tool_item_projection": {
+            if (turn === null) return;
+            const toolCallId = recordString(event, "toolCallId");
+            const item = event["item"];
+            const kind = recordString(item, "kind");
+            if (toolCallId === undefined || kind === undefined) return;
+            const phase = recordString(event, "phase");
+            if (phase === "start") turn.sawAgentActivity = true;
+            const ended = state?.endedToolCallIds;
+            if (phase === "end") {
+              if (ended !== undefined && !ended.has(toolCallId)) {
+                if (ended.size >= MAX_ENDED_TOOL_CALL_IDS) {
+                  const oldest = ended.values().next().value;
+                  if (oldest !== undefined) ended.delete(oldest);
+                }
+                ended.add(toolCallId);
+              }
+            } else if (ended?.has(toolCallId)) {
+              // A late progress frame must never regress a settled item back to running.
+              return;
+            }
+            const emittedAt = yield* DateTime.now;
+            const startedAt = turn.toolStartedAt.get(toolCallId) ?? emittedAt;
+            turn.toolStartedAt.set(toolCallId, startedAt);
+            const completed = phase === "end";
+            const isError = event["isError"] === true;
+            const status = completed
+              ? isError
+                ? turn.interrupted
+                  ? "interrupted"
+                  : "failed"
+                : "completed"
+              : "running";
+            const parentToolCallId = recordString(event, "parentToolCallId");
+            const shared = {
+              ...baseItemFields(turn, toolCallId, startedAt, emittedAt, parentToolCallId),
+              status,
+              completedAt: completed ? emittedAt : null,
+            } as const;
+            const title = recordString(item, "title") ?? recordString(event, "toolName") ?? "tool";
+            const count = (key: string) => {
+              const value = recordNumber(item, key);
+              return value !== undefined && Number.isSafeInteger(value) && value >= 0
+                ? value
+                : undefined;
+            };
+            const text = (key: string) => recordString(item, key);
+            if (kind === "file_change") {
+              const fileName = text("fileName")?.trim();
+              if (fileName === undefined || fileName.length === 0) return;
+              const rawChanges = recordField(item, "changes");
+              const changes = Array.isArray(rawChanges)
+                ? rawChanges.flatMap((entry) => {
+                    const operation = recordString(entry, "operation")?.trim();
+                    const path = recordString(entry, "path")?.trim();
+                    if (!operation || !path) return [];
+                    const oldPath = recordString(entry, "oldPath")?.trim();
+                    return [{ operation, path, ...(oldPath ? { oldPath } : {}) }];
+                  })
+                : undefined;
+              const additions = count("additions");
+              const deletions = count("deletions");
+              const diffStr = text("diffStr");
+              const oldStr = text("oldStr");
+              const newStr = text("newStr");
+              yield* emitItemNode(
+                turn,
+                toolCallId,
+                "tool_call",
+                status,
+                startedAt,
+                completed ? emittedAt : null,
+                parentToolCallId,
+              );
+              yield* emit({
+                type: "turn_item.updated",
+                driver: PI_PROVIDER,
+                turnItem: {
+                  ...shared,
+                  title,
+                  type: "file_change",
+                  fileName,
+                  ...(additions === undefined ? {} : { additions }),
+                  ...(deletions === undefined ? {} : { deletions }),
+                  ...(diffStr === undefined ? {} : { diffStr }),
+                  ...(oldStr === undefined ? {} : { oldStr }),
+                  ...(newStr === undefined ? {} : { newStr }),
+                  ...(changes === undefined || changes.length === 0 ? {} : { changes }),
+                },
+              });
+              return;
+            }
+            if (kind === "file_search" || kind === "web_search") {
+              const rawResults = recordField(item, "results");
+              const entries = Array.isArray(rawResults) ? rawResults : undefined;
+              yield* emitItemNode(
+                turn,
+                toolCallId,
+                "tool_call",
+                status,
+                startedAt,
+                completed ? emittedAt : null,
+                parentToolCallId,
+              );
+              if (kind === "file_search") {
+                const pattern = text("pattern");
+                const results = entries?.flatMap((entry) => {
+                  const fileName = recordString(entry, "fileName")?.trim();
+                  if (!fileName) return [];
+                  const line = recordNumber(entry, "line");
+                  const column = recordNumber(entry, "column");
+                  const preview = recordString(entry, "preview");
+                  return [
+                    {
+                      fileName,
+                      ...(line !== undefined && Number.isSafeInteger(line) && line >= 1
+                        ? { line }
+                        : {}),
+                      ...(column !== undefined && Number.isSafeInteger(column) && column >= 1
+                        ? { column }
+                        : {}),
+                      ...(preview === undefined ? {} : { preview }),
+                    },
+                  ];
+                });
+                yield* emit({
+                  type: "turn_item.updated",
+                  driver: PI_PROVIDER,
+                  turnItem: {
+                    ...shared,
+                    title,
+                    type: "file_search",
+                    ...(pattern === undefined ? {} : { pattern }),
+                    ...(results === undefined ? {} : { results }),
+                  },
+                });
+                return;
+              }
+              const rawPatterns = recordField(item, "patterns");
+              const patterns = Array.isArray(rawPatterns)
+                ? rawPatterns.filter((entry): entry is string => typeof entry === "string")
+                : undefined;
+              const results = entries?.flatMap((entry) => {
+                const url = recordString(entry, "url")?.trim();
+                const resultTitle = recordString(entry, "title");
+                const snippet = recordString(entry, "snippet");
+                if (url === undefined || url.length === 0) return [];
+                return [
+                  {
+                    ...(resultTitle === undefined ? {} : { title: resultTitle }),
+                    url,
+                    ...(snippet === undefined ? {} : { snippet }),
+                  },
+                ];
+              });
+              yield* emit({
+                type: "turn_item.updated",
+                driver: PI_PROVIDER,
+                turnItem: {
+                  ...shared,
+                  title,
+                  type: "web_search",
+                  ...(patterns === undefined ? {} : { patterns }),
+                  ...(results === undefined ? {} : { results }),
+                },
+              });
+              return;
+            }
+            if (kind === "command_execution") {
+              const input = text("input") ?? "";
+              const output = text("output");
+              const exitCode = recordNumber(item, "exitCode");
+              const monitor = recordField(item, "monitor") === true;
+              yield* emitItemNode(
+                turn,
+                toolCallId,
+                "tool_call",
+                status,
+                startedAt,
+                completed ? emittedAt : null,
+                parentToolCallId,
+              );
+              yield* emit({
+                type: "turn_item.updated",
+                driver: PI_PROVIDER,
+                turnItem: {
+                  ...shared,
+                  title,
+                  type: "command_execution",
+                  input,
+                  ...(output === undefined ? {} : { output }),
+                  ...(exitCode === undefined || !Number.isSafeInteger(exitCode)
+                    ? {}
+                    : { exitCode }),
+                  ...(monitor ? { monitor } : {}),
+                },
+              });
+              return;
+            }
+            if (kind === "dynamic_tool") {
+              const toolName = text("toolName") ?? recordString(event, "toolName") ?? "tool";
+              const input = recordField(item, "input") ?? {};
+              const output = recordField(item, "output");
+              const readPath =
+                toolName === "read"
+                  ? (recordString(input, "path") ?? recordString(input, "file_path"))
+                      ?.replace(/^@/, "")
+                      .trim()
+                  : undefined;
+              const viewedImagePath =
+                text("viewedImagePath") ??
+                (readPath &&
+                readPath.length <= 4096 &&
+                !/[\r\n]/.test(readPath) &&
+                isWorkspaceImagePreviewPath(readPath)
+                  ? readPath
+                  : undefined);
+              yield* emitItemNode(
+                turn,
+                toolCallId,
+                "tool_call",
+                status,
+                startedAt,
+                completed ? emittedAt : null,
+                parentToolCallId,
+              );
+              yield* emit({
+                type: "turn_item.updated",
+                driver: PI_PROVIDER,
+                turnItem: {
+                  ...shared,
+                  title,
+                  type: "dynamic_tool",
+                  toolName,
+                  input,
+                  ...(output === undefined ? {} : { output }),
+                  ...(viewedImagePath === undefined ? {} : { viewedImagePath }),
+                },
+              });
+              return;
+            }
+            return;
+          }
+          // fork: dialects propose a plan document; one card per turn.
+          case "t3.proposed_plan_update": {
+            if (turn === null) return;
+            const markdown = recordString(event, "markdown");
+            if (markdown === undefined) return;
+            const time = yield* DateTime.now;
+            const nativeItemId = `${turn.providerTurn.id}:proposed-plan`;
+            const base = baseItemFields(turn, nativeItemId, time, time);
+            const planId =
+              turn.proposedPlanId ??
+              (yield* idAllocator.allocate.plan({
+                threadId: base.threadId,
+                runId: base.runId,
+                driver: PI_PROVIDER,
+              }));
+            turn.proposedPlanId = planId;
+            yield* emit({
+              type: "plan.updated",
+              driver: PI_PROVIDER,
+              plan: {
+                id: planId,
+                threadId: base.threadId,
+                runId: base.runId,
+                nodeId: base.nodeId,
+                kind: "proposed_plan",
+                status: "active",
+                markdown,
+              },
+            });
+            yield* emitItemNode(
+              turn,
+              nativeItemId,
+              "plan",
+              "completed",
+              time,
+              time,
+              undefined,
+              null,
+            );
+            yield* emit({
+              type: "turn_item.updated",
+              driver: PI_PROVIDER,
+              turnItem: {
+                ...base,
+                nativeItemRef: null,
+                type: "proposed_plan",
+                status: "completed",
+                title: null,
+                completedAt: time,
+                planId,
+                markdown,
+                streaming: false,
               },
             });
             return;

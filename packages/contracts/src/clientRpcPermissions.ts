@@ -110,6 +110,13 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
+  // fork: Each omp live control writes to a running agent session, as steering a thread does.
+  [WS_METHODS.ompSteerSubagent]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ompCancelSubagent]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ompSetTodos]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ompSetGoal]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ompAskBtw]: AuthOrchestrationOperateScope,
+  [WS_METHODS.ompCancelBtw]: AuthOrchestrationOperateScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 
