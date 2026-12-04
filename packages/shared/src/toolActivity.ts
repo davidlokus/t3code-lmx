@@ -1,4 +1,13 @@
 import type { OrchestrationV2Notification, ToolLifecycleItemType } from "@t3tools/contracts";
+// fork: OMP virtual URI and special-tool semantics.
+import {
+  classifyOmpSpecialTool,
+  extractToolIntent,
+  hasUriScheme,
+  parseOmpUri,
+  type OmpUriKind,
+  type ParsedOmpUri,
+} from "./ompUri.ts";
 
 export function truncatedCommandNotificationPrefix(
   notification: Pick<OrchestrationV2Notification, "source" | "summary">,
@@ -58,7 +67,34 @@ export type DynamicToolTitle =
   | { readonly kind: "title"; readonly title: string }
   | { readonly kind: "computer-use" }
   | { readonly kind: "run-javascript" }
-  | { readonly kind: "skill"; readonly name: string };
+  | { readonly kind: "skill"; readonly name: string }
+  // fork: OMP-specific titles.
+  | { readonly kind: "run-python" }
+  | { readonly kind: "run-code" }
+  | { readonly kind: "omp-wait" }
+  | { readonly kind: "omp-memory" }
+  | { readonly kind: "omp-diagnostics" }
+  | { readonly kind: "omp-uri"; readonly uriKind: OmpUriKind; readonly label: string };
+
+function ompEvalFallbackKind(input: unknown): "run-python" | "run-javascript" | "run-code" {
+  const record = asRecord(input);
+  const args = asRecord(record?.args) ?? record;
+  const language = asTrimmedString(args?.language)?.toLowerCase();
+  if (language === "python" || language === "py") return "run-python";
+  if (language === "javascript" || language === "js" || language === "typescript") {
+    return "run-javascript";
+  }
+  return "run-code";
+}
+
+function ompReadUri(toolName: string | null | undefined, input: unknown): ParsedOmpUri | undefined {
+  if (toolName?.trim().toLowerCase() !== "read") return undefined;
+  const record = asRecord(input);
+  const args = asRecord(record?.args) ?? record;
+  const path = asTrimmedString(args?.path) ?? asTrimmedString(record?.path);
+  if (path === undefined || !hasUriScheme(path)) return undefined;
+  return parseOmpUri(path) ?? undefined;
+}
 
 export function describeDynamicToolTitle(
   toolName: string | null | undefined,
@@ -78,7 +114,34 @@ export function describeDynamicToolTitle(
       : { kind: "run-javascript" };
   }
   const skill = claudeSkillInvocation(toolName, input);
-  return skill === undefined ? undefined : { kind: "skill", name: skill.name };
+  if (skill !== undefined) return { kind: "skill", name: skill.name };
+  // fork: OMP special tools and virtual URI reads.
+  const special = classifyOmpSpecialTool(toolName, input);
+  if (special === "code-eval") {
+    const args = asRecord(asRecord(input)?.args) ?? asRecord(input);
+    const trimmedRetained = asTrimmedString(retainedTitle);
+    const meaningfulRetained =
+      trimmedRetained && trimmedRetained.toLowerCase() !== toolName?.trim().toLowerCase()
+        ? trimmedRetained
+        : undefined;
+    const shown = asTrimmedString(args?.title) ?? extractToolIntent(input) ?? meaningfulRetained;
+    return shown === undefined
+      ? { kind: ompEvalFallbackKind(input) }
+      : { kind: "title", title: shown };
+  }
+  if (special === "bg-wait") {
+    const intent = extractToolIntent(input);
+    return intent === undefined ? { kind: "omp-wait" } : { kind: "title", title: intent };
+  }
+  if (special === "memory") {
+    const intent = extractToolIntent(input);
+    return intent === undefined ? { kind: "omp-memory" } : { kind: "title", title: intent };
+  }
+  if (special === "diagnostics") return { kind: "omp-diagnostics" };
+  const uri = ompReadUri(toolName, input);
+  return uri === undefined
+    ? undefined
+    : { kind: "omp-uri", uriKind: uri.kind, label: uri.displayLabel };
 }
 
 export function dynamicToolTitle(
@@ -98,6 +161,27 @@ export function dynamicToolTitle(
       return "Run JavaScript";
     case "skill":
       return `Skill: ${title.name}`;
+    case "run-python":
+      return "Run Python";
+    case "run-code":
+      return "Run code";
+    case "omp-wait":
+      return "Wait for background jobs";
+    case "omp-memory":
+      return "Updated memory";
+    case "omp-diagnostics":
+      return "Checked diagnostics";
+    case "omp-uri":
+      switch (title.uriKind) {
+        case "skill":
+          return `Loaded skill ${title.label}`;
+        case "web":
+          return `Fetched ${title.label}`;
+        case "plan":
+          return `Read session doc ${title.label}`;
+        default:
+          return `Read ${title.label}`;
+      }
   }
 }
 

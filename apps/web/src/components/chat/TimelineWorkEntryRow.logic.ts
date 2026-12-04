@@ -36,6 +36,19 @@ export function toolGroupSummaryIconName(
       return "device";
     case "search":
       return "globe";
+    // fork: OMP semantic actions.
+    case "skill-load":
+      return "book-open";
+    case "web-fetch":
+      return "globe";
+    case "dir-read":
+      return "folder";
+    case "code-eval":
+      return "code";
+    case "bg-wait":
+      return "clock";
+    case "memory":
+      return "bookmark";
     case "file-search":
     case "code-search":
       return "search";

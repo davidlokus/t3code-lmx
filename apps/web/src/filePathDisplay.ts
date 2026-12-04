@@ -4,6 +4,8 @@ import {
   isWindowsAbsolutePath,
 } from "@t3tools/shared/path";
 import { formatFilePathPosition, splitFilePathPosition } from "@t3tools/shared/fileLinks";
+// fork: OMP virtual URI detection.
+import { hasUriScheme } from "@t3tools/shared/ompUri";
 
 function normalizePathSeparators(path: string): string {
   return path.replaceAll("\\", "/");
@@ -17,6 +19,9 @@ export function formatWorkspaceRelativePath(
   pathWithPosition: string,
   workspaceRoot: string | undefined,
 ): string {
+  // fork: an OMP virtual URI is never a workspace path; splitting `:line` or prefixing the
+  // workspace folder would corrupt it (`liamx/skill://agents/x`, `https://host:8080`).
+  if (hasUriScheme(pathWithPosition)) return pathWithPosition.trim();
   const position = splitFilePathPosition(pathWithPosition);
   // A POSIX file name may contain `\`, so only Windows roots fold it into a separator.
   const windows =

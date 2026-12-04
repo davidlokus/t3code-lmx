@@ -3871,6 +3871,54 @@
       }
     ]
   ],
+  "746913391de962fc": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " Fähigkeit geladen"], "other": [["count"], " Fähigkeiten geladen"] }
+    ]
+  ],
+  "47014beb9cdca401": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " Seite abgerufen"], "other": [["count"], " Seiten abgerufen"] }
+    ]
+  ],
+  "8137572cc598c9ec": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Verzeichnis durchsucht"],
+        "other": [["count"], " Verzeichnisse durchsucht"]
+      }
+    ]
+  ],
+  "ce93da242bcd479d": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " Skript ausgeführt"], "other": [["count"], " Skripte ausgeführt"] }
+    ]
+  ],
+  "c6470a51d1da4196": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " Auftrag abgewartet"], "other": [["count"], " Aufträge abgewartet"] }
+    ]
+  ],
+  "04ad02c48ab98096": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Mal den Speicher aktualisiert"],
+        "other": [["count"], " Mal den Speicher aktualisiert"]
+      }
+    ]
+  ],
   "cccc94379e723aa9": [
     [
       "count",
@@ -5705,6 +5753,10 @@
   "2a69e5a7c987613a": "Computersteuerung",
   "cade4b3919fbf44c": "JavaScript ausführen",
   "406c5498b85143cb": ["Skill: ", ["name"]],
+  "6cd419e10463f5d1": "Python ausführen",
+  "45c65577031613e8": [["url"], " abgerufen"],
+  "30b2f183a80d997a": ["Sitzungsdokument ", ["name"], " gelesen"],
+  "1eda8f0046341481": [["path"], " gelesen"],
   "0a8819ea096ec814": [["query"], " in ", ["target"], " gesucht"],
   "e7b09b2e4c6c3bf5": ["Dateien ", ["glob"], " in ", ["target"], " gesucht"],
   "dc0e44a1bcde38ca": ["Dateien ", ["glob"], " gesucht"],
@@ -5713,7 +5765,6 @@
   "68a6002c522ab033": ["Datei gelesen +", ["count"], " weitere"],
   "547f96861c267f10": "Datei gelesen",
   "27b24e3e8eaada60": [["path"], " gelesen +", ["count"], " weitere"],
-  "1eda8f0046341481": [["path"], " gelesen"],
   "730cbd27813906fc": [
     [
       "count",
@@ -23304,5 +23355,10 @@
   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
   "3c0251c48f1b09b1": "Leitfaden öffnen",
-  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden"
+  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
+  "478933120d0cfac6": "Code ausführen",
+  "5d54eea5e2b6af2a": "Auf Hintergrundaufträge warten",
+  "038bf831dcdfe5bb": "Speicher aktualisiert",
+  "9375bfd087bf9705": "Diagnose geprüft",
+  "19edc524db1bed0b": ["Fähigkeit ", ["name"], " geladen"]
 }

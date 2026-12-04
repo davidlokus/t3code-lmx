@@ -22,6 +22,28 @@ export function dynamicToolTitle(
       return resolve(msg("Run JavaScript"));
     case "skill":
       return resolve(msg`Skill: ${{ name: title.name }}`);
+    // fork: OMP-specific titles.
+    case "run-python":
+      return resolve(msg("Run Python"));
+    case "run-code":
+      return resolve(msg("Run code"));
+    case "omp-wait":
+      return resolve(msg("Wait for background jobs"));
+    case "omp-memory":
+      return resolve(msg("Updated memory"));
+    case "omp-diagnostics":
+      return resolve(msg("Checked diagnostics"));
+    case "omp-uri":
+      switch (title.uriKind) {
+        case "skill":
+          return resolve(msg`Loaded skill ${{ name: title.label }}`);
+        case "web":
+          return resolve(msg`Fetched ${{ url: title.label }}`);
+        case "plan":
+          return resolve(msg`Read session doc ${{ name: title.label }}`);
+        default:
+          return resolve(msg`Read ${{ path: title.label }}`);
+      }
   }
 }
 

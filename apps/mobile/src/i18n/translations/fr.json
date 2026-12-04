@@ -3863,6 +3863,54 @@
       }
     ]
   ],
+  "746913391de962fc": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " compétence chargée"], "other": [["count"], " compétences chargées"] }
+    ]
+  ],
+  "47014beb9cdca401": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " page récupérée"], "other": [["count"], " pages récupérées"] }
+    ]
+  ],
+  "8137572cc598c9ec": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " répertoire parcouru"], "other": [["count"], " répertoires parcourus"] }
+    ]
+  ],
+  "ce93da242bcd479d": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " script exécuté"], "other": [["count"], " scripts exécutés"] }
+    ]
+  ],
+  "c6470a51d1da4196": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Attente de ", ["count"], " tâche"],
+        "other": ["Attente de ", ["count"], " tâches"]
+      }
+    ]
+  ],
+  "04ad02c48ab98096": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Mémoire mise à jour ", ["count"], " fois"],
+        "other": ["Mémoire mise à jour ", ["count"], " fois"]
+      }
+    ]
+  ],
   "cccc94379e723aa9": [
     [
       "count",
@@ -5673,6 +5721,10 @@
   "2a69e5a7c987613a": "Contrôle de l’ordinateur",
   "cade4b3919fbf44c": "Exécuter du JavaScript",
   "406c5498b85143cb": ["Skill : ", ["name"]],
+  "6cd419e10463f5d1": "Exécuter Python",
+  "45c65577031613e8": ["Récupération de ", ["url"]],
+  "30b2f183a80d997a": ["Document de session ", ["name"], " lu"],
+  "1eda8f0046341481": ["Lecture de ", ["path"]],
   "0a8819ea096ec814": ["Recherche de ", ["query"], " dans ", ["target"]],
   "e7b09b2e4c6c3bf5": ["Recherche des fichiers ", ["glob"], " dans ", ["target"]],
   "dc0e44a1bcde38ca": ["Recherche des fichiers ", ["glob"]],
@@ -5681,7 +5733,6 @@
   "68a6002c522ab033": ["Lecture d’un fichier +", ["count"], " autres"],
   "547f96861c267f10": "Fichier lu",
   "27b24e3e8eaada60": ["Lecture de ", ["path"], " +", ["count"], " autres"],
-  "1eda8f0046341481": ["Lecture de ", ["path"]],
   "730cbd27813906fc": [
     [
       "count",
@@ -12863,5 +12914,10 @@
   "729aee320c60dae6": "Tout masquer",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "478933120d0cfac6": "Exécuter du code",
+  "5d54eea5e2b6af2a": "Attendre les tâches en arrière-plan",
+  "038bf831dcdfe5bb": "Mémoire mise à jour",
+  "9375bfd087bf9705": "Diagnostics vérifiés",
+  "19edc524db1bed0b": ["Compétence ", ["name"], " chargée"]
 }

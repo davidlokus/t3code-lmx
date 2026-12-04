@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { classifyToolActivity, dynamicToolSurface, mergeToolActivityData } from "./toolActivity.ts";
+import {
+  classifyToolActivity,
+  dynamicToolSurface,
+  dynamicToolTitle,
+  mergeToolActivityData,
+} from "./toolActivity.ts";
 
 describe("toolActivity", () => {
   it("classifies from kind and toolName without sniffing titles", () => {
@@ -44,5 +49,69 @@ describe("toolActivity", () => {
       expect(dynamicToolSurface(name, { code: "await fs.readFile(path);" })).toBeUndefined();
     }
     expect(dynamicToolSurface("github.js", { code: "await sky.click(app);" })).toBeUndefined();
+  });
+});
+
+// fork: OMP special tools and virtual URI reads.
+describe("dynamicToolTitle for OMP tools", () => {
+  it("prefers the eval title, then the intent, then the language fallback", () => {
+    expect(dynamicToolTitle("eval", { args: { language: "python", title: "Extract rows" } })).toBe(
+      "Extract rows",
+    );
+    expect(dynamicToolTitle("eval", { args: { language: "python", i: "compute stats" } })).toBe(
+      "compute stats",
+    );
+    expect(dynamicToolTitle("eval", { args: { language: "python" } })).toBe("Run Python");
+    expect(dynamicToolTitle("eval", { args: { language: "python" } }, "eval")).toBe("Run Python");
+    expect(dynamicToolTitle("eval", { args: { language: "javascript" } }, "Eval")).toBe(
+      "Run JavaScript",
+    );
+    expect(dynamicToolTitle("eval", { args: { language: "javascript" } })).toBe("Run JavaScript");
+    expect(dynamicToolTitle("eval", { args: {} })).toBe("Run code");
+    expect(dynamicToolTitle("eval", {})).toBe("Run code");
+  });
+
+  it("titles wait and the memory tools from their intent", () => {
+    expect(dynamicToolTitle("wait", { args: { i: "  wait for the\n build " } })).toBe(
+      "wait for the build",
+    );
+    expect(dynamicToolTitle("wait", {})).toBe("Wait for background jobs");
+    expect(dynamicToolTitle("learn", { args: { i: "save this insight" } })).toBe(
+      "save this insight",
+    );
+    for (const name of [
+      "learn",
+      "manage_skill",
+      "retain",
+      "recall",
+      "reflect",
+      "memory_edit",
+      "context_notes",
+    ]) {
+      expect(dynamicToolTitle(name, {})).toBe("Updated memory");
+    }
+    expect(dynamicToolTitle("lsp_diagnostics", {})).toBe("Checked diagnostics");
+  });
+
+  it("titles an OMP read from its virtual URI", () => {
+    expect(dynamicToolTitle("read", { path: "skill://agents/openviking-memory" })).toBe(
+      "Loaded skill openviking-memory",
+    );
+    expect(
+      dynamicToolTitle("read", { args: { path: "https://github.com/hindsightai/hindsight" } }),
+    ).toBe("Fetched github.com/hindsightai/hindsight");
+    expect(dynamicToolTitle("read", { path: "local://PLAN.md" })).toBe("Read session doc PLAN.md");
+    expect(dynamicToolTitle("read", { path: "local://notes.md" })).toBe("Read notes.md");
+    expect(dynamicToolTitle("read", { path: "memory://notes/a" })).toBe("Read a");
+    expect(dynamicToolTitle("read", { path: "https://" })).toBeUndefined();
+  });
+
+  it("leaves Claude Skill, the JS REPL and plain file reads unchanged", () => {
+    expect(dynamicToolTitle("Skill", { skill: "dataviz", args: "chart" })).toBe("Skill: dataviz");
+    expect(dynamicToolTitle("js", {})).toBe("Run JavaScript");
+    expect(dynamicToolTitle("read", { path: "src/a.ts" })).toBeUndefined();
+    expect(dynamicToolTitle("read", { path: "/repo/src/a.ts:12" })).toBeUndefined();
+    expect(dynamicToolTitle("Read", { path: "C:\\repo\\a.ts" })).toBeUndefined();
+    expect(dynamicToolTitle("github.read_file", { path: "skill://a/b" })).toBeUndefined();
   });
 });

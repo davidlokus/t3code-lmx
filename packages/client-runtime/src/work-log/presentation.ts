@@ -28,6 +28,8 @@ import {
   formatSearchToolLabel,
 } from "@t3tools/shared/toolActivity";
 import { toolOutputIndicatesFailure } from "@t3tools/shared/toolOutput";
+// fork: OMP virtual URI and special-tool semantics.
+import { classifyOmpSpecialTool, hasUriScheme, parseOmpUri } from "@t3tools/shared/ompUri";
 
 import {
   summarizeT3ToolCalls,
@@ -139,6 +141,13 @@ export type ToolGroupAction =
   | "file-search"
   | "code-search"
   | "search"
+  // fork: OMP semantic actions.
+  | "skill-load"
+  | "web-fetch"
+  | "dir-read"
+  | "code-eval"
+  | "bg-wait"
+  | "memory"
   | "other"
   | "update";
 
@@ -444,6 +453,16 @@ function workLogEntryIsLocalCodeSearch(entry: WorkLogPresentationEntry): boolean
   );
 }
 
+// fork: the path an OMP read targets, when it is a virtual URI rather than a file.
+function workEntryReadUriPath(entry: WorkLogPresentationEntry): string | undefined {
+  const toolName = workEntryToolName(entry)?.trim().toLowerCase();
+  if (toolName !== "read" && toolName !== "read_file" && toolName !== "readfile") return undefined;
+  const input = asRecord(workEntryToolInput(entry));
+  const args = asRecord(input?.args) ?? input;
+  const path = typeof args?.path === "string" ? args.path : undefined;
+  return path !== undefined && hasUriScheme(path) ? path : undefined;
+}
+
 export function toolGroupAction(entry: WorkLogPresentationEntry): ToolGroupAction {
   return (checksFor(entry).action ??= computeToolGroupAction(entry));
 }
@@ -454,6 +473,23 @@ function computeToolGroupAction(entry: WorkLogPresentationEntry): ToolGroupActio
   if (presentation?.action !== undefined) return presentation.action;
   if (presentation?.icon === "browser") return "browser";
   if (presentation?.icon === "device") return "device";
+  // fork: OMP special tools and virtual URI reads outrank the generic read/other buckets.
+  const ompSpecial = classifyOmpSpecialTool(
+    workEntryToolName(entry),
+    workEntryToolInput(entry),
+    workEntryToolOutput(entry),
+  );
+  if (ompSpecial === "code-eval") return "code-eval";
+  if (ompSpecial === "bg-wait") return "bg-wait";
+  if (ompSpecial === "memory") return "memory";
+  if (ompSpecial === "dir-read") return "dir-read";
+  const ompUriPath = workEntryReadUriPath(entry);
+  if (ompUriPath !== undefined) {
+    const uri = parseOmpUri(ompUriPath);
+    if (uri?.kind === "skill") return "skill-load";
+    if (uri?.kind === "web") return "web-fetch";
+    if (uri?.kind === "memory") return "memory";
+  }
   if (entry.requestKind === "file-read" || entry.viewedImagePath !== undefined) return "read";
   if (entry.itemType === "approval_request" || entry.itemType === "user_input_request") {
     return workLogEntryIsToolLike(entry) ? "other" : "update";
@@ -755,6 +791,66 @@ function toolGroupActionLabel(action: ToolGroupAction, count: number, resolve: M
           {
             one: part`Searched code ${{ count }} time`,
             other: part`Searched code ${{ count }} times`,
+          },
+        )}`,
+      );
+    case "skill-load":
+      return resolve(
+        msg`${plural(
+          { count },
+          {
+            one: part`Loaded ${{ count }} skill`,
+            other: part`Loaded ${{ count }} skills`,
+          },
+        )}`,
+      );
+    case "web-fetch":
+      return resolve(
+        msg`${plural(
+          { count },
+          {
+            one: part`Fetched ${{ count }} page`,
+            other: part`Fetched ${{ count }} pages`,
+          },
+        )}`,
+      );
+    case "dir-read":
+      return resolve(
+        msg`${plural(
+          { count },
+          {
+            one: part`Browsed ${{ count }} directory`,
+            other: part`Browsed ${{ count }} directories`,
+          },
+        )}`,
+      );
+    case "code-eval":
+      return resolve(
+        msg`${plural(
+          { count },
+          {
+            one: part`Ran ${{ count }} script`,
+            other: part`Ran ${{ count }} scripts`,
+          },
+        )}`,
+      );
+    case "bg-wait":
+      return resolve(
+        msg`${plural(
+          { count },
+          {
+            one: part`Waited on ${{ count }} job`,
+            other: part`Waited on ${{ count }} jobs`,
+          },
+        )}`,
+      );
+    case "memory":
+      return resolve(
+        msg`${plural(
+          { count },
+          {
+            one: part`Updated memory ${{ count }} time`,
+            other: part`Updated memory ${{ count }} times`,
           },
         )}`,
       );

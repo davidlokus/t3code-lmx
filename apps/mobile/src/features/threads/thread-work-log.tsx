@@ -1820,6 +1820,19 @@ function toolGroupSummarySymbolName(kind: ToolGroupSummaryKind): AppSymbolName {
     case "file-search":
     case "code-search":
       return "magnifyingglass";
+    // fork: OMP semantic actions, using SF names the Android symbol map resolves too.
+    case "skill-load":
+      return "star";
+    case "web-fetch":
+      return "globe";
+    case "dir-read":
+      return "folder";
+    case "code-eval":
+      return "chevron.left.forwardslash.chevron.right";
+    case "bg-wait":
+      return "clock";
+    case "memory":
+      return "archivebox";
     case "other":
       return { ios: "wrench", android: "build" };
     case "reasoning":

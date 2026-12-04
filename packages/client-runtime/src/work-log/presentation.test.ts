@@ -9,6 +9,7 @@ import {
   resolveViewedImageAsset,
   resolveWorkEntryToolPresentation,
   summarizeToolGroup,
+  toolGroupAction,
   toolGroupSummaryKind,
   toolItemForDisplay,
   translateForkNotice,
@@ -456,5 +457,102 @@ describe("summarizeToolGroup approvals", () => {
 
   it("still summarizes a group that only holds an approval", () => {
     expect(summarizeToolGroup([approval]).summary).toBe("Used 1 tool");
+  });
+});
+// fork: OMP semantic group actions.
+describe("OMP tool group actions", () => {
+  function ompEntry(
+    id: string,
+    toolName: string,
+    input: unknown,
+    output?: unknown,
+  ): WorkLogPresentationEntry {
+    return {
+      id,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      label: toolName,
+      tone: "tool",
+      itemType: "dynamic_tool",
+      toolLifecycleStatus: "completed",
+      toolData: { toolName, input, ...(output === undefined ? {} : { output }) },
+    };
+  }
+
+  const skillRead = ompEntry("skill", "read", { path: "skill://agents/openviking-memory" });
+  const webRead = ompEntry("web", "read", { path: "https://github.com/hindsightai/hindsight" });
+  const dirRead = ompEntry(
+    "dir",
+    "read",
+    { path: "/Users/liamx/runtime" },
+    {
+      structuredContent: { ompRead: { isDirectory: true } },
+    },
+  );
+  const evalCall = ompEntry("eval", "eval", { args: { language: "python", code: "1" } });
+  const waitCall = ompEntry("wait", "wait", { args: { i: "wait for the build" } });
+  const memoryCall = ompEntry("learn", "learn", { args: { i: "save insight" } });
+  const plainRead = ompEntry("plain", "read", { path: "/repo/src/a.ts" });
+
+  it("classifies each OMP action", () => {
+    expect(toolGroupAction(skillRead)).toBe("skill-load");
+    expect(toolGroupAction(webRead)).toBe("web-fetch");
+    expect(toolGroupAction(dirRead)).toBe("dir-read");
+    expect(toolGroupAction(evalCall)).toBe("code-eval");
+    expect(toolGroupAction(waitCall)).toBe("bg-wait");
+    expect(toolGroupAction(memoryCall)).toBe("memory");
+    expect(toolGroupAction(plainRead)).toBe("read");
+  });
+
+  it("reports the matching summary kind", () => {
+    expect(toolGroupSummaryKind([skillRead])).toBe("skill-load");
+    expect(toolGroupSummaryKind([webRead])).toBe("web-fetch");
+    expect(toolGroupSummaryKind([dirRead])).toBe("dir-read");
+    expect(toolGroupSummaryKind([evalCall])).toBe("code-eval");
+    expect(toolGroupSummaryKind([waitCall])).toBe("bg-wait");
+    expect(toolGroupSummaryKind([memoryCall])).toBe("memory");
+    expect(toolGroupSummaryKind([skillRead, webRead])).toBe("mixed");
+  });
+
+  it("summarizes singular and plural counts", () => {
+    expect(summarizeToolGroup([skillRead]).summary).toBe("Loaded 1 skill");
+    expect(summarizeToolGroup([skillRead, { ...skillRead, id: "skill2" }]).summary).toBe(
+      "Loaded 2 skills",
+    );
+    expect(summarizeToolGroup([webRead]).summary).toBe("Fetched 1 page");
+    expect(summarizeToolGroup([webRead, { ...webRead, id: "web2" }]).summary).toBe(
+      "Fetched 2 pages",
+    );
+    expect(summarizeToolGroup([dirRead]).summary).toBe("Browsed 1 directory");
+    expect(summarizeToolGroup([dirRead, { ...dirRead, id: "dir2" }]).summary).toBe(
+      "Browsed 2 directories",
+    );
+    expect(summarizeToolGroup([evalCall]).summary).toBe("Ran 1 script");
+    expect(summarizeToolGroup([evalCall, { ...evalCall, id: "eval2" }]).summary).toBe(
+      "Ran 2 scripts",
+    );
+    expect(summarizeToolGroup([waitCall]).summary).toBe("Waited on 1 job");
+    expect(summarizeToolGroup([waitCall, { ...waitCall, id: "wait2" }]).summary).toBe(
+      "Waited on 2 jobs",
+    );
+    expect(summarizeToolGroup([memoryCall]).summary).toBe("Updated memory 1 time");
+    expect(summarizeToolGroup([memoryCall, { ...memoryCall, id: "learn2" }]).summary).toBe(
+      "Updated memory 2 times",
+    );
+  });
+
+  it("keeps plain file reads in the read bucket", () => {
+    expect(summarizeToolGroup([plainRead]).summary).toBe("Read 1 file");
+  });
+
+  it("classifies memory:// reads as memory without misclassifying grep on skill://", () => {
+    const memoryRead = ompEntry("mem-read", "read", { path: "memory://notes/a" });
+    const vikingRead = ompEntry("viking-read", "read", { path: "viking://user/profile" });
+    const grepSkill = ompEntry("grep-skill", "grep", {
+      pattern: "foo",
+      path: "skill://agents/openviking-memory",
+    });
+    expect(toolGroupAction(memoryRead)).toBe("memory");
+    expect(toolGroupAction(vikingRead)).toBe("memory");
+    expect(toolGroupAction(grepSkill)).toBe("code-search");
   });
 });
