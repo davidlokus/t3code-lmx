@@ -1,6 +1,6 @@
 # Epic: omp-rich-presentation（OMP 内容展示全链路精致化）
 
-- **状态**：Completed（Wave 1A / 1B / 2A / 2B / 3 全部验收并合流至 `feat/omp-live-controls-ui`）
+- **状态**：Archived（Wave 1A / 1B / 2A / 2B / 3 全部验收合流至 `feat/omp-live-controls-ui`，3 份能力 Spec 已同步至 `openspec/specs/`，5 份变更已归档至 `openspec/changes/archive/2026-12-04-*`）
 - **总览目标**：把 T3 Lab (Extend) 中 `omp`（oh-my-pi v19.4.3+）会话的时间线与右侧面板展示，从“平铺灰字日志”全面升级为具备 4 档清晰视觉层级（退后工具层 / 轻轨思考层 / 结构化 TODO & Subagent 卡片层 / Plan 蓝图卡层）、完整语义映射与原生交互能力的精致工作台体验。
 - **非目标**：不重构无关上游 T3 Code 基础设施，不破坏非 OMP Provider（Claude/Codex/Cursor/Pi/Agy）的现有展示与回放测试，不强行伪造 OMP RPC 不支持的 `PlanMode` 开关（继续保持 `showInteractionModeToggle: false`），不触碰正式版 `~/.t3/userdata`，不引入持续重绘的 GPU 动画。
 - **关键架构不变量**：

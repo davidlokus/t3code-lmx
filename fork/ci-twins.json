@@ -17,7 +17,8 @@
         "packages/provider-omp/src/server/adapter.ts",
         "packages/provider-omp/src/server/connection.ts",
         "packages/provider-omp/src/server/dialect.ts",
-        "packages/provider-omp/src/server/protocol.ts"
+        "packages/provider-omp/src/server/protocol.ts",
+        "packages/provider-omp/src/server/toolProjection.ts"
       ],
       "tests": ["apps/server/src/orchestration-v2/testkit/OmpReplayFixtures.integration.test.ts"]
     },
