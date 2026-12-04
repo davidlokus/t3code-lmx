@@ -167,6 +167,10 @@
       "types": "./src/toolActivity.ts",
       "import": "./src/toolActivity.ts"
     },
+    "./ompUri": {
+      "types": "./src/ompUri.ts",
+      "import": "./src/ompUri.ts"
+    },
     "./terminalOutput": {
       "types": "./src/terminalOutput.ts",
       "import": "./src/terminalOutput.ts"

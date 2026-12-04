@@ -4466,6 +4466,78 @@
       }
     ]
   ],
+  "746913391de962fc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " umiejętność wczytana"],
+        "few": [["count"], " umiejętności wczytane"],
+        "many": [["count"], " umiejętności wczytanych"],
+        "other": [["count"], " umiejętności wczytanych"]
+      }
+    ]
+  ],
+  "47014beb9cdca401": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " strona pobrana"],
+        "few": [["count"], " strony pobrane"],
+        "many": [["count"], " stron pobranych"],
+        "other": [["count"], " stron pobranych"]
+      }
+    ]
+  ],
+  "8137572cc598c9ec": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " katalog przejrzany"],
+        "few": [["count"], " katalogi przejrzane"],
+        "many": [["count"], " katalogów przejrzanych"],
+        "other": [["count"], " katalogów przejrzanych"]
+      }
+    ]
+  ],
+  "ce93da242bcd479d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " skrypt uruchomiony"],
+        "few": [["count"], " skrypty uruchomione"],
+        "many": [["count"], " skryptów uruchomionych"],
+        "other": [["count"], " skryptów uruchomionych"]
+      }
+    ]
+  ],
+  "c6470a51d1da4196": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Oczekiwanie na ", ["count"], " zadanie"],
+        "few": ["Oczekiwanie na ", ["count"], " zadania"],
+        "many": ["Oczekiwanie na ", ["count"], " zadań"],
+        "other": ["Oczekiwanie na ", ["count"], " zadań"]
+      }
+    ]
+  ],
+  "04ad02c48ab98096": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Pamięć zaktualizowana ", ["count"], " raz"],
+        "few": ["Pamięć zaktualizowana ", ["count"], " razy"],
+        "many": ["Pamięć zaktualizowana ", ["count"], " razy"],
+        "other": ["Pamięć zaktualizowana ", ["count"], " razy"]
+      }
+    ]
+  ],
   "cccc94379e723aa9": [
     [
       "count",
@@ -6279,6 +6351,10 @@
   "2a69e5a7c987613a": "Korzystanie z komputera",
   "cade4b3919fbf44c": "Wykonaj JavaScript",
   "406c5498b85143cb": ["Umiejętność: ", ["name"]],
+  "6cd419e10463f5d1": "Uruchom Pythona",
+  "45c65577031613e8": ["Pobrano: ", ["url"]],
+  "30b2f183a80d997a": ["Dokument sesji ", ["name"], " odczytany"],
+  "1eda8f0046341481": ["Przeczytano ", ["path"]],
   "0a8819ea096ec814": ["Przeszukano ", ["query"], " w ", ["target"]],
   "e7b09b2e4c6c3bf5": ["Przeszukano pliki ", ["glob"], " w ", ["target"]],
   "dc0e44a1bcde38ca": ["Przeszukano pliki ", ["glob"]],
@@ -6287,7 +6363,6 @@
   "68a6002c522ab033": ["Przeczytano plik +", ["count"], " więcej"],
   "547f96861c267f10": "Przeczytano plik",
   "27b24e3e8eaada60": ["Przeczytano ", ["path"], " +", ["count"], " więcej"],
-  "1eda8f0046341481": ["Przeczytano ", ["path"]],
   "730cbd27813906fc": [
     [
       "count",
@@ -13854,5 +13929,10 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
+  "478933120d0cfac6": "Uruchom kod",
+  "5d54eea5e2b6af2a": "Czekaj na zadania w tle",
+  "038bf831dcdfe5bb": "Pamięć zaktualizowana",
+  "9375bfd087bf9705": "Sprawdzono diagnostykę",
+  "19edc524db1bed0b": ["Umiejętność ", ["name"], " wczytana"]
 }

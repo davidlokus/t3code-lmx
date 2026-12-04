@@ -4518,6 +4518,78 @@
       }
     ]
   ],
+  "746913391de962fc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " umiejętność wczytana"],
+        "few": [["count"], " umiejętności wczytane"],
+        "many": [["count"], " umiejętności wczytanych"],
+        "other": [["count"], " umiejętności wczytanych"]
+      }
+    ]
+  ],
+  "47014beb9cdca401": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " strona pobrana"],
+        "few": [["count"], " strony pobrane"],
+        "many": [["count"], " stron pobranych"],
+        "other": [["count"], " stron pobranych"]
+      }
+    ]
+  ],
+  "8137572cc598c9ec": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " katalog przejrzany"],
+        "few": [["count"], " katalogi przejrzane"],
+        "many": [["count"], " katalogów przejrzanych"],
+        "other": [["count"], " katalogów przejrzanych"]
+      }
+    ]
+  ],
+  "ce93da242bcd479d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " skrypt uruchomiony"],
+        "few": [["count"], " skrypty uruchomione"],
+        "many": [["count"], " skryptów uruchomionych"],
+        "other": [["count"], " skryptów uruchomionych"]
+      }
+    ]
+  ],
+  "c6470a51d1da4196": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Oczekiwanie na ", ["count"], " zadanie"],
+        "few": ["Oczekiwanie na ", ["count"], " zadania"],
+        "many": ["Oczekiwanie na ", ["count"], " zadań"],
+        "other": ["Oczekiwanie na ", ["count"], " zadań"]
+      }
+    ]
+  ],
+  "04ad02c48ab98096": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Pamięć zaktualizowana ", ["count"], " raz"],
+        "few": ["Pamięć zaktualizowana ", ["count"], " razy"],
+        "many": ["Pamięć zaktualizowana ", ["count"], " razy"],
+        "other": ["Pamięć zaktualizowana ", ["count"], " razy"]
+      }
+    ]
+  ],
   "cccc94379e723aa9": [
     [
       "count",
@@ -6336,6 +6408,15 @@
   "2a69e5a7c987613a": "Sterowanie komputerem",
   "cade4b3919fbf44c": "Uruchom JavaScript",
   "406c5498b85143cb": ["Umiejętność: ", ["name"]],
+  "6cd419e10463f5d1": "Uruchom Pythona",
+  "478933120d0cfac6": "Uruchom kod",
+  "5d54eea5e2b6af2a": "Czekaj na zadania w tle",
+  "038bf831dcdfe5bb": "Pamięć zaktualizowana",
+  "9375bfd087bf9705": "Sprawdzono diagnostykę",
+  "19edc524db1bed0b": ["Umiejętność ", ["name"], " wczytana"],
+  "45c65577031613e8": ["Pobrano: ", ["url"]],
+  "30b2f183a80d997a": ["Dokument sesji ", ["name"], " odczytany"],
+  "1eda8f0046341481": ["Odczytano ", ["path"]],
   "0a8819ea096ec814": ["Przeszukano ", ["query"], " w ", ["target"]],
   "e7b09b2e4c6c3bf5": ["Przeszukano pliki ", ["glob"], " w ", ["target"]],
   "dc0e44a1bcde38ca": ["Przeszukano pliki ", ["glob"]],
@@ -6344,7 +6425,6 @@
   "68a6002c522ab033": ["Odczytano plik +", ["count"], " więcej"],
   "547f96861c267f10": "Odczytano plik",
   "27b24e3e8eaada60": ["Odczytano ", ["path"], " +", ["count"], " więcej"],
-  "1eda8f0046341481": ["Odczytano ", ["path"]],
   "730cbd27813906fc": [
     [
       "count",
@@ -10791,6 +10871,7 @@
   "d4f75b155683fe16": "Wczytywanie pominiętych tur…",
   "d97ed11658559960": "Wczytaj pominięte tury",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokenów"],
+  "89f6351facfca6b9": ["-", ["percent"], "%"],
   "be8f34b3eb795bd9": "Nie udało się wczytać pracy. Kliknij, aby ponowić.",
   "af6bc7ae73374c91": "Wczytywanie historii pracy",
   "70267e0b78c1df51": "Wyślij wiadomość, aby rozpocząć rozmowę.",
@@ -10926,7 +11007,6 @@
   "0cd7bc65f49511c7": "Zapisano plan w obszarze roboczym",
   "63dd1b5421a581ed": "Nie udało się zapisać planu",
   "a5f71ece2dcb7510": "Wystąpił błąd podczas zapisywania.",
-  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Akcje planu",
   "b873028b281c2720": "Skopiowano!",
   "493f112918702671": "Skopiuj do schowka",
@@ -11667,6 +11747,7 @@
       }
     ]
   ],
+  "b4341c947ad34ee3": "Nie udało się zaktualizować listy zadań",
   "6c7a46304d5a10a9": ["Osiągnięto limit użycia. Ponów po ", ["resetTime"], "."],
   "1879b8ed43369156": "Osiągnięto limit użycia.",
   "f6d3932712b66fe8": [["label"], ", wywołanie narzędzia nie powiodło się"],
@@ -11755,6 +11836,13 @@
     }
   ],
   "91aadfc843c600de": "Zweryfikuj konto Google",
+  "772c8a1e8bbce185": [
+    "exit ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a2aaca7ff8310186": "Otwórz czat",
   "3a02a2fef4bc8115": "Aktywność",
   "2e3883e61e916493": "obraz",
@@ -11835,13 +11923,6 @@
   "cebc83d08a9ca1ac": "Wyjście nie jest już dostępne.",
   "9a96cfddf03ad9f6": "Obraz wyjścia narzędzia",
   "518ab3d00c796a64": "Wynik wyszukiwania",
-  "772c8a1e8bbce185": [
-    "exit ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "55b936e3014e16c8": "Otwórz diff",
   "293a67c240bdb33b": "Zakończono",
   "3bbfb30862ee6508": "Niepowodzenie",
@@ -24203,10 +24284,30 @@
   "6bf3499c98fc67f2": "Obudzony",
   "4851fe12e61ec84b": "Ukryj powiadomienie o obudzeniu",
   "f8fec76a8dea38d4": "Niewysłany szkic",
+  "d52ade673da46000": "Użytkownik",
+  "605a1123763373e5": "Asystent",
+  "9f020fcd7b1fa346": "Wynik narzędzia",
+  "24223e9396c38bc2": "System",
   "659daa565f6092db": "Kopiuj wynik",
+  "4b7333bd81599a2b": "Nie udało się pokierować subagenta",
+  "9d709fb034e7fc62": "Wysłano wiadomość sterującą",
+  "c9a91099ea089d98": "Nie udało się anulować subagenta",
+  "e05add47235f695d": "Anulowano subagenta",
+  "0de464d3c3956851": "Subagent został już zatrzymany.",
+  "211f4177cb17f2f2": "Pokieruj tego subagenta…",
+  "a183b19eeea7586f": "Pokieruj tego subagenta",
+  "3c1b66a2c683daa3": "Wyślij",
+  "d26c00fef945d43d": "Widoki subagenta",
   "737136e26cf92de4": "Zadanie",
+  "0646a63eace3d7e4": "Myślenie",
+  "a7a6259d68cdac99": "Proces",
+  "db99070475f2925f": "Nie udało się wczytać zapisu subagenta.",
+  "4cc498faae66e3bc": "Wczytywanie zapisu subagenta…",
+  "a9cfbbc36d83a68a": "Ten subagent nie zgłosił jeszcze żadnych wiadomości procesu.",
   "627e7a290c375017": "Ten podagent jest niedostępny.",
   "09ed2fe93eb46cb6": "Postęp",
+  "d2b1fb397758c18b": "Wynik",
+  "649fe8798266607b": "Proces",
   "fb2b3f6af36b5100": "Wynik",
   "3351d12f24e8c0ce": "Oczekiwanie na wynik podagenta.",
   "a5df912db0e9f78e": "Ten podagent nie zwrócił wyniku tekstowego.",
@@ -24341,6 +24442,92 @@
   "16e5c7bb1e55765b": ["TTFT ", ["duration"]],
   "008b5c5e28849d8d": ["Ponow. ", ["count"]],
   "fa17ad41d2d015a7": "Ostatnia przepustowość",
+  "e5a8d2de9c5054ef": "W toku",
+  "cc377b41ea6cea8e": "Odpowiedziano",
+  "bb6acbedadb36c6d": "Anulowane",
+  "d2f05bb094634aef": "Niepowodzenie",
+  "539af92ccd3618a0": "Przerwano",
+  "0b6ea1add7bc3d96": "Skopiuj odpowiedź",
+  "74bbaa20a5860f8f": "Nie udało się zadać pytania pobocznego",
+  "b9d1aba59f1e6862": "Nie udało się anulować pytania pobocznego",
+  "1d7786d2c099b24e": "Odśwież pytania poboczne",
+  "408f4d6163ed4752": "Zadaj pytanie uzupełniające",
+  "90382a91d01c4275": "Anuluj pytanie",
+  "61218f9b61aad9b6": ["Pytanie uzupełniające do: ", ["question"]],
+  "77694a82600ce18e": "Wyczyść pytanie uzupełniające",
+  "1ee28609d26eeb40": "Zadaj pytanie poboczne…",
+  "41eefa9664feb838": "Zadaj pytanie poboczne",
+  "f8962773eb6a6afc": "Zapytaj",
+  "cd553daa2745b59f": "Pytania poboczne",
+  "547ea0e0d41aa208": "Pytania poboczne",
+  "ac913f9f94b0e1c0": "Brak pytań pobocznych.",
+  "00102ac9ba058766": "Pytanie uzupełniające",
+  "16a362bb00dfb743": "Aktywny",
+  "d3af847e8b3d639c": "Wstrzymane",
+  "67bcc6e59e16215a": "Osiągnięto budżet",
+  "73f9329b6fc7603b": "Ukończone",
+  "38adeccafd88b1f6": "Porzucone",
+  "66c6370edadd6800": "Nie udało się zaktualizować celu",
+  "b1cb13c540278f36": "Cel długoterminowy",
+  "4343f886f39cb9bb": "Budżet tokenów celu",
+  "201d23b39a70d0df": "Wznów",
+  "434e56cd74e98446": "Wstrzymaj",
+  "018290fdbbc24bbf": "Porzuć",
+  "ecfc202932281df2": "Odśwież cel",
+  "d4f8e4ddce013a93": "Ukończone",
+  "b09862539b35547b": "W toku",
+  "385ffe85e00a1093": "Niepowodzenie",
+  "7c8baa815c4bdbd5": "Zatrzymano",
+  "d20426d782e47e90": "Nieznane",
+  "a013e55176813397": "Błąd",
+  "a22c8d4c06b2ee9b": "Ostrzeżenie",
+  "539b6fb2db553cf7": "Informacja",
+  "d9b3505a36a2138e": "Wskazówka",
+  "753ffe9a1d935ab5": "Nieznane",
+  "87d3b3054169fb29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " diagnostyka"],
+        "few": [["count"], " diagnostyki"],
+        "many": [["count"], " diagnostyk"],
+        "other": [["count"], " diagnostyk"]
+      }
+    ]
+  ],
+  "1d479261aae8197c": "Oczekiwanie przerwano, zanim wszystkie zadania się zakończyły.",
+  "682b517ef98e7f6c": "Brak zadań w tle.",
+  "2c81d44b5f0a6e23": "Brak diagnostyki.",
+  "bba131ca28a00551": "Szkic",
+  "6bef6b3ce8acf496": "Aktywny",
+  "74d2131a7f964cb4": "Ukończone",
+  "ea81bbfae04108b5": "Zastąpiono",
+  "aa777039f667dfd0": "Plan",
+  "42312145186fdb93": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sekcja"],
+        "few": [["count"], " sekcje"],
+        "many": [["count"], " sekcji"],
+        "other": [["count"], " sekcji"]
+      }
+    ]
+  ],
+  "7f2a6176204d1123": [["done"], "/", ["total"], " zadań"],
+  "26397f57054a529f": "Konspekt",
+  "c777dcec7fc957e8": [["tokens"], " tokenów"],
+  "a18f083e7568a00a": [["percent"], "% kontekstu"],
+  "0302e8da25f33005": ["Oznacz ", ["label"], " jako oczekujące"],
+  "107d55e916a9cd30": ["Oznacz ", ["label"], " jako ukończone"],
+  "ca92b89d27b166a7": "Wszystkie kroki ukończone",
+  "edbbd6fdd4c543c2": "Brak kroków",
+  "6a656536ad95880f": "Zwiń zadania",
+  "d9a51425242fcd03": "Postęp zadań",
+  "3165ff13ecdf5cb1": "Brak kroków.",
+  "fb976abe5b22bbe6": "Zadania",
   "d31a081b889a9bd7": "Podział użycia",
   "203af610113afecb": "Filtruj modele…",
   "2eb9543d4d0ea10f": "Filtruj projekty…",

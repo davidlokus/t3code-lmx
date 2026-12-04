@@ -3871,6 +3871,66 @@
       }
     ]
   ],
+  "746913391de962fc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Fähigkeit geladen"],
+        "other": [["count"], " Fähigkeiten geladen"]
+      }
+    ]
+  ],
+  "47014beb9cdca401": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Seite abgerufen"],
+        "other": [["count"], " Seiten abgerufen"]
+      }
+    ]
+  ],
+  "8137572cc598c9ec": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Verzeichnis durchsucht"],
+        "other": [["count"], " Verzeichnisse durchsucht"]
+      }
+    ]
+  ],
+  "ce93da242bcd479d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Skript ausgeführt"],
+        "other": [["count"], " Skripte ausgeführt"]
+      }
+    ]
+  ],
+  "c6470a51d1da4196": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Auftrag abgewartet"],
+        "other": [["count"], " Aufträge abgewartet"]
+      }
+    ]
+  ],
+  "04ad02c48ab98096": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Mal den Speicher aktualisiert"],
+        "other": [["count"], " Mal den Speicher aktualisiert"]
+      }
+    ]
+  ],
   "cccc94379e723aa9": [
     [
       "count",
@@ -5705,6 +5765,15 @@
   "2a69e5a7c987613a": "Computersteuerung",
   "cade4b3919fbf44c": "JavaScript ausführen",
   "406c5498b85143cb": ["Skill: ", ["name"]],
+  "6cd419e10463f5d1": "Python ausführen",
+  "478933120d0cfac6": "Code ausführen",
+  "5d54eea5e2b6af2a": "Auf Hintergrundaufträge warten",
+  "038bf831dcdfe5bb": "Speicher aktualisiert",
+  "9375bfd087bf9705": "Diagnose geprüft",
+  "19edc524db1bed0b": ["Fähigkeit ", ["name"], " geladen"],
+  "45c65577031613e8": [["url"], " abgerufen"],
+  "30b2f183a80d997a": ["Sitzungsdokument ", ["name"], " gelesen"],
+  "1eda8f0046341481": [["path"], " gelesen"],
   "0a8819ea096ec814": [["query"], " in ", ["target"], " gesucht"],
   "e7b09b2e4c6c3bf5": ["Dateien ", ["glob"], " in ", ["target"], " gesucht"],
   "dc0e44a1bcde38ca": ["Dateien ", ["glob"], " gesucht"],
@@ -5713,7 +5782,6 @@
   "68a6002c522ab033": ["Datei gelesen +", ["count"], " weitere"],
   "547f96861c267f10": "Datei gelesen",
   "27b24e3e8eaada60": [["path"], " gelesen +", ["count"], " weitere"],
-  "1eda8f0046341481": [["path"], " gelesen"],
   "730cbd27813906fc": [
     [
       "count",
@@ -9920,6 +9988,7 @@
   "d4f75b155683fe16": "Übersprungene Runden werden geladen…",
   "d97ed11658559960": "Übersprungene Runden laden",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " Tokens"],
+  "89f6351facfca6b9": ["-", ["percent"], " %"],
   "be8f34b3eb795bd9": "Arbeit konnte nicht geladen werden. Klicke zum Wiederholen.",
   "af6bc7ae73374c91": "Arbeitsverlauf wird geladen",
   "70267e0b78c1df51": "Sende eine Nachricht, um die Unterhaltung zu beginnen.",
@@ -10054,7 +10123,6 @@
   "0cd7bc65f49511c7": "Plan im Arbeitsbereich gespeichert",
   "63dd1b5421a581ed": "Plan konnte nicht gespeichert werden",
   "a5f71ece2dcb7510": "Beim Speichern ist ein Fehler aufgetreten.",
-  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Planaktionen",
   "b873028b281c2720": "Kopiert!",
   "493f112918702671": "In die Zwischenablage kopieren",
@@ -10818,6 +10886,7 @@
       }
     ]
   ],
+  "b4341c947ad34ee3": "Aufgabenliste konnte nicht aktualisiert werden",
   "6c7a46304d5a10a9": ["Nutzungslimit erreicht. Versuche es nach ", ["resetTime"], " erneut."],
   "1879b8ed43369156": "Nutzungslimit erreicht.",
   "f6d3932712b66fe8": [["label"], ", Tool-Aufruf fehlgeschlagen"],
@@ -10906,6 +10975,13 @@
     }
   ],
   "91aadfc843c600de": "Google-Konto bestätigen",
+  "772c8a1e8bbce185": [
+    "Exit ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a2aaca7ff8310186": "Chat öffnen",
   "3a02a2fef4bc8115": "Aktivität",
   "2e3883e61e916493": "Bild",
@@ -10986,13 +11062,6 @@
   "cebc83d08a9ca1ac": "Die Ausgabe ist nicht mehr verfügbar.",
   "9a96cfddf03ad9f6": "Bild aus Tool-Ausgabe",
   "518ab3d00c796a64": "Suchergebnis",
-  "772c8a1e8bbce185": [
-    "Exit ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "55b936e3014e16c8": "Diff öffnen",
   "293a67c240bdb33b": "Beendet",
   "3bbfb30862ee6508": "Fehlgeschlagen",
@@ -22675,10 +22744,30 @@
   "6bf3499c98fc67f2": "Aufgeweckt",
   "4851fe12e61ec84b": "Aufgeweckt-Hinweis schließen",
   "f8fec76a8dea38d4": "Nicht gesendeter Entwurf",
+  "d52ade673da46000": "Benutzer",
+  "605a1123763373e5": "Assistent",
+  "9f020fcd7b1fa346": "Werkzeugergebnis",
+  "24223e9396c38bc2": "System",
   "659daa565f6092db": "Ausgabe kopieren",
+  "4b7333bd81599a2b": "Subagent konnte nicht gesteuert werden",
+  "9d709fb034e7fc62": "Steuernachricht gesendet",
+  "c9a91099ea089d98": "Subagent konnte nicht abgebrochen werden",
+  "e05add47235f695d": "Subagent abgebrochen",
+  "0de464d3c3956851": "Der Subagent war bereits beendet.",
+  "211f4177cb17f2f2": "Diesen Subagenten steuern…",
+  "a183b19eeea7586f": "Diesen Subagenten steuern",
+  "3c1b66a2c683daa3": "Senden",
+  "d26c00fef945d43d": "Subagent-Ansichten",
   "737136e26cf92de4": "Aufgabe",
+  "0646a63eace3d7e4": "Denkt nach",
+  "a7a6259d68cdac99": "Prozess",
+  "db99070475f2925f": "Subagent-Transkript konnte nicht geladen werden.",
+  "4cc498faae66e3bc": "Subagent-Transkript wird geladen…",
+  "a9cfbbc36d83a68a": "Dieser Subagent hat noch keine Prozessnachrichten gemeldet.",
   "627e7a290c375017": "Dieser Subagent ist nicht verfügbar.",
   "09ed2fe93eb46cb6": "Fortschritt",
+  "d2b1fb397758c18b": "Ergebnis",
+  "649fe8798266607b": "Prozess",
   "fb2b3f6af36b5100": "Ergebnis",
   "3351d12f24e8c0ce": "Der Subagent hat noch kein Ergebnis geliefert.",
   "a5df912db0e9f78e": "Dieser Subagent hat keinen Text ausgegeben.",
@@ -22811,6 +22900,88 @@
   "16e5c7bb1e55765b": ["TTFT ", ["duration"]],
   "008b5c5e28849d8d": ["Wiederh. ", ["count"]],
   "fa17ad41d2d015a7": "Durchsatzverlauf",
+  "e5a8d2de9c5054ef": "Läuft",
+  "cc377b41ea6cea8e": "Beantwortet",
+  "bb6acbedadb36c6d": "Abgebrochen",
+  "d2f05bb094634aef": "Fehlgeschlagen",
+  "539af92ccd3618a0": "Unterbrochen",
+  "0b6ea1add7bc3d96": "Antwort kopieren",
+  "74bbaa20a5860f8f": "Zwischenfrage konnte nicht gestellt werden",
+  "b9d1aba59f1e6862": "Zwischenfrage konnte nicht abgebrochen werden",
+  "1d7786d2c099b24e": "Zwischenfragen aktualisieren",
+  "408f4d6163ed4752": "Nachfragen",
+  "90382a91d01c4275": "Frage abbrechen",
+  "61218f9b61aad9b6": ["Nachfrage zu: ", ["question"]],
+  "77694a82600ce18e": "Nachfrage entfernen",
+  "1ee28609d26eeb40": "Zwischenfrage stellen…",
+  "41eefa9664feb838": "Zwischenfrage stellen",
+  "f8962773eb6a6afc": "Fragen",
+  "cd553daa2745b59f": "Zwischenfragen",
+  "547ea0e0d41aa208": "Zwischenfragen",
+  "ac913f9f94b0e1c0": "Noch keine Zwischenfragen.",
+  "00102ac9ba058766": "Nachfrage",
+  "16a362bb00dfb743": "Aktiv",
+  "d3af847e8b3d639c": "Pausiert",
+  "67bcc6e59e16215a": "Budget erreicht",
+  "73f9329b6fc7603b": "Abgeschlossen",
+  "38adeccafd88b1f6": "Verworfen",
+  "66c6370edadd6800": "Ziel konnte nicht aktualisiert werden",
+  "b1cb13c540278f36": "Lang laufendes Ziel",
+  "4343f886f39cb9bb": "Token-Budget des Ziels",
+  "201d23b39a70d0df": "Fortsetzen",
+  "434e56cd74e98446": "Pausieren",
+  "018290fdbbc24bbf": "Verwerfen",
+  "ecfc202932281df2": "Ziel aktualisieren",
+  "d4f8e4ddce013a93": "Abgeschlossen",
+  "b09862539b35547b": "Läuft",
+  "385ffe85e00a1093": "Fehlgeschlagen",
+  "7c8baa815c4bdbd5": "Gestoppt",
+  "d20426d782e47e90": "Unbekannt",
+  "a013e55176813397": "Fehler",
+  "a22c8d4c06b2ee9b": "Warnung",
+  "539b6fb2db553cf7": "Info",
+  "d9b3505a36a2138e": "Hinweis",
+  "753ffe9a1d935ab5": "Unbekannt",
+  "87d3b3054169fb29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Diagnose"],
+        "other": [["count"], " Diagnosen"]
+      }
+    ]
+  ],
+  "1d479261aae8197c": "Das Warten wurde unterbrochen, bevor alle Aufträge fertig waren.",
+  "682b517ef98e7f6c": "Keine Hintergrundaufträge.",
+  "2c81d44b5f0a6e23": "Keine Diagnosen.",
+  "bba131ca28a00551": "Entwurf",
+  "6bef6b3ce8acf496": "Aktiv",
+  "74d2131a7f964cb4": "Abgeschlossen",
+  "ea81bbfae04108b5": "Ersetzt",
+  "aa777039f667dfd0": "Plan",
+  "42312145186fdb93": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Abschnitt"],
+        "other": [["count"], " Abschnitte"]
+      }
+    ]
+  ],
+  "7f2a6176204d1123": [["done"], "/", ["total"], " Aufgaben"],
+  "26397f57054a529f": "Gliederung",
+  "c777dcec7fc957e8": [["tokens"], " Tokens"],
+  "a18f083e7568a00a": [["percent"], " % Kontext"],
+  "0302e8da25f33005": ["Markiere ", ["label"], " als ausstehend"],
+  "107d55e916a9cd30": ["Markiere ", ["label"], " als abgeschlossen"],
+  "ca92b89d27b166a7": "Alle Schritte abgeschlossen",
+  "edbbd6fdd4c543c2": "Noch keine Schritte",
+  "6a656536ad95880f": "Aufgaben einklappen",
+  "d9a51425242fcd03": "Aufgabenfortschritt",
+  "3165ff13ecdf5cb1": "Noch keine Schritte.",
+  "fb976abe5b22bbe6": "Aufgaben",
   "d31a081b889a9bd7": "Nutzungsaufschlüsselung",
   "203af610113afecb": "Modelle filtern…",
   "2eb9543d4d0ea10f": "Projekte filtern…",

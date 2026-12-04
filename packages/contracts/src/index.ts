@@ -74,6 +74,8 @@ export * from "./workflow.ts";
 export * from "./autoswarm.ts";
 // fork: Antigravity session telemetry contracts.
 export * from "./antigravityTelemetry.ts";
+// fork: omp live control contracts.
+export * from "./ompLiveControls.ts";
 export * from "./worktreeMcp.ts";
 export * from "./resourceTelemetry.ts";
 export * from "./rpc.ts";

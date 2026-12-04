@@ -3805,6 +3805,66 @@
       }
     ]
   ],
+  "746913391de962fc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " färdighet laddad"],
+        "other": [["count"], " färdigheter laddade"]
+      }
+    ]
+  ],
+  "47014beb9cdca401": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sida hämtad"],
+        "other": [["count"], " sidor hämtade"]
+      }
+    ]
+  ],
+  "8137572cc598c9ec": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " katalog utforskad"],
+        "other": [["count"], " kataloger utforskade"]
+      }
+    ]
+  ],
+  "ce93da242bcd479d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " skript kört"],
+        "other": [["count"], " skript körda"]
+      }
+    ]
+  ],
+  "c6470a51d1da4196": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Väntade på ", ["count"], " jobb"],
+        "other": ["Väntade på ", ["count"], " jobb"]
+      }
+    ]
+  ],
+  "04ad02c48ab98096": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Minnet uppdaterades ", ["count"], " gång"],
+        "other": ["Minnet uppdaterades ", ["count"], " gånger"]
+      }
+    ]
+  ],
   "cccc94379e723aa9": [
     [
       "count",
@@ -5615,6 +5675,15 @@
   "2a69e5a7c987613a": "Datoranvändning",
   "cade4b3919fbf44c": "Kör JavaScript",
   "406c5498b85143cb": ["Färdighet: ", ["name"]],
+  "6cd419e10463f5d1": "Kör Python",
+  "478933120d0cfac6": "Kör kod",
+  "5d54eea5e2b6af2a": "Vänta på bakgrundsjobb",
+  "038bf831dcdfe5bb": "Minnet uppdaterades",
+  "9375bfd087bf9705": "Diagnostik kontrollerad",
+  "19edc524db1bed0b": ["Färdigheten ", ["name"], " laddades"],
+  "45c65577031613e8": ["Hämtade ", ["url"]],
+  "30b2f183a80d997a": ["Läste sessionsdokumentet ", ["name"]],
+  "1eda8f0046341481": ["Läste ", ["path"]],
   "0a8819ea096ec814": ["Sökte efter ", ["query"], " i ", ["target"]],
   "e7b09b2e4c6c3bf5": ["Sökte efter filer ", ["glob"], " i ", ["target"]],
   "dc0e44a1bcde38ca": ["Sökte efter filer ", ["glob"]],
@@ -5623,7 +5692,6 @@
   "68a6002c522ab033": ["Läste fil +", ["count"], " till"],
   "547f96861c267f10": "Läste fil",
   "27b24e3e8eaada60": ["Läste ", ["path"], " +", ["count"], " till"],
-  "1eda8f0046341481": ["Läste ", ["path"]],
   "730cbd27813906fc": [
     [
       "count",
@@ -9785,6 +9853,7 @@
   "d4f75b155683fe16": "Läser in överhoppade omgångar…",
   "d97ed11658559960": "Läs in överhoppade omgångar",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " token"],
+  "89f6351facfca6b9": ["-", ["percent"], " %"],
   "be8f34b3eb795bd9": "Kunde inte läsa in arbetet. Klicka för att försöka igen.",
   "af6bc7ae73374c91": "Läser in arbetshistorik",
   "70267e0b78c1df51": "Skicka ett meddelande för att starta konversationen.",
@@ -9918,7 +9987,6 @@
   "0cd7bc65f49511c7": "Planen sparades i arbetsytan",
   "63dd1b5421a581ed": "Kunde inte spara planen",
   "a5f71ece2dcb7510": "Ett fel uppstod när den skulle sparas.",
-  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Planåtgärder",
   "b873028b281c2720": "Kopierat!",
   "493f112918702671": "Kopiera till urklipp",
@@ -10649,6 +10717,7 @@
       }
     ]
   ],
+  "b4341c947ad34ee3": "Det gick inte att uppdatera uppgiftslistan",
   "6c7a46304d5a10a9": ["Användningsgränsen har nåtts. Försök igen efter ", ["resetTime"], "."],
   "1879b8ed43369156": "Användningsgränsen har nåtts.",
   "f6d3932712b66fe8": [["label"], ", verktygsanropet misslyckades"],
@@ -10737,6 +10806,13 @@
     }
   ],
   "91aadfc843c600de": "Verifiera Google-konto",
+  "772c8a1e8bbce185": [
+    "avslutningskod ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a2aaca7ff8310186": "Öppna chatt",
   "3a02a2fef4bc8115": "Aktivitet",
   "2e3883e61e916493": "bild",
@@ -10817,13 +10893,6 @@
   "cebc83d08a9ca1ac": "Utdata är inte längre tillgängliga.",
   "9a96cfddf03ad9f6": "Bild från verktygsutdata",
   "518ab3d00c796a64": "Sökresultat",
-  "772c8a1e8bbce185": [
-    "avslutningskod ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "55b936e3014e16c8": "Öppna diff",
   "293a67c240bdb33b": "Klar",
   "3bbfb30862ee6508": "Misslyckades",
@@ -22475,10 +22544,30 @@
   "6bf3499c98fc67f2": "Väckt",
   "4851fe12e61ec84b": "Stäng aviseringen Väckt",
   "f8fec76a8dea38d4": "Ej skickat utkast",
+  "d52ade673da46000": "Användare",
+  "605a1123763373e5": "Assistent",
+  "9f020fcd7b1fa346": "Verktygsresultat",
+  "24223e9396c38bc2": "System",
   "659daa565f6092db": "Kopiera utdata",
+  "4b7333bd81599a2b": "Det gick inte att styra subagenten",
+  "9d709fb034e7fc62": "Styrningsmeddelande skickat",
+  "c9a91099ea089d98": "Det gick inte att avbryta subagenten",
+  "e05add47235f695d": "Subagenten avbruten",
+  "0de464d3c3956851": "Subagenten hade redan stoppats.",
+  "211f4177cb17f2f2": "Styr den här subagenten…",
+  "a183b19eeea7586f": "Styr den här subagenten",
+  "3c1b66a2c683daa3": "Skicka",
+  "d26c00fef945d43d": "Subagentvyer",
   "737136e26cf92de4": "Uppgift",
+  "0646a63eace3d7e4": "Tänker",
+  "a7a6259d68cdac99": "Process",
+  "db99070475f2925f": "Det gick inte att läsa in subagentens transkription.",
+  "4cc498faae66e3bc": "Läser in subagentens transkription…",
+  "a9cfbbc36d83a68a": "Den här subagenten har inte rapporterat några processmeddelanden än.",
   "627e7a290c375017": "Den här underagenten är inte tillgänglig.",
   "09ed2fe93eb46cb6": "Förlopp",
+  "d2b1fb397758c18b": "Resultat",
+  "649fe8798266607b": "Process",
   "fb2b3f6af36b5100": "Resultat",
   "3351d12f24e8c0ce": "Väntar på resultat från underagenten.",
   "a5df912db0e9f78e": "Den här underagenten returnerade ingen text.",
@@ -22605,6 +22694,88 @@
   "16e5c7bb1e55765b": ["TTFT ", ["duration"]],
   "008b5c5e28849d8d": ["Försök ", ["count"]],
   "fa17ad41d2d015a7": "Senaste genomströmning",
+  "e5a8d2de9c5054ef": "Körs",
+  "cc377b41ea6cea8e": "Besvarad",
+  "bb6acbedadb36c6d": "Avbruten",
+  "d2f05bb094634aef": "Misslyckades",
+  "539af92ccd3618a0": "Avbruten",
+  "0b6ea1add7bc3d96": "Kopiera svar",
+  "74bbaa20a5860f8f": "Det gick inte att ställa sidofrågan",
+  "b9d1aba59f1e6862": "Det gick inte att avbryta sidofrågan",
+  "1d7786d2c099b24e": "Uppdatera sidofrågor",
+  "408f4d6163ed4752": "Följ upp",
+  "90382a91d01c4275": "Avbryt frågan",
+  "61218f9b61aad9b6": ["Följdfråga om: ", ["question"]],
+  "77694a82600ce18e": "Rensa följdfråga",
+  "1ee28609d26eeb40": "Ställ en sidofråga…",
+  "41eefa9664feb838": "Ställ en sidofråga",
+  "f8962773eb6a6afc": "Fråga",
+  "cd553daa2745b59f": "Sidofrågor",
+  "547ea0e0d41aa208": "Sidofrågor",
+  "ac913f9f94b0e1c0": "Inga sidofrågor än.",
+  "00102ac9ba058766": "Följdfråga",
+  "16a362bb00dfb743": "Aktiv",
+  "d3af847e8b3d639c": "Pausad",
+  "67bcc6e59e16215a": "Budgeten är nådd",
+  "73f9329b6fc7603b": "Slutförd",
+  "38adeccafd88b1f6": "Avfärdad",
+  "66c6370edadd6800": "Det gick inte att uppdatera målet",
+  "b1cb13c540278f36": "Långvarigt mål",
+  "4343f886f39cb9bb": "Målets tokenbudget",
+  "201d23b39a70d0df": "Återuppta",
+  "434e56cd74e98446": "Pausa",
+  "018290fdbbc24bbf": "Avfärda",
+  "ecfc202932281df2": "Uppdatera målet",
+  "d4f8e4ddce013a93": "Slutförd",
+  "b09862539b35547b": "Körs",
+  "385ffe85e00a1093": "Misslyckades",
+  "7c8baa815c4bdbd5": "Stoppad",
+  "d20426d782e47e90": "Okänd",
+  "a013e55176813397": "Fel",
+  "a22c8d4c06b2ee9b": "Varning",
+  "539b6fb2db553cf7": "Info",
+  "d9b3505a36a2138e": "Tips",
+  "753ffe9a1d935ab5": "Okänd",
+  "87d3b3054169fb29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " diagnostik"],
+        "other": [["count"], " diagnostik"]
+      }
+    ]
+  ],
+  "1d479261aae8197c": "Väntan avbröts innan alla jobb var klara.",
+  "682b517ef98e7f6c": "Inga bakgrundsjobb.",
+  "2c81d44b5f0a6e23": "Ingen diagnostik.",
+  "bba131ca28a00551": "Utkast",
+  "6bef6b3ce8acf496": "Aktiv",
+  "74d2131a7f964cb4": "Slutförd",
+  "ea81bbfae04108b5": "Ersatt",
+  "aa777039f667dfd0": "Plan",
+  "42312145186fdb93": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " avsnitt"],
+        "other": [["count"], " avsnitt"]
+      }
+    ]
+  ],
+  "7f2a6176204d1123": [["done"], "/", ["total"], " uppgifter"],
+  "26397f57054a529f": "Översikt",
+  "c777dcec7fc957e8": [["tokens"], " tokens"],
+  "a18f083e7568a00a": [["percent"], " % kontext"],
+  "0302e8da25f33005": ["Markera ", ["label"], " som väntande"],
+  "107d55e916a9cd30": ["Markera ", ["label"], " som slutförd"],
+  "ca92b89d27b166a7": "Alla steg klara",
+  "edbbd6fdd4c543c2": "Inga steg ännu",
+  "6a656536ad95880f": "Fäll ihop uppgifter",
+  "d9a51425242fcd03": "Uppgiftsförlopp",
+  "3165ff13ecdf5cb1": "Inga steg ännu.",
+  "fb976abe5b22bbe6": "Uppgifter",
   "d31a081b889a9bd7": "Användningsfördelning",
   "203af610113afecb": "Filtrera modeller…",
   "2eb9543d4d0ea10f": "Filtrera projekt…",

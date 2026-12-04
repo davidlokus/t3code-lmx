@@ -27,6 +27,11 @@ import {
   WS_METHODS,
   // fork: Antigravity session telemetry.
   unavailableAntigravitySessionTelemetry,
+  // fork: omp live controls.
+  unavailableOmpBtwHistory,
+  unavailableOmpCapabilities,
+  unavailableOmpGoal,
+  unavailableOmpSubagentMessages,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -1753,6 +1758,60 @@ export function createServerEnvironmentAtoms<R, E>(
           ),
         ),
     }),
+    // fork: omp live controls. A server that predates these RPCs answers as if the thread had no
+    // live omp session, so a mixed-version client renders the same unavailable state.
+    ompCapabilities: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:server:omp:capabilities",
+      staleTimeMs: 2_500,
+      idleTtlMs: 30_000,
+      execute: (input: EnvironmentRpcInput<typeof WS_METHODS.ompGetCapabilities>) =>
+        request(WS_METHODS.ompGetCapabilities, input).pipe(
+          Effect.timeout("10 seconds"),
+          Effect.catchCauseIf(
+            (cause) => isUnknownRpcMethodCause(cause, WS_METHODS.ompGetCapabilities),
+            () => Effect.succeed(unavailableOmpCapabilities()),
+          ),
+        ),
+    }),
+    ompSubagentMessages: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:server:omp:subagent-messages",
+      staleTimeMs: 2_500,
+      idleTtlMs: 30_000,
+      execute: (input: EnvironmentRpcInput<typeof WS_METHODS.ompGetSubagentMessages>) =>
+        request(WS_METHODS.ompGetSubagentMessages, input).pipe(
+          Effect.timeout("10 seconds"),
+          Effect.catchCauseIf(
+            (cause) => isUnknownRpcMethodCause(cause, WS_METHODS.ompGetSubagentMessages),
+            () => Effect.succeed(unavailableOmpSubagentMessages()),
+          ),
+        ),
+    }),
+    ompGoal: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:server:omp:goal",
+      staleTimeMs: 2_500,
+      idleTtlMs: 30_000,
+      execute: (input: EnvironmentRpcInput<typeof WS_METHODS.ompGetGoal>) =>
+        request(WS_METHODS.ompGetGoal, input).pipe(
+          Effect.timeout("10 seconds"),
+          Effect.catchCauseIf(
+            (cause) => isUnknownRpcMethodCause(cause, WS_METHODS.ompGetGoal),
+            () => Effect.succeed(unavailableOmpGoal()),
+          ),
+        ),
+    }),
+    ompBtwHistory: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:server:omp:btw-history",
+      staleTimeMs: 2_500,
+      idleTtlMs: 30_000,
+      execute: (input: EnvironmentRpcInput<typeof WS_METHODS.ompGetBtwHistory>) =>
+        request(WS_METHODS.ompGetBtwHistory, input).pipe(
+          Effect.timeout("10 seconds"),
+          Effect.catchCauseIf(
+            (cause) => isUnknownRpcMethodCause(cause, WS_METHODS.ompGetBtwHistory),
+            () => Effect.succeed(unavailableOmpBtwHistory()),
+          ),
+        ),
+    }),
     traceDiagnostics: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:trace-diagnostics",
       tag: WS_METHODS.serverGetTraceDiagnostics,
@@ -2228,6 +2287,58 @@ export function createServerEnvironmentAtoms<R, E>(
       concurrency: {
         mode: "singleFlight",
         key: ({ environmentId }) => environmentId,
+      },
+    }),
+    // fork: omp live control writes. Each acts on one thread's omp session, so they serialize per
+    // thread rather than racing each other's session state.
+    ompSteerSubagent: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:omp:steer-subagent",
+      tag: WS_METHODS.ompSteerSubagent,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.threadId, input.subagentId]),
+      },
+    }),
+    ompCancelSubagent: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:omp:cancel-subagent",
+      tag: WS_METHODS.ompCancelSubagent,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.threadId, input.subagentId]),
+      },
+    }),
+    ompSetTodos: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:omp:set-todos",
+      tag: WS_METHODS.ompSetTodos,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
+      },
+    }),
+    ompSetGoal: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:omp:set-goal",
+      tag: WS_METHODS.ompSetGoal,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
+      },
+    }),
+    ompAskBtw: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:omp:ask-btw",
+      tag: WS_METHODS.ompAskBtw,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
+      },
+    }),
+    ompCancelBtw: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:omp:cancel-btw",
+      tag: WS_METHODS.ompCancelBtw,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
       },
     }),
   };

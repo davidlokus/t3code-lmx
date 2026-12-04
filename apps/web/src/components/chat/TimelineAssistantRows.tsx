@@ -346,6 +346,8 @@ export function ProposedPlanTimelineRow({
         cwd={ctx.markdownCwd}
         workspaceRoot={ctx.workspaceRoot}
         findActive={ctx.findActive}
+        status={row.proposedPlan.status}
+        linkedTodoProgress={row.linkedTodoProgress}
         citationSource={{
           messageId: MessageId.make(row.id),
           ...(ctx.threadRef ? { threadRef: ctx.threadRef } : {}),

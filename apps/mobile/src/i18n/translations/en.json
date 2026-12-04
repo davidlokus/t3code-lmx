@@ -3735,6 +3735,66 @@
       }
     ]
   ],
+  "746913391de962fc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Loaded ", ["count"], " skill"],
+        "other": ["Loaded ", ["count"], " skills"]
+      }
+    ]
+  ],
+  "47014beb9cdca401": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Fetched ", ["count"], " page"],
+        "other": ["Fetched ", ["count"], " pages"]
+      }
+    ]
+  ],
+  "8137572cc598c9ec": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Browsed ", ["count"], " directory"],
+        "other": ["Browsed ", ["count"], " directories"]
+      }
+    ]
+  ],
+  "ce93da242bcd479d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ran ", ["count"], " script"],
+        "other": ["Ran ", ["count"], " scripts"]
+      }
+    ]
+  ],
+  "c6470a51d1da4196": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Waited on ", ["count"], " job"],
+        "other": ["Waited on ", ["count"], " jobs"]
+      }
+    ]
+  ],
+  "04ad02c48ab98096": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Updated memory ", ["count"], " time"],
+        "other": ["Updated memory ", ["count"], " times"]
+      }
+    ]
+  ],
   "cccc94379e723aa9": [
     [
       "count",
@@ -5542,6 +5602,15 @@
   "2a69e5a7c987613a": "Computer use",
   "cade4b3919fbf44c": "Run JavaScript",
   "406c5498b85143cb": ["Skill: ", ["name"]],
+  "6cd419e10463f5d1": "Run Python",
+  "478933120d0cfac6": "Run code",
+  "5d54eea5e2b6af2a": "Wait for background jobs",
+  "038bf831dcdfe5bb": "Updated memory",
+  "9375bfd087bf9705": "Checked diagnostics",
+  "19edc524db1bed0b": ["Loaded skill ", ["name"]],
+  "45c65577031613e8": ["Fetched ", ["url"]],
+  "30b2f183a80d997a": ["Read session doc ", ["name"]],
+  "1eda8f0046341481": ["Read ", ["path"]],
   "0a8819ea096ec814": ["Searched ", ["query"], " in ", ["target"]],
   "e7b09b2e4c6c3bf5": ["Searched files ", ["glob"], " in ", ["target"]],
   "dc0e44a1bcde38ca": ["Searched files ", ["glob"]],
@@ -5550,7 +5619,6 @@
   "68a6002c522ab033": ["Read file +", ["count"], " more"],
   "547f96861c267f10": "Read file",
   "27b24e3e8eaada60": ["Read ", ["path"], " +", ["count"], " more"],
-  "1eda8f0046341481": ["Read ", ["path"]],
   "730cbd27813906fc": [
     [
       "count",

@@ -3805,6 +3805,51 @@
       }
     ]
   ],
+  "746913391de962fc": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " färdighet laddad"], "other": [["count"], " färdigheter laddade"] }
+    ]
+  ],
+  "47014beb9cdca401": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " sida hämtad"], "other": [["count"], " sidor hämtade"] }
+    ]
+  ],
+  "8137572cc598c9ec": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " katalog utforskad"], "other": [["count"], " kataloger utforskade"] }
+    ]
+  ],
+  "ce93da242bcd479d": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " skript kört"], "other": [["count"], " skript körda"] }
+    ]
+  ],
+  "c6470a51d1da4196": [
+    [
+      "count",
+      "plural",
+      { "one": ["Väntade på ", ["count"], " jobb"], "other": ["Väntade på ", ["count"], " jobb"] }
+    ]
+  ],
+  "04ad02c48ab98096": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Minnet uppdaterades ", ["count"], " gång"],
+        "other": ["Minnet uppdaterades ", ["count"], " gånger"]
+      }
+    ]
+  ],
   "cccc94379e723aa9": [
     [
       "count",
@@ -5615,6 +5660,10 @@
   "2a69e5a7c987613a": "Datoranvändning",
   "cade4b3919fbf44c": "Kör JavaScript",
   "406c5498b85143cb": ["Färdighet: ", ["name"]],
+  "6cd419e10463f5d1": "Kör Python",
+  "45c65577031613e8": ["Hämtade ", ["url"]],
+  "30b2f183a80d997a": ["Läste sessionsdokumentet ", ["name"]],
+  "1eda8f0046341481": ["Läste ", ["path"]],
   "0a8819ea096ec814": ["Sökte efter ", ["query"], " i ", ["target"]],
   "e7b09b2e4c6c3bf5": ["Sökte efter filer ", ["glob"], " i ", ["target"]],
   "dc0e44a1bcde38ca": ["Sökte efter filer ", ["glob"]],
@@ -5623,7 +5672,6 @@
   "68a6002c522ab033": ["Läste fil +", ["count"], " till"],
   "547f96861c267f10": "Läste fil",
   "27b24e3e8eaada60": ["Läste ", ["path"], " +", ["count"], " till"],
-  "1eda8f0046341481": ["Läste ", ["path"]],
   "730cbd27813906fc": [
     [
       "count",
@@ -12683,5 +12731,10 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "478933120d0cfac6": "Kör kod",
+  "5d54eea5e2b6af2a": "Vänta på bakgrundsjobb",
+  "038bf831dcdfe5bb": "Minnet uppdaterades",
+  "9375bfd087bf9705": "Diagnostik kontrollerad",
+  "19edc524db1bed0b": ["Färdigheten ", ["name"], " laddades"]
 }

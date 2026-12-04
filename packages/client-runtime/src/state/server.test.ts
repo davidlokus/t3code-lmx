@@ -15,6 +15,11 @@ import {
   type ServerSelfUpdateOutcome,
   WS_METHODS,
   CALM_HOST_PRESSURE,
+  ThreadId,
+  unavailableOmpBtwHistory,
+  unavailableOmpCapabilities,
+  unavailableOmpGoal,
+  unavailableOmpSubagentMessages,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
@@ -29,6 +34,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
 import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -114,6 +120,88 @@ function session(client: WsRpcProtocolClient): RpcSession {
     closed: Effect.never,
   };
 }
+
+describe("omp live control reads against an older server", () => {
+  it.effect("answers every omp read with its unavailable fallback", () =>
+    Effect.gen(function* () {
+      // A server that predates these RPCs answers one it does not register with this defect.
+      const unknown = (method: string) => () => Effect.die("Unknown request tag: " + method);
+      const client = {
+        [WS_METHODS.ompGetCapabilities]: unknown(WS_METHODS.ompGetCapabilities),
+        [WS_METHODS.ompGetSubagentMessages]: unknown(WS_METHODS.ompGetSubagentMessages),
+        [WS_METHODS.ompGetGoal]: unknown(WS_METHODS.ompGetGoal),
+        [WS_METHODS.ompGetBtwHistory]: unknown(WS_METHODS.ompGetBtwHistory),
+      } as unknown as WsRpcProtocolClient;
+      const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
+        target: TARGET,
+        state: yield* SubscriptionRef.make<SupervisorConnectionState>({
+          ...AVAILABLE_CONNECTION_STATE,
+          phase: "connected",
+        }),
+        session: yield* SubscriptionRef.make(Option.some(session(client))),
+        prepared: yield* SubscriptionRef.make(Option.none<PreparedConnection>()),
+        connect: Effect.void,
+        disconnect: Effect.void,
+        retryNow: Effect.void,
+      });
+      const environments = EnvironmentRegistry.EnvironmentRegistry.of({
+        run: (_environmentId, effect) =>
+          Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+        followStream: (_environmentId, stream) =>
+          Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+      } as EnvironmentRegistry.EnvironmentRegistry["Service"]);
+      const runtime = Atom.runtime(
+        Layer.merge(
+          Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environments),
+          Layer.succeed(
+            Persistence.EnvironmentCacheStore,
+            {} as Persistence.EnvironmentCacheStore["Service"],
+          ),
+        ),
+      );
+      const atoms = createServerEnvironmentAtoms(runtime, {
+        initialConfigValueAtom: () => Atom.make(CONFIG),
+      });
+      const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (value) =>
+        Effect.sync(() => value.dispose()),
+      );
+      const settled = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>) =>
+        AtomRegistry.toStream(registry, atom).pipe(
+          Stream.filterMap((result) =>
+            AsyncResult.isSuccess(result) && !result.waiting
+              ? Result.succeed(result.value)
+              : Result.failVoid,
+          ),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+        );
+
+      const environmentId = TARGET.environmentId;
+      const threadId = ThreadId.make("thread-omp-live");
+      const capabilities = atoms.ompCapabilities({ environmentId, input: { threadId } });
+      const subagentMessages = atoms.ompSubagentMessages({
+        environmentId,
+        input: { threadId, subagentId: "sub-1" },
+      });
+      const goal = atoms.ompGoal({ environmentId, input: { threadId } });
+      const btwHistory = atoms.ompBtwHistory({ environmentId, input: { threadId } });
+      // Mounted one by one: a single array of four differently typed atoms infers one element type.
+      const unmounts = [
+        registry.mount(capabilities),
+        registry.mount(subagentMessages),
+        registry.mount(goal),
+        registry.mount(btwHistory),
+      ];
+
+      expect(yield* settled(capabilities)).toEqual(unavailableOmpCapabilities());
+      expect(yield* settled(subagentMessages)).toEqual(unavailableOmpSubagentMessages());
+      expect(yield* settled(goal)).toEqual(unavailableOmpGoal());
+      expect(yield* settled(btwHistory)).toEqual(unavailableOmpBtwHistory());
+
+      for (const unmount of unmounts) unmount();
+    }).pipe(Effect.scoped),
+  );
+});
 
 describe("update restart reconnect nudges", () => {
   it.effect("retries a desktop commit that was lost before delivery", () =>

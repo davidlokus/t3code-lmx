@@ -1,4 +1,5 @@
 import {
+  CLIENT_GUARDED_RPC_SCOPES,
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
@@ -26,6 +27,7 @@ import {
   WS_METHODS,
   WsRpcGroup,
 } from "@t3tools/contracts";
+import { getOmpLiveCapabilities, steerOmpSubagent } from "@t3tools/provider-omp/server";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -87,6 +89,29 @@ describe("RPC authorization scopes", () => {
   it("lets thread readers observe and refresh checkout branches", () => {
     for (const method of [WS_METHODS.subscribeVcsBranch, WS_METHODS.vcsRefreshBranch]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);
+    }
+  });
+
+  it("separates reading an omp session from steering it", () => {
+    for (const method of [
+      WS_METHODS.ompGetCapabilities,
+      WS_METHODS.ompGetSubagentMessages,
+      WS_METHODS.ompGetGoal,
+      WS_METHODS.ompGetBtwHistory,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);
+      expect(Object.hasOwn(CLIENT_GUARDED_RPC_SCOPES, method)).toBe(false);
+    }
+    for (const method of [
+      WS_METHODS.ompSteerSubagent,
+      WS_METHODS.ompCancelSubagent,
+      WS_METHODS.ompSetTodos,
+      WS_METHODS.ompSetGoal,
+      WS_METHODS.ompAskBtw,
+      WS_METHODS.ompCancelBtw,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+      expect(Object.hasOwn(CLIENT_GUARDED_RPC_SCOPES, method)).toBe(true);
     }
   });
 
@@ -965,6 +990,63 @@ it.effect("denies manual cleanup before the handler without settings permission"
     });
     expect(handled).toBe(false);
   }),
+);
+
+it.effect("lets a thread reader inspect an omp session but not steer it", () =>
+  Effect.gen(function* () {
+    const tested = [WS_METHODS.ompGetCapabilities, WS_METHODS.ompSteerSubagent] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+          !(tested as ReadonlyArray<string>).includes(tag),
+      ),
+    );
+    const handled: Array<string> = [];
+    const handlers = Layer.mergeAll(
+      group.toLayerHandler(WS_METHODS.ompGetCapabilities, (input) =>
+        getOmpLiveCapabilities(input).pipe(
+          Effect.tap(() => Effect.sync(() => handled.push("read"))),
+        ),
+      ),
+      group.toLayerHandler(WS_METHODS.ompSteerSubagent, (input) =>
+        steerOmpSubagent(input).pipe(Effect.tap(() => Effect.sync(() => handled.push("steer")))),
+      ),
+    );
+    const threadId = ThreadId.make("thread-omp-live");
+    const steer = { threadId, subagentId: "sub-1", message: "go" };
+
+    const reader = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(Layer.merge(handlers, RpcAuthorization.layer([AuthOrchestrationReadScope]))),
+    );
+    // No live omp session: the read degrades in the success channel instead of failing.
+    expect(yield* reader[WS_METHODS.ompGetCapabilities]({ threadId })).toEqual({
+      available: false,
+      capabilities: {
+        subagentMessages: false,
+        steerSubagent: false,
+        cancelSubagent: false,
+        setTodos: false,
+        goal: false,
+        btw: false,
+      },
+    });
+    expect(yield* reader[WS_METHODS.ompSteerSubagent](steer).pipe(Effect.flip)).toMatchObject({
+      _tag: "EnvironmentAuthorizationError",
+      requiredPermission: AuthOrchestrationOperateScope,
+    });
+    expect(handled).toEqual(["read"]);
+
+    const operator = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.merge(handlers, RpcAuthorization.layer([AuthOrchestrationOperateScope])),
+      ),
+    );
+    expect(yield* operator[WS_METHODS.ompSteerSubagent](steer)).toEqual({
+      ok: false,
+      error: "No live omp session for this thread.",
+    });
+    expect(handled).toEqual(["read", "steer"]);
+  }).pipe(Effect.scoped),
 );
 
 it.effect("requires provider management to send /logout through chat", () =>

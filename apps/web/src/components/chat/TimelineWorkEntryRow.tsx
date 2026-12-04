@@ -2,14 +2,16 @@ import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
 import {
   getQuestionAnswerPreview,
-  getQuestionAnswerText,
   getQuestionTextPreview,
   hasQuestionAnswer,
   userInputRequestQuestions,
 } from "@t3tools/client-runtime/work-log/user-input";
 import {
+  AuthOrchestrationOperateScope,
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
   type EnvironmentId,
+  type OrchestrationV2PlanStep,
+  type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -28,7 +30,7 @@ import {
   threadReadTarget,
   turnItemNeedsDetailFetch,
 } from "@t3tools/client-runtime/work-log/item-detail";
-import { claudeSkillInvocation } from "@t3tools/shared/toolActivity";
+import { claudeSkillInvocation, collectToolFilePaths } from "@t3tools/shared/toolActivity";
 import { msg, T, useGT, useMessages, Var, select, part } from "gt-react";
 import { memo, use, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
@@ -43,6 +45,7 @@ import { workGroupImageGallery } from "./markdownImageGallery";
 import { McpSignInAction } from "./McpSignInAction";
 import * as DateTime from "effect/DateTime";
 import {
+  BookOpenIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   ExternalLinkIcon,
@@ -50,15 +53,25 @@ import {
   RotateCcwIcon,
 } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
-import { useAssetUrls } from "../../assets/assetUrls";
+import { Badge } from "~/components/ui/badge";
 import { observeResize } from "../../lib/observeResize";
-import { useThreadShell } from "../../state/entities";
+import { useQuietThreadProjection, useThreadShell } from "../../state/entities";
+// fork:
+import { useEnvironmentProviders } from "../../state/environments";
+// fork:
+import { serverEnvironment } from "../../state/server";
+// fork:
+import { useEnvironmentScope } from "../../state/session";
+// fork:
+import { useAtomCommand } from "../../state/use-atom-command";
+// fork:
+import { toastManager } from "~/components/ui/toast";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { environmentPresentations } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useLinkedEnvironments } from "../../state/peerLinks";
-import { useEnvironmentQuerySelector } from "../../state/query";
+import { useEnvironmentQuery, useEnvironmentQuerySelector } from "../../state/query";
 import { workEntryDisplayLabel, workEntryReadOutput } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "~/i18n/messages";
@@ -83,10 +96,22 @@ import {
   workEntryRawCommand,
   buildToolCallExpandedBody,
   workEntryIconName,
-  sliceThoughtPreviewSource,
-  thoughtPreviewMarkdown,
 } from "./TimelineWorkEntryRow.logic";
 import { inspectorHasDetail, inspectorRepeatsLabel } from "./V2ItemInspector.logic";
+import { resolveExternalWebLinkHref } from "./externalLinkContextMenu";
+// fork:
+import {
+  extractOmpDiagnosticsMeta,
+  extractOmpSkillName,
+  extractOmpWebReadUrl,
+  formatSlowToolDuration,
+} from "~/fork/timeline/ompPayloads";
+import { OmpDiagnosticsCountBadge, OmpWebReadLink } from "~/fork/timeline/OmpToolCards";
+import { QuestionAnswerCard } from "~/fork/timeline/QuestionAnswerCard";
+// fork:
+import { TodoTimelineCard } from "~/fork/timeline/TodoTimelineCard";
+import { DEFAULT_OMP_TODO_PHASE_NAME, stepsToOmpTodoPhases } from "~/fork/timeline/ompLiveUi.logic";
+import { ReasoningCollapsedLabel, ReasoningTraceRail } from "~/fork/timeline/ReasoningTimelineView";
 
 const NO_TARGET_ENVIRONMENT = Atom.make(null);
 const readThreadTitles = (result: AsyncResult.AsyncResult<Record<ThreadId, string>, unknown>) =>
@@ -266,6 +291,83 @@ const toolCallExpandedBodyClassName =
 
 const stopRowToggle = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
+// fork: write-back for the newest todo snapshot of a live omp session. Every other row passes a
+// null query, so a non-omp thread, a history snapshot or a read-only viewer adds no RPC at all.
+function useOmpTodoStepToggle(input: {
+  readonly steps: ReadonlyArray<OrchestrationV2PlanStep> | null;
+  readonly threadRef: ScopedThreadRef | null;
+  readonly enabled: boolean;
+}): {
+  readonly onToggleStep: ((stepId: string) => Promise<boolean>) | undefined;
+  readonly savingStepId: string | null;
+} {
+  const gt = useGT();
+  const m = useMessages();
+  const [savingStepId, setSavingStepId] = useState<string | null>(null);
+  const environmentId = input.threadRef?.environmentId ?? null;
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const providersByEnvironment = useEnvironmentProviders();
+  const projection = useQuietThreadProjection(input.enabled ? input.threadRef : null);
+  const providerInstanceId = projection?.projection.thread.modelSelection.instanceId ?? null;
+  const provider =
+    providerInstanceId === null
+      ? undefined
+      : (environmentId === null ? undefined : providersByEnvironment.get(environmentId))?.find(
+          (entry) => entry.instanceId === providerInstanceId,
+        );
+  const isOmpThread = provider?.driver === "omp";
+  const capabilities = useEnvironmentQuery(
+    input.enabled && canOperate && isOmpThread && input.threadRef !== null
+      ? serverEnvironment.ompCapabilities({
+          environmentId: input.threadRef.environmentId,
+          input: { threadId: input.threadRef.threadId },
+        })
+      : null,
+    m,
+  ).data;
+  const setTodos = useAtomCommand(serverEnvironment.ompSetTodos, { reportFailure: false });
+  const canWrite =
+    input.enabled &&
+    isOmpThread &&
+    canOperate &&
+    input.steps !== null &&
+    input.threadRef !== null &&
+    capabilities?.available === true &&
+    capabilities.capabilities.setTodos;
+
+  if (!canWrite || input.steps === null || input.threadRef === null) {
+    return { onToggleStep: undefined, savingStepId };
+  }
+  const { steps, threadRef } = input;
+  return {
+    savingStepId,
+    onToggleStep: async (stepId: string) => {
+      setSavingStepId(stepId);
+      const result = await setTodos({
+        environmentId: threadRef.environmentId,
+        input: {
+          threadId: threadRef.threadId,
+          phases: stepsToOmpTodoPhases(steps, stepId, DEFAULT_OMP_TODO_PHASE_NAME),
+        },
+      });
+      setSavingStepId(null);
+      if (result._tag === "Failure") {
+        toastManager.add({ type: "error", title: gt`Could not update the task list` });
+        return false;
+      }
+      if (!result.value.ok) {
+        toastManager.add({
+          type: "error",
+          title: gt`Could not update the task list`,
+          ...(result.value.error === undefined ? {} : { description: result.value.error }),
+        });
+        return false;
+      }
+      return true;
+    },
+  };
+}
+
 export function ReasoningTraceContent({ entries }: { entries: ReadonlyArray<TimelineWorkEntry> }) {
   const ctx = use(TimelineRowCtx);
   const { isWorking, latestRunId } = use(TimelineRowActivityCtx);
@@ -273,22 +375,24 @@ export function ReasoningTraceContent({ entries }: { entries: ReadonlyArray<Time
     isWorking && entry.runId === latestRunId && entry.toolLifecycleStatus === "inProgress";
   return (
     <WorkLogDetails followLive={entries.some(isStreaming)}>
-      {entries.map((entry) => (
-        <ChatMarkdown
-          key={entry.id}
-          className="text-foreground"
-          text={entry.detail ?? ""}
-          cwd={ctx.markdownCwd}
-          threadRef={ctx.threadRef ?? undefined}
-          skills={ctx.skills}
-          isStreaming={isStreaming(entry)}
-          streamingId={entry.id}
-          headingLevelOffset={MESSAGE_HEADING_LEVEL}
-          onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-          onImageExpand={ctx.onImageExpand}
-          lineBreaks
-        />
-      ))}
+      {/* fork: the neutral rail keeps the trace below the assistant reply. */}
+      <ReasoningTraceRail>
+        {entries.map((entry) => (
+          <ChatMarkdown
+            key={entry.id}
+            text={entry.detail ?? ""}
+            cwd={ctx.markdownCwd}
+            threadRef={ctx.threadRef ?? undefined}
+            skills={ctx.skills}
+            isStreaming={isStreaming(entry)}
+            streamingId={entry.id}
+            headingLevelOffset={MESSAGE_HEADING_LEVEL}
+            onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+            onImageExpand={ctx.onImageExpand}
+            lineBreaks
+          />
+        ))}
+      </ReasoningTraceRail>
     </WorkLogDetails>
   );
 }
@@ -298,6 +402,8 @@ type WorkEntryRowProps = {
   workspaceRoot: string | undefined;
   displayLabel?: string | undefined;
   onToggleEntry?: (() => void) | undefined;
+  /** fork: the newest todo_list snapshot of the thread opens inline. */
+  isLatestTodo?: boolean | undefined;
 };
 
 export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
@@ -421,9 +527,31 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     return observeResize(label, measure);
   }, [labelOnly, expanded, previewText]);
   const wrapLabel = expanded && labelOnly;
+  // fork: the newest snapshot of a live omp session can write statuses back.
+  const ompTodoToggle = useOmpTodoStepToggle({
+    steps: item?.type === "todo_list" ? item.steps : null,
+    threadRef: ctx.threadRef,
+    enabled: props.isLatestTodo === true && ctx.threadRef !== null,
+  });
   const pendingApproval =
     item?.type === "approval_request" ? ctx.pendingApprovals.get(item.requestId) : undefined;
   if (pendingApproval) return <TimelinePendingApprovalRow approval={pendingApproval} />;
+  // fork: todo_list snapshots render as a structured card rather than a tool row.
+  if (item?.type === "todo_list") {
+    return (
+      <TodoTimelineCard
+        steps={item.steps}
+        explanation={item.explanation}
+        createdAt={workEntry.createdAt}
+        timestampFormat={timestampFormat}
+        defaultExpanded={props.isLatestTodo === true}
+        workEntryId={workEntry.id}
+        visibility={workEntry.projectedItem?.visibility}
+        onToggleStep={ompTodoToggle.onToggleStep}
+        savingStepId={ompTodoToggle.savingStepId}
+      />
+    );
+  }
   if (item?.type === "error" && item.status === "failed") {
     const warning = item.failure.class === "usage_limit";
     const resetAt = item.failure.resetAt;
@@ -542,12 +670,38 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     payload?.type === "dynamic_tool"
       ? claudeSkillInvocation(payload.toolName, payload.input)
       : undefined;
+  const entryAction = toolGroupAction(workEntry);
   const plainOutput =
-    toolGroupAction(workEntry) === "read"
+    entryAction === "read"
       ? workEntryReadOutput(workEntry, workspaceRoot)
       : skill
         ? (skill.args ?? null)
         : undefined;
+  // fork: OMP virtual read targets, diagnostics counts, exit codes and slow durations.
+  const ompReadPaths =
+    entryAction === "skill-load" || entryAction === "web-fetch"
+      ? payload?.type === "dynamic_tool"
+        ? collectToolFilePaths({ input: payload.input })
+        : []
+      : [];
+  const ompSkillName = ompReadPaths.map(extractOmpSkillName).find((name) => name !== null) ?? null;
+  const ompWebReadUrl = ompReadPaths.map(extractOmpWebReadUrl).find((url) => url !== null) ?? null;
+  const ompWebReadHref = ompWebReadUrl === null ? null : resolveExternalWebLinkHref(ompWebReadUrl);
+  const ompDiagnostics =
+    payload?.type === "dynamic_tool" ? extractOmpDiagnosticsMeta(payload.output) : null;
+  const failedExitCode =
+    payload?.type === "command_execution" &&
+    payload.exitCode !== undefined &&
+    payload.exitCode !== 0
+      ? payload.exitCode
+      : null;
+  const settledTool =
+    workEntry.toolLifecycleStatus === "completed" || workEntry.toolLifecycleStatus === "failed";
+  const slowDuration = formatSlowToolDuration(
+    settledTool && payload?.startedAt && payload.completedAt
+      ? DateTime.toEpochMillis(payload.completedAt) - DateTime.toEpochMillis(payload.startedAt)
+      : null,
+  );
   const viewedImage =
     viewedImagePath && threadRef
       ? resolveViewedImageAsset(viewedImagePath, {
@@ -686,16 +840,11 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               )}
             >
               {isReasoning && !expanded ? (
-                <ChatMarkdown
-                  inline
-                  text={sliceThoughtPreviewSource(workEntry.detail ?? previewText)}
+                // fork: a muted micro-pill plus the extracted bold headline set reasoning apart.
+                <ReasoningCollapsedLabel
+                  detail={workEntry.detail ?? previewText}
+                  inProgress={workEntry.toolLifecycleStatus === "inProgress"}
                   cwd={ctx.markdownCwd}
-                  parseRawHtml={false}
-                  extensions={
-                    workEntry.toolLifecycleStatus === "inProgress"
-                      ? thoughtPreviewMarkdown(gt`Thinking`)
-                      : thoughtPreviewMarkdown(gt`Thought`)
-                  }
                 />
               ) : threadLabel ? (
                 <ThreadReadLabel label={threadLabel} linked={ctx.threadRef !== null} />
@@ -718,11 +867,31 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               </span>
             ) : null}
             {mcpSignIn}
+            {ompSkillName ? (
+              <span className="inline-flex min-w-0 shrink-0 items-center gap-1 rounded-full border border-border/65 bg-muted/55 px-1.5 py-0.5 text-2xs text-muted-foreground">
+                <BookOpenIcon aria-hidden className="size-3 shrink-0" />
+                <span className="min-w-0 max-w-44 truncate">{ompSkillName}</span>
+              </span>
+            ) : null}
+            {ompWebReadHref ? <OmpWebReadLink href={ompWebReadHref} /> : null}
           </p>
         </div>
       }
       trailing={
         <>
+          {ompDiagnostics ? <OmpDiagnosticsCountBadge meta={ompDiagnostics} /> : null}
+          {failedExitCode === null ? null : (
+            <Badge size="sm" variant="error">
+              <T>
+                exit <Var>{failedExitCode}</Var>
+              </T>
+            </Badge>
+          )}
+          {slowDuration ? (
+            <span className="shrink-0 text-3xs text-muted-foreground tabular-nums">
+              {slowDuration}
+            </span>
+          ) : null}
           {/* Notices skip the timestamp so hovering never moves Sign in. */}
           {item?.type !== "system_notice" ? (
             <TimelineRowTimestamp
@@ -798,7 +967,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         </WorkLogDetails>
       ) : null}
       {expanded && workEntry.questionAnswer ? (
-        <QuestionAnswerHistory
+        <QuestionAnswerCard
           answer={workEntry.questionAnswer}
           questions={userInputRequestQuestions(workEntry.structuredPayload)}
         />
@@ -841,73 +1010,5 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         </WorkLogDetails>
       ) : null}
     </WorkLogRow>
-  );
-}
-
-function QuestionAnswerHistory({
-  answer,
-  questions,
-}: {
-  answer: import("@t3tools/contracts").UserInputAttachmentAnswerPayload;
-  questions: ReturnType<typeof userInputRequestQuestions>;
-}) {
-  const { activeThreadEnvironmentId } = use(TimelineRowCtx);
-  const attachments = Object.values(answer.attachmentsByQuestionId).flat();
-  const resources = attachments.map((attachment) => ({
-    _tag: "attachment" as const,
-    attachmentId: attachment.id,
-  }));
-  const urls = useAssetUrls(activeThreadEnvironmentId, resources);
-  return (
-    <div className="ms-7 mt-2 space-y-2" onClick={stopRowToggle}>
-      {[
-        ...new Set([
-          ...Object.keys(answer.questionTextById ?? {}),
-          ...Object.keys(answer.answers),
-          ...Object.keys(answer.attachmentsByQuestionId),
-        ]),
-      ].map((questionId) => {
-        const answerText = getQuestionAnswerText(
-          answer.answers[questionId],
-          questions?.find((question) => question.id === questionId),
-        );
-        return (
-          <div key={questionId} className="space-y-1">
-            {answer.questionTextById?.[questionId] ? (
-              <p className="whitespace-pre-wrap text-sm text-muted-foreground">
-                {answer.questionTextById[questionId]}
-              </p>
-            ) : null}
-            {answerText ? (
-              <p className="ms-3 whitespace-pre-wrap text-sm text-muted-foreground">{answerText}</p>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              {(answer.attachmentsByQuestionId[questionId] ?? []).map((attachment) => {
-                const url = urls[attachments.indexOf(attachment)];
-                return (
-                  <a
-                    key={attachment.id}
-                    href={url ?? undefined}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm underline"
-                  >
-                    {attachment.type === "image" && url ? (
-                      <img
-                        src={url}
-                        alt={attachment.name}
-                        className="h-20 max-w-32 rounded object-contain"
-                      />
-                    ) : (
-                      attachment.name
-                    )}
-                  </a>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
-    </div>
   );
 }

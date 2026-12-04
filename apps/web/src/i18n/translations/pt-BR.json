@@ -3840,6 +3840,66 @@
       }
     ]
   ],
+  "746913391de962fc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " habilidade carregada"],
+        "other": [["count"], " habilidades carregadas"]
+      }
+    ]
+  ],
+  "47014beb9cdca401": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " página obtida"],
+        "other": [["count"], " páginas obtidas"]
+      }
+    ]
+  ],
+  "8137572cc598c9ec": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " diretório explorado"],
+        "other": [["count"], " diretórios explorados"]
+      }
+    ]
+  ],
+  "ce93da242bcd479d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " script executado"],
+        "other": [["count"], " scripts executados"]
+      }
+    ]
+  ],
+  "c6470a51d1da4196": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Aguardou ", ["count"], " tarefa"],
+        "other": ["Aguardou ", ["count"], " tarefas"]
+      }
+    ]
+  ],
+  "04ad02c48ab98096": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Memória atualizada ", ["count"], " vez"],
+        "other": ["Memória atualizada ", ["count"], " vezes"]
+      }
+    ]
+  ],
   "cccc94379e723aa9": [
     [
       "count",
@@ -5650,6 +5710,15 @@
   "2a69e5a7c987613a": "Uso do computador",
   "cade4b3919fbf44c": "Executar JavaScript",
   "406c5498b85143cb": ["Skill: ", ["name"]],
+  "6cd419e10463f5d1": "Executar Python",
+  "478933120d0cfac6": "Executar código",
+  "5d54eea5e2b6af2a": "Aguardar tarefas em segundo plano",
+  "038bf831dcdfe5bb": "Memória atualizada",
+  "9375bfd087bf9705": "Diagnósticos verificados",
+  "19edc524db1bed0b": ["Habilidade ", ["name"], " carregada"],
+  "45c65577031613e8": ["Obtido: ", ["url"]],
+  "30b2f183a80d997a": ["Documento de sessão ", ["name"], " lido"],
+  "1eda8f0046341481": ["Leu ", ["path"]],
   "0a8819ea096ec814": ["Pesquisou ", ["query"], " em ", ["target"]],
   "e7b09b2e4c6c3bf5": ["Pesquisou arquivos ", ["glob"], " em ", ["target"]],
   "dc0e44a1bcde38ca": ["Pesquisou arquivos ", ["glob"]],
@@ -5658,7 +5727,6 @@
   "68a6002c522ab033": ["Leu um arquivo e mais ", ["count"]],
   "547f96861c267f10": "Leu o arquivo",
   "27b24e3e8eaada60": ["Leu ", ["path"], " e mais ", ["count"]],
-  "1eda8f0046341481": ["Leu ", ["path"]],
   "730cbd27813906fc": [
     [
       "count",
@@ -9865,6 +9933,7 @@
   "d4f75b155683fe16": "Carregando turnos ignorados…",
   "d97ed11658559960": "Carregar turnos ignorados",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokens"],
+  "89f6351facfca6b9": ["-", ["percent"], "%"],
   "be8f34b3eb795bd9": "Não foi possível carregar o trabalho. Clique para tentar novamente.",
   "af6bc7ae73374c91": "Carregando o histórico de trabalho",
   "70267e0b78c1df51": "Envie uma mensagem para iniciar a conversa.",
@@ -9998,7 +10067,6 @@
   "0cd7bc65f49511c7": "Plano salvo no workspace",
   "63dd1b5421a581ed": "Não foi possível salvar o plano",
   "a5f71ece2dcb7510": "Ocorreu um erro ao salvar.",
-  "aa777039f667dfd0": "Plano",
   "edc383735f7efaa6": "Ações do plano",
   "b873028b281c2720": "Copiado!",
   "493f112918702671": "Copiar para a área de transferência",
@@ -10724,6 +10792,7 @@
       }
     ]
   ],
+  "b4341c947ad34ee3": "Não foi possível atualizar a lista de tarefas",
   "6c7a46304d5a10a9": ["Limite de uso atingido. Tente novamente após ", ["resetTime"], "."],
   "1879b8ed43369156": "Limite de uso atingido.",
   "f6d3932712b66fe8": [["label"], ", falha na chamada de ferramenta"],
@@ -10812,6 +10881,13 @@
     }
   ],
   "91aadfc843c600de": "Verificar conta Google",
+  "772c8a1e8bbce185": [
+    "saída ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a2aaca7ff8310186": "Abrir chat",
   "3a02a2fef4bc8115": "Atividade",
   "2e3883e61e916493": "imagem",
@@ -10892,13 +10968,6 @@
   "cebc83d08a9ca1ac": "A saída não está mais disponível.",
   "9a96cfddf03ad9f6": "Imagem da saída da ferramenta",
   "518ab3d00c796a64": "Resultado da pesquisa",
-  "772c8a1e8bbce185": [
-    "saída ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "55b936e3014e16c8": "Abrir diff",
   "293a67c240bdb33b": "Terminou",
   "3bbfb30862ee6508": "Falhou",
@@ -22615,10 +22684,30 @@
   "6bf3499c98fc67f2": "Despertou",
   "4851fe12e61ec84b": "Dispensar notificação de despertar",
   "f8fec76a8dea38d4": "Rascunho não enviado",
+  "d52ade673da46000": "Usuário",
+  "605a1123763373e5": "Assistente",
+  "9f020fcd7b1fa346": "Resultado da ferramenta",
+  "24223e9396c38bc2": "Sistema",
   "659daa565f6092db": "Copiar saída",
+  "4b7333bd81599a2b": "Não foi possível orientar o subagente",
+  "9d709fb034e7fc62": "Mensagem de orientação enviada",
+  "c9a91099ea089d98": "Não foi possível cancelar o subagente",
+  "e05add47235f695d": "Subagente cancelado",
+  "0de464d3c3956851": "O subagente já havia parado.",
+  "211f4177cb17f2f2": "Orientar este subagente…",
+  "a183b19eeea7586f": "Orientar este subagente",
+  "3c1b66a2c683daa3": "Enviar",
+  "d26c00fef945d43d": "Visualizações do subagente",
   "737136e26cf92de4": "Tarefa",
+  "0646a63eace3d7e4": "Pensando",
+  "a7a6259d68cdac99": "Processo",
+  "db99070475f2925f": "Não foi possível carregar a transcrição do subagente.",
+  "4cc498faae66e3bc": "Carregando a transcrição do subagente…",
+  "a9cfbbc36d83a68a": "Este subagente ainda não relatou nenhuma mensagem de processo.",
   "627e7a290c375017": "Este subagente não está disponível.",
   "09ed2fe93eb46cb6": "Progresso",
+  "d2b1fb397758c18b": "Resultado",
+  "649fe8798266607b": "Processo",
   "fb2b3f6af36b5100": "Resultado",
   "3351d12f24e8c0ce": "Aguardando o resultado do subagente.",
   "a5df912db0e9f78e": "Este subagente não retornou nenhum texto.",
@@ -22751,6 +22840,88 @@
   "16e5c7bb1e55765b": ["TTFT ", ["duration"]],
   "008b5c5e28849d8d": ["Tentativas ", ["count"]],
   "fa17ad41d2d015a7": "Taxa recente",
+  "e5a8d2de9c5054ef": "Executando",
+  "cc377b41ea6cea8e": "Respondido",
+  "bb6acbedadb36c6d": "Cancelado",
+  "d2f05bb094634aef": "Falhou",
+  "539af92ccd3618a0": "Interrompido",
+  "0b6ea1add7bc3d96": "Copiar resposta",
+  "74bbaa20a5860f8f": "Não foi possível fazer a pergunta lateral",
+  "b9d1aba59f1e6862": "Não foi possível cancelar a pergunta lateral",
+  "1d7786d2c099b24e": "Atualizar as perguntas laterais",
+  "408f4d6163ed4752": "Fazer pergunta complementar",
+  "90382a91d01c4275": "Cancelar pergunta",
+  "61218f9b61aad9b6": ["Pergunta complementar sobre: ", ["question"]],
+  "77694a82600ce18e": "Limpar pergunta complementar",
+  "1ee28609d26eeb40": "Fazer uma pergunta lateral…",
+  "41eefa9664feb838": "Fazer uma pergunta lateral",
+  "f8962773eb6a6afc": "Perguntar",
+  "cd553daa2745b59f": "Perguntas laterais",
+  "547ea0e0d41aa208": "Perguntas laterais",
+  "ac913f9f94b0e1c0": "Ainda não há perguntas laterais.",
+  "00102ac9ba058766": "Pergunta complementar",
+  "16a362bb00dfb743": "Ativo",
+  "d3af847e8b3d639c": "Pausada",
+  "67bcc6e59e16215a": "Orçamento atingido",
+  "73f9329b6fc7603b": "Concluído",
+  "38adeccafd88b1f6": "Descartada",
+  "66c6370edadd6800": "Não foi possível atualizar a meta",
+  "b1cb13c540278f36": "Meta de longa duração",
+  "4343f886f39cb9bb": "Orçamento de tokens da meta",
+  "201d23b39a70d0df": "Retomar",
+  "434e56cd74e98446": "Pausar",
+  "018290fdbbc24bbf": "Descartar",
+  "ecfc202932281df2": "Atualizar meta",
+  "d4f8e4ddce013a93": "Concluído",
+  "b09862539b35547b": "Executando",
+  "385ffe85e00a1093": "Falhou",
+  "7c8baa815c4bdbd5": "Parado",
+  "d20426d782e47e90": "Desconhecido",
+  "a013e55176813397": "Erro",
+  "a22c8d4c06b2ee9b": "Aviso",
+  "539b6fb2db553cf7": "Info",
+  "d9b3505a36a2138e": "Dica",
+  "753ffe9a1d935ab5": "Desconhecido",
+  "87d3b3054169fb29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " diagnóstico"],
+        "other": [["count"], " diagnósticos"]
+      }
+    ]
+  ],
+  "1d479261aae8197c": "A espera foi interrompida antes de todas as tarefas terminarem.",
+  "682b517ef98e7f6c": "Nenhuma tarefa em segundo plano.",
+  "2c81d44b5f0a6e23": "Nenhum diagnóstico.",
+  "bba131ca28a00551": "Rascunho",
+  "6bef6b3ce8acf496": "Ativo",
+  "74d2131a7f964cb4": "Concluído",
+  "ea81bbfae04108b5": "Substituído",
+  "aa777039f667dfd0": "Plano",
+  "42312145186fdb93": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " seção"],
+        "other": [["count"], " seções"]
+      }
+    ]
+  ],
+  "7f2a6176204d1123": [["done"], "/", ["total"], " tarefas"],
+  "26397f57054a529f": "Estrutura",
+  "c777dcec7fc957e8": [["tokens"], " tokens"],
+  "a18f083e7568a00a": [["percent"], "% de contexto"],
+  "0302e8da25f33005": ["Marcar ", ["label"], " como pendente"],
+  "107d55e916a9cd30": ["Marcar ", ["label"], " como concluído"],
+  "ca92b89d27b166a7": "Todas as etapas concluídas",
+  "edbbd6fdd4c543c2": "Ainda não há etapas",
+  "6a656536ad95880f": "Recolher tarefas",
+  "d9a51425242fcd03": "Progresso das tarefas",
+  "3165ff13ecdf5cb1": "Ainda não há etapas.",
+  "fb976abe5b22bbe6": "Tarefas",
   "d31a081b889a9bd7": "Detalhamento do uso",
   "203af610113afecb": "Filtrar modelos…",
   "2eb9543d4d0ea10f": "Filtrar projetos…",

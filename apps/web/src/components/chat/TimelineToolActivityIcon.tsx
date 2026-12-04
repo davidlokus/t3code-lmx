@@ -22,6 +22,10 @@ import {
   Code2Icon,
   XIcon,
   ZapIcon,
+  BookOpenIcon,
+  FolderIcon,
+  ClockIcon,
+  BookmarkIcon,
 } from "lucide-react";
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { cn } from "~/lib/utils";
@@ -48,6 +52,11 @@ export type WorkEntryIconName =
   | "hammer"
   | "message-circle"
   | "search"
+  // fork: OMP semantic icons.
+  | "book-open"
+  | "folder"
+  | "clock"
+  | "bookmark"
   | "square-pen"
   | "terminal"
   | "pull-request"
@@ -272,5 +281,14 @@ function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className
       return <XIcon className={className} aria-hidden />;
     case "zap":
       return <ZapIcon className={className} aria-hidden />;
+    // fork: OMP semantic icons.
+    case "book-open":
+      return <BookOpenIcon className={className} aria-hidden />;
+    case "folder":
+      return <FolderIcon className={className} aria-hidden />;
+    case "clock":
+      return <ClockIcon className={className} aria-hidden />;
+    case "bookmark":
+      return <BookmarkIcon className={className} aria-hidden />;
   }
 }

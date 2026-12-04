@@ -18,6 +18,9 @@ import { LinkRequestCard } from "./LinkRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
 import { subagentGroupTiming } from "./TimelineV2EventRow.logic";
+// fork:
+import { aggregateSubagentUsage } from "~/fork/timeline/ompPayloads";
+import { SubagentMetricsStrip } from "~/fork/timeline/SubagentMetricsStrip";
 
 export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -113,6 +116,8 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
     };
   });
   const summary = subagentGroupSummary(agents, m);
+  // fork: usage already collected for the group's members, aggregated once.
+  const usageMetrics = aggregateSubagentUsage((liveAgents ?? []).map((agent) => agent.usage));
   const label = gt`${plural(
     { count: members.length },
     {
@@ -161,7 +166,7 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
               </span>
             ) : null}
           </span>
-          <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="block text-xs font-semibold">{label}</span>
             <span
               className={cn(
@@ -171,6 +176,7 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
             >
               {statusSummary}
             </span>
+            <SubagentMetricsStrip metrics={usageMetrics} compact />
           </span>
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             <SubagentElapsed agent={subagentGroupTiming(agents)} />

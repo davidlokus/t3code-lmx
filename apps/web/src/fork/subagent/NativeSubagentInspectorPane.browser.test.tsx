@@ -1,11 +1,18 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { NodeId, ProviderDriverKind, type OrchestrationV2Subagent } from "@t3tools/contracts";
+import {
+  NodeId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  WS_METHODS,
+  type OrchestrationV2Subagent,
+} from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { AppRoot } from "~/AppRoot";
@@ -14,6 +21,7 @@ import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSetti
 import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import {
+  answerRpc,
   ENVIRONMENT_ID,
   emitThreadEvent,
   installFakeEnvironment,
@@ -57,6 +65,13 @@ it("updates an open inspector from live progress to a copyable report with works
       "Trace the runtime boundaries.\nCompare the provider adapters.\nIdentify ownership of streamed state.",
     title: "RuntimeView (scout)",
     model: "gpt-5.4",
+    usage: {
+      toolUses: 7,
+      totalTokens: 48_200,
+      costUsd: 0.04,
+      contextTokens: 180_000,
+      contextWindow: 200_000,
+    },
     status: "running",
     progress: "Reading the provider adapters",
     result: null,
@@ -97,6 +112,11 @@ it("updates an open inspector from live progress to a copyable report with works
   await expect
     .element(inspector.getByText("Waiting for the subagent to return a result."))
     .toBeVisible();
+  // fork: collected usage surfaces as a structured strip in the header.
+  await expect.element(inspector.getByText("7 tools")).toBeVisible();
+  await expect.element(inspector.getByText("48.2k tokens")).toBeVisible();
+  await expect.element(inspector.getByText("90% context")).toBeVisible();
+  await expect.element(inspector.getByText("$0.04")).toBeVisible();
 
   const completedAt = DateTime.makeUnsafe("2026-03-17T19:12:33.000Z");
   const settled = { ...agent, status: "completed" as const, completedAt, updatedAt: completedAt };
@@ -135,4 +155,220 @@ it("updates an open inspector from live progress to a copyable report with works
       revealLine: 17,
     });
   });
+});
+const ALL_OMP_CAPABILITIES = {
+  subagentMessages: true,
+  steerSubagent: true,
+  cancelSubagent: true,
+  setTodos: true,
+  goal: true,
+  btw: true,
+} as const;
+
+function ompSubagent(
+  threadId: OrchestrationV2Subagent["threadId"],
+  runId: OrchestrationV2Subagent["runId"],
+): OrchestrationV2Subagent {
+  const at = DateTime.makeUnsafe("2026-03-17T19:12:28.000Z");
+  return {
+    id: NodeId.make("omp-scout"),
+    threadId,
+    runId,
+    parentNodeId: NodeId.make("omp-parent"),
+    origin: "provider_native",
+    createdBy: "agent",
+    driver: ProviderDriverKind.make("omp"),
+    providerInstanceId: ProviderInstanceId.make("omp"),
+    providerThreadId: null,
+    childThreadId: null,
+    nativeTaskRef: {
+      driver: ProviderDriverKind.make("omp"),
+      nativeId: "omp-native-1",
+      strength: "strong",
+    },
+    prompt: "Trace the runtime boundaries.",
+    title: "RuntimeView (scout)",
+    model: "anthropic/claude-sonnet-4-6",
+    status: "running",
+    progress: "Reading the provider adapters",
+    result: null,
+    startedAt: at,
+    completedAt: null,
+    updatedAt: at,
+  };
+}
+
+it("adds Result and Process tabs, the omp transcript, and steer and cancel controls", async () => {
+  await page.viewport(1400, 900);
+  const thread = threadWithHistory("omp-subagent-inspector", 1);
+  const ref = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  const agent = ompSubagent(thread.id, thread.runs[0]!.id);
+  using _environment = installFakeEnvironment([thread]);
+  const capabilityCalls: unknown[] = [];
+  using _capabilities = answerRpc(WS_METHODS.ompGetCapabilities, (input: unknown) => {
+    capabilityCalls.push(input);
+    return Effect.succeed({ available: true, capabilities: ALL_OMP_CAPABILITIES });
+  });
+  const transcriptCalls: unknown[] = [];
+  using _transcript = answerRpc(WS_METHODS.ompGetSubagentMessages, (input: unknown) => {
+    transcriptCalls.push(input);
+    return Effect.succeed({
+      available: true,
+      fromByte: 0,
+      nextByte: 128,
+      reset: false,
+      messages: [
+        { role: "user", text: "Trace the runtime boundaries." },
+        {
+          role: "assistant",
+          text: "Reading the adapters.",
+          thinking: "Consider the projection layer.",
+        },
+        { role: "toolResult", text: "ENOENT", toolName: "read", isError: true },
+        { role: "system", text: "   " },
+      ],
+    });
+  });
+  const steers: unknown[] = [];
+  using _steer = answerRpc(WS_METHODS.ompSteerSubagent, (input: unknown) => {
+    steers.push(input);
+    return Effect.succeed({ ok: true });
+  });
+  const cancels: unknown[] = [];
+  using _cancel = answerRpc(WS_METHODS.ompCancelSubagent, (input: unknown) => {
+    cancels.push(input);
+    return Effect.succeed({ ok: true, cancelled: true });
+  });
+
+  const beforeSettings = getClientSettings();
+  const beforePanels = useRightPanelStore.getState();
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => {
+    __setClientSettingsForTests(beforeSettings);
+    useRightPanelStore.setState(beforePanels);
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(screen.getByText("Answer 0 for omp-subagent-inspector.")).toBeVisible();
+  await act(() => useRightPanelStore.getState().openSubagent(ref, agent.id, "Architecture scout"));
+  await emitThreadEvent(thread.id, { type: "subagent.updated", payload: agent });
+
+  const inspector = screen.getByRole("article", { name: "RuntimeView (scout)" });
+  await expect.element(inspector.getByRole("tab", { name: "Result" })).toBeVisible();
+  await expect.element(inspector.getByRole("tab", { name: "Process" })).toBeVisible();
+  await expect
+    .element(inspector.getByRole("tab", { name: "Result" }))
+    .toHaveAttribute("aria-selected", "true");
+
+  await inspector.getByRole("tab", { name: "Process" }).click();
+  const processPanel = inspector.getByRole("tabpanel");
+  await expect.element(processPanel.getByText("Reading the adapters.")).toBeVisible();
+  await expect.element(processPanel.getByText("Trace the runtime boundaries.")).toBeVisible();
+  await expect.element(processPanel.getByText("Tool result")).toBeVisible();
+  await expect.element(processPanel.getByText("read")).toBeVisible();
+  await expect.element(processPanel.getByText("Error")).toBeVisible();
+  // The blank system turn is dropped rather than rendered as an empty bubble.
+  await expect.element(processPanel.getByText("System")).not.toBeInTheDocument();
+  expect(transcriptCalls[0]).toMatchObject({
+    threadId: thread.id,
+    subagentId: "omp-native-1",
+  });
+
+  const thinking = processPanel.getByRole("button", { name: "Thinking" });
+  await expect.element(thinking).toHaveAttribute("aria-expanded", "false");
+  await thinking.click();
+  await expect.element(processPanel.getByText("Consider the projection layer.")).toBeVisible();
+
+  await inspector.getByRole("tab", { name: "Result" }).click();
+  await expect
+    .element(inspector.getByText("Waiting for the subagent to return a result."))
+    .toBeVisible();
+
+  const steerInput = inspector.getByRole("textbox", { name: "Steer this subagent" });
+  await userEvent.fill(steerInput, "Focus on the adapter layer.");
+  await inspector.getByRole("button", { name: "Send" }).click();
+  await vi.waitFor(() => {
+    expect(steers).toHaveLength(1);
+  });
+  expect(steers[0]).toMatchObject({
+    threadId: thread.id,
+    subagentId: "omp-native-1",
+    message: "Focus on the adapter layer.",
+  });
+  await expect.element(steerInput).toHaveValue("");
+
+  await inspector.getByRole("button", { name: "Cancel" }).click();
+  await vi.waitFor(() => {
+    expect(cancels).toHaveLength(1);
+  });
+  expect(cancels[0]).toMatchObject({ threadId: thread.id, subagentId: "omp-native-1" });
+  expect(capabilityCalls.length).toBeGreaterThan(0);
+});
+
+it("leaves a non-omp subagent without tabs, transcript requests, or write controls", async () => {
+  await page.viewport(1400, 900);
+  const thread = threadWithHistory("codex-subagent-isolation", 1);
+  const ref = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  const agent: OrchestrationV2Subagent = {
+    ...ompSubagent(thread.id, thread.runs[0]!.id),
+    id: NodeId.make("codex-scout"),
+    driver: ProviderDriverKind.make("codex"),
+    nativeTaskRef: null,
+  };
+  using _environment = installFakeEnvironment([thread]);
+  const capabilityCalls: unknown[] = [];
+  using _capabilities = answerRpc(WS_METHODS.ompGetCapabilities, (input: unknown) => {
+    capabilityCalls.push(input);
+    return Effect.succeed({ available: true, capabilities: ALL_OMP_CAPABILITIES });
+  });
+  const transcriptCalls: unknown[] = [];
+  using _transcript = answerRpc(WS_METHODS.ompGetSubagentMessages, (input: unknown) => {
+    transcriptCalls.push(input);
+    return Effect.succeed({
+      available: true,
+      fromByte: 0,
+      nextByte: 0,
+      reset: false,
+      messages: [],
+    });
+  });
+
+  const beforeSettings = getClientSettings();
+  const beforePanels = useRightPanelStore.getState();
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => {
+    __setClientSettingsForTests(beforeSettings);
+    useRightPanelStore.setState(beforePanels);
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using screen = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(screen.getByText("Answer 0 for codex-subagent-isolation.")).toBeVisible();
+  await act(() => useRightPanelStore.getState().openSubagent(ref, agent.id, "Architecture scout"));
+  await emitThreadEvent(thread.id, { type: "subagent.updated", payload: agent });
+
+  const inspector = screen.getByRole("article", { name: "RuntimeView (scout)" });
+  await expect
+    .element(inspector.getByText("Waiting for the subagent to return a result."))
+    .toBeVisible();
+  await expect.element(inspector.getByRole("tab")).not.toBeInTheDocument();
+  await expect
+    .element(inspector.getByRole("textbox", { name: "Steer this subagent" }))
+    .not.toBeInTheDocument();
+  await expect.element(inspector.getByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+  expect(capabilityCalls).toEqual([]);
+  expect(transcriptCalls).toEqual([]);
 });

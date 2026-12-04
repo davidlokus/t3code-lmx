@@ -109,6 +109,8 @@ import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
+// fork:
+import { computeCompactionReductionPct } from "~/fork/timeline/ompPayloads";
 
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
 import { TimelineMinimap } from "./TimelineMinimap";
@@ -1717,6 +1719,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
               groupedEntries={row.groupedEntries}
               isExpandedToolGroup={row.isExpandedToolGroup}
               displayLabel={row.displayLabel}
+              isLatestTodo={row.isLatestTodo}
             />
           ) : null}
           {row.kind === "work-live" ? <LiveWorkEntryTimelineRow row={row} /> : null}
@@ -1778,6 +1781,9 @@ function ContextCompactionTimelineRow({
         ? gt`${{ title: row.title }} ${{ before: row.tokenCounts.before }} → ${{ after: row.tokenCounts.after }} tokens`
         : row.title
       : row.label;
+  const reductionPct = row.rawTokenCounts
+    ? computeCompactionReductionPct(row.rawTokenCounts.before, row.rawTokenCounts.after)
+    : null;
   const content = (
     <span className="flex min-w-0 items-center gap-1.5">
       {row.failed ? (
@@ -1824,7 +1830,15 @@ function ContextCompactionTimelineRow({
         ref={row.active ? observeVisibleAnimation : undefined}
         className="relative min-w-0 overflow-hidden"
       >
-        {content}
+        {/* fork: a refined pill, with the token reduction it achieved. */}
+        <span className="flex min-w-0 items-center gap-1.5 rounded-full border border-border/60 bg-card/50 px-2.5 py-0.5">
+          {content}
+          {reductionPct === null ? null : (
+            <span className="shrink-0 text-success-foreground tabular-nums">
+              {gt`-${{ percent: reductionPct }}%`}
+            </span>
+          )}
+        </span>
         {row.active ? <ActivityShimmerOverlay>{content}</ActivityShimmerOverlay> : null}
       </span>
       <span className={cn("h-px flex-1", row.failed ? "bg-destructive/30" : "bg-border/70")} />

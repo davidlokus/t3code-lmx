@@ -3735,6 +3735,66 @@
       }
     ]
   ],
+  "746913391de962fc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Loaded ", ["count"], " skill"],
+        "other": ["Loaded ", ["count"], " skills"]
+      }
+    ]
+  ],
+  "47014beb9cdca401": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Fetched ", ["count"], " page"],
+        "other": ["Fetched ", ["count"], " pages"]
+      }
+    ]
+  ],
+  "8137572cc598c9ec": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Browsed ", ["count"], " directory"],
+        "other": ["Browsed ", ["count"], " directories"]
+      }
+    ]
+  ],
+  "ce93da242bcd479d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ran ", ["count"], " script"],
+        "other": ["Ran ", ["count"], " scripts"]
+      }
+    ]
+  ],
+  "c6470a51d1da4196": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Waited on ", ["count"], " job"],
+        "other": ["Waited on ", ["count"], " jobs"]
+      }
+    ]
+  ],
+  "04ad02c48ab98096": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Updated memory ", ["count"], " time"],
+        "other": ["Updated memory ", ["count"], " times"]
+      }
+    ]
+  ],
   "cccc94379e723aa9": [
     [
       "count",
@@ -5542,6 +5602,15 @@
   "2a69e5a7c987613a": "Computer use",
   "cade4b3919fbf44c": "Run JavaScript",
   "406c5498b85143cb": ["Skill: ", ["name"]],
+  "6cd419e10463f5d1": "Run Python",
+  "478933120d0cfac6": "Run code",
+  "5d54eea5e2b6af2a": "Wait for background jobs",
+  "038bf831dcdfe5bb": "Updated memory",
+  "9375bfd087bf9705": "Checked diagnostics",
+  "19edc524db1bed0b": ["Loaded skill ", ["name"]],
+  "45c65577031613e8": ["Fetched ", ["url"]],
+  "30b2f183a80d997a": ["Read session doc ", ["name"]],
+  "1eda8f0046341481": ["Read ", ["path"]],
   "0a8819ea096ec814": ["Searched ", ["query"], " in ", ["target"]],
   "e7b09b2e4c6c3bf5": ["Searched files ", ["glob"], " in ", ["target"]],
   "dc0e44a1bcde38ca": ["Searched files ", ["glob"]],
@@ -5550,7 +5619,6 @@
   "68a6002c522ab033": ["Read file +", ["count"], " more"],
   "547f96861c267f10": "Read file",
   "27b24e3e8eaada60": ["Read ", ["path"], " +", ["count"], " more"],
-  "1eda8f0046341481": ["Read ", ["path"]],
   "730cbd27813906fc": [
     [
       "count",
@@ -9671,6 +9739,7 @@
   "d4f75b155683fe16": "Loading skipped turns…",
   "d97ed11658559960": "Load skipped turns",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokens"],
+  "89f6351facfca6b9": ["-", ["percent"], "%"],
   "be8f34b3eb795bd9": "Couldn't load work. Click to retry.",
   "af6bc7ae73374c91": "Loading work history",
   "70267e0b78c1df51": "Send a message to start the conversation.",
@@ -9804,7 +9873,6 @@
   "0cd7bc65f49511c7": "Plan saved to workspace",
   "63dd1b5421a581ed": "Could not save plan",
   "a5f71ece2dcb7510": "An error occurred while saving.",
-  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Plan actions",
   "b873028b281c2720": "Copied!",
   "493f112918702671": "Copy to clipboard",
@@ -10523,6 +10591,7 @@
       }
     ]
   ],
+  "b4341c947ad34ee3": "Could not update the task list",
   "6c7a46304d5a10a9": ["Usage limit reached. Retry after ", ["resetTime"], "."],
   "1879b8ed43369156": "Usage limit reached.",
   "f6d3932712b66fe8": [["label"], ", tool call failed"],
@@ -10611,6 +10680,13 @@
     }
   ],
   "91aadfc843c600de": "Verify Google account",
+  "772c8a1e8bbce185": [
+    "exit ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a2aaca7ff8310186": "Open chat",
   "3a02a2fef4bc8115": "Activity",
   "2e3883e61e916493": "image",
@@ -10691,13 +10767,6 @@
   "cebc83d08a9ca1ac": "Output is no longer available.",
   "9a96cfddf03ad9f6": "Tool output image",
   "518ab3d00c796a64": "Search result",
-  "772c8a1e8bbce185": [
-    "exit ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "55b936e3014e16c8": "Open diff",
   "293a67c240bdb33b": "Finished",
   "3bbfb30862ee6508": "Failed",
@@ -22314,10 +22383,30 @@
   "6bf3499c98fc67f2": "Woke",
   "4851fe12e61ec84b": "Dismiss Woke notification",
   "f8fec76a8dea38d4": "Unsent draft",
+  "d52ade673da46000": "User",
+  "605a1123763373e5": "Assistant",
+  "9f020fcd7b1fa346": "Tool result",
+  "24223e9396c38bc2": "System",
   "659daa565f6092db": "Copy output",
+  "4b7333bd81599a2b": "Could not steer the subagent",
+  "9d709fb034e7fc62": "Steer message sent",
+  "c9a91099ea089d98": "Could not cancel the subagent",
+  "e05add47235f695d": "Subagent cancelled",
+  "0de464d3c3956851": "The subagent had already stopped.",
+  "211f4177cb17f2f2": "Steer this subagent…",
+  "a183b19eeea7586f": "Steer this subagent",
+  "3c1b66a2c683daa3": "Send",
+  "d26c00fef945d43d": "Subagent views",
   "737136e26cf92de4": "Task",
+  "0646a63eace3d7e4": "Thinking",
+  "a7a6259d68cdac99": "Process",
+  "db99070475f2925f": "Could not load the subagent transcript.",
+  "4cc498faae66e3bc": "Loading the subagent transcript…",
+  "a9cfbbc36d83a68a": "This subagent has not reported any process messages yet.",
   "627e7a290c375017": "This subagent is unavailable.",
   "09ed2fe93eb46cb6": "Progress",
+  "d2b1fb397758c18b": "Result",
+  "649fe8798266607b": "Process",
   "fb2b3f6af36b5100": "Result",
   "3351d12f24e8c0ce": "Waiting for the subagent to return a result.",
   "a5df912db0e9f78e": "This subagent returned no text output.",
@@ -22450,6 +22539,88 @@
   "16e5c7bb1e55765b": ["TTFT ", ["duration"]],
   "008b5c5e28849d8d": ["Retries ", ["count"]],
   "fa17ad41d2d015a7": "Recent throughput",
+  "e5a8d2de9c5054ef": "Running",
+  "cc377b41ea6cea8e": "Answered",
+  "bb6acbedadb36c6d": "Cancelled",
+  "d2f05bb094634aef": "Failed",
+  "539af92ccd3618a0": "Interrupted",
+  "0b6ea1add7bc3d96": "Copy answer",
+  "74bbaa20a5860f8f": "Could not ask the side question",
+  "b9d1aba59f1e6862": "Could not cancel the side question",
+  "1d7786d2c099b24e": "Refresh side questions",
+  "408f4d6163ed4752": "Follow up",
+  "90382a91d01c4275": "Cancel question",
+  "61218f9b61aad9b6": ["Following up on: ", ["question"]],
+  "77694a82600ce18e": "Clear follow-up",
+  "1ee28609d26eeb40": "Ask a side question…",
+  "41eefa9664feb838": "Ask a side question",
+  "f8962773eb6a6afc": "Ask",
+  "cd553daa2745b59f": "Side questions",
+  "547ea0e0d41aa208": "Side questions",
+  "ac913f9f94b0e1c0": "No side questions yet.",
+  "00102ac9ba058766": "Follow-up",
+  "16a362bb00dfb743": "Active",
+  "d3af847e8b3d639c": "Paused",
+  "67bcc6e59e16215a": "Budget reached",
+  "73f9329b6fc7603b": "Complete",
+  "38adeccafd88b1f6": "Dropped",
+  "66c6370edadd6800": "Could not update the goal",
+  "b1cb13c540278f36": "Long-running goal",
+  "4343f886f39cb9bb": "Goal token budget",
+  "201d23b39a70d0df": "Resume",
+  "434e56cd74e98446": "Pause",
+  "018290fdbbc24bbf": "Drop",
+  "ecfc202932281df2": "Refresh goal",
+  "d4f8e4ddce013a93": "Completed",
+  "b09862539b35547b": "Running",
+  "385ffe85e00a1093": "Failed",
+  "7c8baa815c4bdbd5": "Stopped",
+  "d20426d782e47e90": "Unknown",
+  "a013e55176813397": "Error",
+  "a22c8d4c06b2ee9b": "Warning",
+  "539b6fb2db553cf7": "Info",
+  "d9b3505a36a2138e": "Hint",
+  "753ffe9a1d935ab5": "Unknown",
+  "87d3b3054169fb29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " diagnostic"],
+        "other": [["count"], " diagnostics"]
+      }
+    ]
+  ],
+  "1d479261aae8197c": "The wait was interrupted before every job finished.",
+  "682b517ef98e7f6c": "No background jobs.",
+  "2c81d44b5f0a6e23": "No diagnostics.",
+  "bba131ca28a00551": "Draft",
+  "6bef6b3ce8acf496": "Active",
+  "74d2131a7f964cb4": "Completed",
+  "ea81bbfae04108b5": "Superseded",
+  "aa777039f667dfd0": "Plan",
+  "42312145186fdb93": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " section"],
+        "other": [["count"], " sections"]
+      }
+    ]
+  ],
+  "7f2a6176204d1123": [["done"], "/", ["total"], " tasks"],
+  "26397f57054a529f": "Outline",
+  "c777dcec7fc957e8": [["tokens"], " tokens"],
+  "a18f083e7568a00a": [["percent"], "% context"],
+  "0302e8da25f33005": ["Mark ", ["label"], " as pending"],
+  "107d55e916a9cd30": ["Mark ", ["label"], " as complete"],
+  "ca92b89d27b166a7": "All steps complete",
+  "edbbd6fdd4c543c2": "No steps yet",
+  "6a656536ad95880f": "Collapse tasks",
+  "d9a51425242fcd03": "Task progress",
+  "3165ff13ecdf5cb1": "No steps yet.",
+  "fb976abe5b22bbe6": "Tasks",
   "d31a081b889a9bd7": "Usage breakdown",
   "203af610113afecb": "Filter models…",
   "2eb9543d4d0ea10f": "Filter projects…",
