@@ -9739,6 +9739,7 @@
   "d4f75b155683fe16": "Loading skipped turns…",
   "d97ed11658559960": "Load skipped turns",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokens"],
+  "89f6351facfca6b9": ["-", ["percent"], "%"],
   "be8f34b3eb795bd9": "Couldn't load work. Click to retry.",
   "af6bc7ae73374c91": "Loading work history",
   "70267e0b78c1df51": "Send a message to start the conversation.",
@@ -9872,7 +9873,6 @@
   "0cd7bc65f49511c7": "Plan saved to workspace",
   "63dd1b5421a581ed": "Could not save plan",
   "a5f71ece2dcb7510": "An error occurred while saving.",
-  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Plan actions",
   "b873028b281c2720": "Copied!",
   "493f112918702671": "Copy to clipboard",
@@ -10679,6 +10679,13 @@
     }
   ],
   "91aadfc843c600de": "Verify Google account",
+  "772c8a1e8bbce185": [
+    "exit ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a2aaca7ff8310186": "Open chat",
   "3a02a2fef4bc8115": "Activity",
   "2e3883e61e916493": "image",
@@ -10759,13 +10766,6 @@
   "cebc83d08a9ca1ac": "Output is no longer available.",
   "9a96cfddf03ad9f6": "Tool output image",
   "518ab3d00c796a64": "Search result",
-  "772c8a1e8bbce185": [
-    "exit ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "55b936e3014e16c8": "Open diff",
   "293a67c240bdb33b": "Finished",
   "3bbfb30862ee6508": "Failed",
@@ -22518,6 +22518,54 @@
   "16e5c7bb1e55765b": ["TTFT ", ["duration"]],
   "008b5c5e28849d8d": ["Retries ", ["count"]],
   "fa17ad41d2d015a7": "Recent throughput",
+  "d4f8e4ddce013a93": "Completed",
+  "b09862539b35547b": "Running",
+  "385ffe85e00a1093": "Failed",
+  "7c8baa815c4bdbd5": "Stopped",
+  "d20426d782e47e90": "Unknown",
+  "a013e55176813397": "Error",
+  "a22c8d4c06b2ee9b": "Warning",
+  "539b6fb2db553cf7": "Info",
+  "d9b3505a36a2138e": "Hint",
+  "753ffe9a1d935ab5": "Unknown",
+  "87d3b3054169fb29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " diagnostic"],
+        "other": [["count"], " diagnostics"]
+      }
+    ]
+  ],
+  "1d479261aae8197c": "The wait was interrupted before every job finished.",
+  "682b517ef98e7f6c": "No background jobs.",
+  "2c81d44b5f0a6e23": "No diagnostics.",
+  "bba131ca28a00551": "Draft",
+  "6bef6b3ce8acf496": "Active",
+  "74d2131a7f964cb4": "Completed",
+  "ea81bbfae04108b5": "Superseded",
+  "aa777039f667dfd0": "Plan",
+  "42312145186fdb93": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " section"],
+        "other": [["count"], " sections"]
+      }
+    ]
+  ],
+  "7f2a6176204d1123": [["done"], "/", ["total"], " tasks"],
+  "26397f57054a529f": "Outline",
+  "c777dcec7fc957e8": [["tokens"], " tokens"],
+  "a18f083e7568a00a": [["percent"], "% context"],
+  "ca92b89d27b166a7": "All steps complete",
+  "edbbd6fdd4c543c2": "No steps yet",
+  "6a656536ad95880f": "Collapse tasks",
+  "d9a51425242fcd03": "Task progress",
+  "3165ff13ecdf5cb1": "No steps yet.",
+  "fb976abe5b22bbe6": "Tasks",
   "d31a081b889a9bd7": "Usage breakdown",
   "203af610113afecb": "Filter models…",
   "2eb9543d4d0ea10f": "Filter projects…",

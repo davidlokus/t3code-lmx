@@ -40,6 +40,19 @@ import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 import type { TurnItemSource } from "./timelineRowContext";
 import { fileChangeInspectorPaths, fileSearchInspectorShowsPattern } from "./V2ItemInspector.logic";
+// fork:
+import { TodoStepList } from "~/fork/timeline/TodoTimelineCard";
+import { ReasoningTraceRail } from "~/fork/timeline/ReasoningTimelineView";
+import {
+  extractOmpDiagnosticsMeta,
+  extractOmpEvalMeta,
+  extractOmpWaitMeta,
+} from "~/fork/timeline/ompPayloads";
+import {
+  OmpDiagnosticsCard,
+  OmpEvalNotebookCard,
+  OmpWaitJobsCard,
+} from "~/fork/timeline/OmpToolCards";
 
 interface V2ItemInspectorProps {
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
@@ -328,10 +341,17 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
     item.type === "file_change" && (item.additions !== undefined || item.deletions !== undefined);
   const fileSearchFailure = item.type === "file_search" ? fileSearchFailureText(item) : null;
   const outputState = fetched.output;
+  // fork: OMP structured payloads replace the generic key/value body when they carry one.
+  const ompEval = item.type === "dynamic_tool" ? extractOmpEvalMeta(item.output) : null;
+  const ompWait = item.type === "dynamic_tool" ? extractOmpWaitMeta(item.output) : null;
+  const ompDiagnostics =
+    item.type === "dynamic_tool" ? extractOmpDiagnosticsMeta(item.output) : null;
+  const hasOmpCard = ompEval !== null || ompWait !== null || ompDiagnostics !== null;
   return (
     <div className="space-y-2 text-xs" data-v2-item-inspector={item.type}>
       {item.type === "reasoning" && item.text ? (
-        <div className="rounded-md border border-border/45 bg-muted/15 p-2 italic text-muted-foreground">
+        // fork: the neutral rail keeps the trace below the assistant reply.
+        <ReasoningTraceRail>
           <ChatMarkdown
             text={item.text}
             cwd={props.cwd}
@@ -341,7 +361,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
             }}
             lineBreaks
           />
-        </div>
+        </ReasoningTraceRail>
       ) : null}
 
       {item.type === "command_execution" ? (
@@ -461,12 +481,24 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       ) : null}
 
       {item.type === "dynamic_tool" ? (
-        <ToolCallBody
-          tool={item}
-          args={item.input}
-          {...outputState}
-          onImageExpand={props.onImageExpand}
-        />
+        <>
+          {ompEval ? (
+            <>
+              <OmpEvalNotebookCard meta={ompEval} />
+              <ToolOutputImages {...outputState} onImageExpand={props.onImageExpand} />
+            </>
+          ) : null}
+          {ompWait ? <OmpWaitJobsCard meta={ompWait} /> : null}
+          {ompDiagnostics ? <OmpDiagnosticsCard meta={ompDiagnostics} /> : null}
+          {hasOmpCard ? null : (
+            <ToolCallBody
+              tool={item}
+              args={item.input}
+              {...outputState}
+              onImageExpand={props.onImageExpand}
+            />
+          )}
+        </>
       ) : null}
 
       {item.type === "approval_request" ? <StructuredValue value={item.prompt} /> : null}
@@ -492,14 +524,8 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       ) : null}
       {item.type === "error" ? <StructuredValue value={item.failure.message} /> : null}
       {item.type === "todo_list" ? (
-        <StructuredValue
-          value={item.steps
-            .map(
-              (step) =>
-                `${step.status === "completed" ? "✓" : step.status === "running" ? "◉" : "○"} ${step.text}`,
-            )
-            .join("\n")}
-        />
+        // fork: a structured checklist replaces the raw monospace character list.
+        <TodoStepList steps={item.steps} explanation={item.explanation} />
       ) : null}
     </div>
   );

@@ -63,17 +63,102 @@ import {
   workEntryIconName,
 } from "./TimelineWorkEntryRow.logic";
 import { formatWorkingTimerNow } from "./TimelineWorkGroupRows.logic";
+import { collectToolFilePaths } from "@t3tools/shared/toolActivity";
+import { V2ItemInspector } from "./V2ItemInspector";
+// fork:
+import { extractOmpSkillName, segmentOmpSkillEntries } from "~/fork/timeline/ompPayloads";
+import { OmpSkillClusterRow } from "~/fork/timeline/OmpSkillClusterRow";
+
+// fork: consecutive non-failed skill:// reads collapse into one interactive pill row.
+type WorkGroupRenderUnit =
+  | { readonly kind: "entry"; readonly id: string; readonly entry: TimelineWorkEntry }
+  | {
+      readonly kind: "skill-cluster";
+      readonly id: string;
+      readonly entries: ReadonlyArray<TimelineWorkEntry>;
+    };
+
+function entrySkillName(entry: TimelineWorkEntry): string | null {
+  const payload = entry.structuredPayload;
+  if (payload?.type !== "dynamic_tool") return null;
+  const toolName = payload.toolName?.trim().toLowerCase();
+  if (toolName !== "read" && toolName !== "read_file" && toolName !== "readfile") return null;
+  return (
+    collectToolFilePaths({ input: payload.input })
+      .map(extractOmpSkillName)
+      .find((name) => name !== null) ?? null
+  );
+}
+
+function workGroupRenderUnits(
+  entries: ReadonlyArray<TimelineWorkEntry>,
+): ReadonlyArray<WorkGroupRenderUnit> {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  return segmentOmpSkillEntries(
+    entries.map((entry) => ({
+      id: entry.id,
+      skill: entrySkillName(entry) !== null,
+      failed: workEntryDisplayIndicatesToolFailure(entry),
+    })),
+  ).map((segment) => {
+    if (segment.kind === "single") {
+      const entry = byId.get(segment.entryId)!;
+      return { kind: "entry", id: entry.id, entry };
+    }
+    return {
+      kind: "skill-cluster",
+      id: `skill-cluster:${segment.entryIds[0]}`,
+      entries: segment.entryIds.map((id) => byId.get(id)!),
+    };
+  });
+}
+
+function WorkGroupSkillCluster({
+  entries,
+  workspaceRoot,
+}: {
+  readonly entries: ReadonlyArray<TimelineWorkEntry>;
+  readonly workspaceRoot: string | undefined;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  return (
+    <OmpSkillClusterRow
+      skills={entries.map((entry) => ({
+        id: entry.id,
+        name: entrySkillName(entry) ?? entry.label,
+      }))}
+      renderSkillDetail={(id) => {
+        const projectedItem = byId.get(id)?.projectedItem;
+        return projectedItem ? (
+          <V2ItemInspector
+            projectedItem={projectedItem}
+            environmentId={ctx.activeThreadEnvironmentId}
+            cwd={ctx.markdownCwd}
+            workspaceRoot={workspaceRoot}
+            onOpenToolDiff={ctx.onOpenToolDiff}
+            onImageExpand={ctx.onImageExpand}
+            source={ctx.turnItemSource}
+          />
+        ) : null;
+      }}
+    />
+  );
+}
 
 export const WorkGroupSection = memo(function WorkGroupSection({
   anchorKey,
   groupedEntries,
   isExpandedToolGroup,
   displayLabel,
+  isLatestTodo,
 }: {
   anchorKey: string;
   groupedEntries: Extract<MessagesTimelineRow, { kind: "work" }>["groupedEntries"];
   isExpandedToolGroup: boolean;
   displayLabel?: string | undefined;
+  /** fork: the newest todo_list snapshot of the thread opens inline. */
+  isLatestTodo?: boolean | undefined;
 }) {
   const { workspaceRoot, routeThreadKey, onToggleWorkEntry, pendingApprovals } =
     use(TimelineRowCtx);
@@ -104,15 +189,24 @@ export const WorkGroupSection = memo(function WorkGroupSection({
 
   return (
     <section aria-label={gt`Activity`}>
-      {nonEmptyEntries.map((workEntry) => (
-        <SimpleWorkEntryRow
-          key={workEntry.id}
-          workEntry={workEntry}
-          workspaceRoot={workspaceRoot}
-          displayLabel={displayLabel}
-          onToggleEntry={() => onToggleWorkEntry(anchorKey)}
-        />
-      ))}
+      {workGroupRenderUnits(nonEmptyEntries).map((unit) =>
+        unit.kind === "entry" ? (
+          <SimpleWorkEntryRow
+            key={unit.id}
+            workEntry={unit.entry}
+            workspaceRoot={workspaceRoot}
+            displayLabel={displayLabel}
+            isLatestTodo={isLatestTodo}
+            onToggleEntry={() => onToggleWorkEntry(anchorKey)}
+          />
+        ) : (
+          <WorkGroupSkillCluster
+            key={unit.id}
+            entries={unit.entries}
+            workspaceRoot={workspaceRoot}
+          />
+        ),
+      )}
     </section>
   );
 });
@@ -189,7 +283,10 @@ function ExpandedWorkGroupEntries({
   const { workGroupViewState: viewState, onToggleWorkEntry } = use(TimelineRowCtx);
   const gt = useGT();
   const [initialScrollIndex] = useState(() =>
-    resolveWorkGroupScrollIndex(entries, viewState.scrollPositions.get(anchorKey)),
+    resolveWorkGroupScrollIndex(
+      workGroupRenderUnits(entries),
+      viewState.scrollPositions.get(anchorKey),
+    ),
   );
   const [restoringPosition, setRestoringPosition] = useState(initialScrollIndex !== undefined);
   const listRef = useRef<LegendListRef>(null);
@@ -275,19 +372,24 @@ function ExpandedWorkGroupEntries({
     return observeResize(content ? [element, content] : element, updateLayout);
   }, [fitsWithAllowance, updateScrollFades]);
 
-  const renderEntry = ({ item }: { item: TimelineWorkEntry }) => (
-    <SimpleWorkEntryRow key={item.id} workEntry={item} workspaceRoot={workspaceRoot} />
-  );
+  const units = workGroupRenderUnits(entries);
+
+  const renderUnit = ({ item }: { item: WorkGroupRenderUnit }) =>
+    item.kind === "entry" ? (
+      <SimpleWorkEntryRow key={item.id} workEntry={item.entry} workspaceRoot={workspaceRoot} />
+    ) : (
+      <WorkGroupSkillCluster key={item.id} entries={item.entries} workspaceRoot={workspaceRoot} />
+    );
 
   const updateExpandedContentHeight = () => {
     const state = listRef.current?.getState();
     let height = 0;
-    for (const entryId of viewState.expandedEntries) {
-      if (state?.indexByKey(entryId) === undefined) continue;
-      height += Math.max(
-        0,
-        (state.sizes.get(entryId) ?? compactWorkEntryHeight) - compactWorkEntryHeight,
-      );
+    for (const unit of units) {
+      // A cluster grows with its own inspector, outside the group's expanded-entry set.
+      if (unit.kind === "entry" && !viewState.expandedEntries.has(unit.id)) continue;
+      const size = state?.sizes.get(unit.id);
+      if (size === undefined) continue;
+      height += Math.max(0, size - compactWorkEntryHeight);
     }
     setExpandedContentHeight(height);
   };
@@ -300,10 +402,10 @@ function ExpandedWorkGroupEntries({
       <WorkLogList>
         <LegendList
           ref={listRef}
-          data={entries}
+          data={units}
           extraData={workspaceRoot}
-          keyExtractor={workEntryKey}
-          renderItem={renderEntry}
+          keyExtractor={workGroupUnitKey}
+          renderItem={renderUnit}
           estimatedItemSize={compactWorkEntryHeight}
           drawDistance={240}
           recycleItems
@@ -341,7 +443,7 @@ function ExpandedWorkGroupEntries({
   );
 }
 
-const workEntryKey = (entry: TimelineWorkEntry) => entry.id;
+const workGroupUnitKey = (unit: WorkGroupRenderUnit) => unit.id;
 
 export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
   const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup } =

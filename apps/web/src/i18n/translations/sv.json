@@ -3809,35 +3809,50 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " färdighet laddad"], "other": [["count"], " färdigheter laddade"] }
+      {
+        "one": [["count"], " färdighet laddad"],
+        "other": [["count"], " färdigheter laddade"]
+      }
     ]
   ],
   "47014beb9cdca401": [
     [
       "count",
       "plural",
-      { "one": [["count"], " sida hämtad"], "other": [["count"], " sidor hämtade"] }
+      {
+        "one": [["count"], " sida hämtad"],
+        "other": [["count"], " sidor hämtade"]
+      }
     ]
   ],
   "8137572cc598c9ec": [
     [
       "count",
       "plural",
-      { "one": [["count"], " katalog utforskad"], "other": [["count"], " kataloger utforskade"] }
+      {
+        "one": [["count"], " katalog utforskad"],
+        "other": [["count"], " kataloger utforskade"]
+      }
     ]
   ],
   "ce93da242bcd479d": [
     [
       "count",
       "plural",
-      { "one": [["count"], " skript kört"], "other": [["count"], " skript körda"] }
+      {
+        "one": [["count"], " skript kört"],
+        "other": [["count"], " skript körda"]
+      }
     ]
   ],
   "c6470a51d1da4196": [
     [
       "count",
       "plural",
-      { "one": ["Väntade på ", ["count"], " jobb"], "other": ["Väntade på ", ["count"], " jobb"] }
+      {
+        "one": ["Väntade på ", ["count"], " jobb"],
+        "other": ["Väntade på ", ["count"], " jobb"]
+      }
     ]
   ],
   "04ad02c48ab98096": [
@@ -5661,6 +5676,11 @@
   "cade4b3919fbf44c": "Kör JavaScript",
   "406c5498b85143cb": ["Färdighet: ", ["name"]],
   "6cd419e10463f5d1": "Kör Python",
+  "478933120d0cfac6": "Kör kod",
+  "5d54eea5e2b6af2a": "Vänta på bakgrundsjobb",
+  "038bf831dcdfe5bb": "Minnet uppdaterades",
+  "9375bfd087bf9705": "Diagnostik kontrollerad",
+  "19edc524db1bed0b": ["Färdigheten ", ["name"], " laddades"],
   "45c65577031613e8": ["Hämtade ", ["url"]],
   "30b2f183a80d997a": ["Läste sessionsdokumentet ", ["name"]],
   "1eda8f0046341481": ["Läste ", ["path"]],
@@ -9833,6 +9853,7 @@
   "d4f75b155683fe16": "Läser in överhoppade omgångar…",
   "d97ed11658559960": "Läs in överhoppade omgångar",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " token"],
+  "89f6351facfca6b9": ["-", ["percent"], " %"],
   "be8f34b3eb795bd9": "Kunde inte läsa in arbetet. Klicka för att försöka igen.",
   "af6bc7ae73374c91": "Läser in arbetshistorik",
   "70267e0b78c1df51": "Skicka ett meddelande för att starta konversationen.",
@@ -9966,7 +9987,6 @@
   "0cd7bc65f49511c7": "Planen sparades i arbetsytan",
   "63dd1b5421a581ed": "Kunde inte spara planen",
   "a5f71ece2dcb7510": "Ett fel uppstod när den skulle sparas.",
-  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Planåtgärder",
   "b873028b281c2720": "Kopierat!",
   "493f112918702671": "Kopiera till urklipp",
@@ -10785,6 +10805,13 @@
     }
   ],
   "91aadfc843c600de": "Verifiera Google-konto",
+  "772c8a1e8bbce185": [
+    "avslutningskod ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a2aaca7ff8310186": "Öppna chatt",
   "3a02a2fef4bc8115": "Aktivitet",
   "2e3883e61e916493": "bild",
@@ -10865,13 +10892,6 @@
   "cebc83d08a9ca1ac": "Utdata är inte längre tillgängliga.",
   "9a96cfddf03ad9f6": "Bild från verktygsutdata",
   "518ab3d00c796a64": "Sökresultat",
-  "772c8a1e8bbce185": [
-    "avslutningskod ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "55b936e3014e16c8": "Öppna diff",
   "293a67c240bdb33b": "Klar",
   "3bbfb30862ee6508": "Misslyckades",
@@ -22653,6 +22673,54 @@
   "16e5c7bb1e55765b": ["TTFT ", ["duration"]],
   "008b5c5e28849d8d": ["Försök ", ["count"]],
   "fa17ad41d2d015a7": "Senaste genomströmning",
+  "d4f8e4ddce013a93": "Slutförd",
+  "b09862539b35547b": "Körs",
+  "385ffe85e00a1093": "Misslyckades",
+  "7c8baa815c4bdbd5": "Stoppad",
+  "d20426d782e47e90": "Okänd",
+  "a013e55176813397": "Fel",
+  "a22c8d4c06b2ee9b": "Varning",
+  "539b6fb2db553cf7": "Info",
+  "d9b3505a36a2138e": "Tips",
+  "753ffe9a1d935ab5": "Okänd",
+  "87d3b3054169fb29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " diagnostik"],
+        "other": [["count"], " diagnostik"]
+      }
+    ]
+  ],
+  "1d479261aae8197c": "Väntan avbröts innan alla jobb var klara.",
+  "682b517ef98e7f6c": "Inga bakgrundsjobb.",
+  "2c81d44b5f0a6e23": "Ingen diagnostik.",
+  "bba131ca28a00551": "Utkast",
+  "6bef6b3ce8acf496": "Aktiv",
+  "74d2131a7f964cb4": "Slutförd",
+  "ea81bbfae04108b5": "Ersatt",
+  "aa777039f667dfd0": "Plan",
+  "42312145186fdb93": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " avsnitt"],
+        "other": [["count"], " avsnitt"]
+      }
+    ]
+  ],
+  "7f2a6176204d1123": [["done"], "/", ["total"], " uppgifter"],
+  "26397f57054a529f": "Översikt",
+  "c777dcec7fc957e8": [["tokens"], " tokens"],
+  "a18f083e7568a00a": [["percent"], " % kontext"],
+  "ca92b89d27b166a7": "Alla steg klara",
+  "edbbd6fdd4c543c2": "Inga steg ännu",
+  "6a656536ad95880f": "Fäll ihop uppgifter",
+  "d9a51425242fcd03": "Uppgiftsförlopp",
+  "3165ff13ecdf5cb1": "Inga steg ännu.",
+  "fb976abe5b22bbe6": "Uppgifter",
   "d31a081b889a9bd7": "Användningsfördelning",
   "203af610113afecb": "Filtrera modeller…",
   "2eb9543d4d0ea10f": "Filtrera projekt…",
@@ -23134,10 +23202,5 @@
   "8a7fde7c3ead39fc": "Granskningsguiden är klar",
   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
   "3c0251c48f1b09b1": "Öppna guiden",
-  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
-  "478933120d0cfac6": "Kör kod",
-  "5d54eea5e2b6af2a": "Vänta på bakgrundsjobb",
-  "038bf831dcdfe5bb": "Minnet uppdaterades",
-  "9375bfd087bf9705": "Diagnostik kontrollerad",
-  "19edc524db1bed0b": ["Färdigheten ", ["name"], " laddades"]
+  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide"
 }

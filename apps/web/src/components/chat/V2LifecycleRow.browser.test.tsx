@@ -97,7 +97,25 @@ it("opens native subagents in the scoped panel without replacing child thread na
     id: NodeId.make("unnamed-agent"),
     title: "Subagent: ",
   };
-  const agents = [native, local, remote, unnamed];
+  const rolePrefixed: OrchestrationV2Subagent = {
+    ...native,
+    id: NodeId.make("role-audit"),
+    title: "Explore: Audit auth middleware",
+    usage: {
+      toolUses: 12,
+      totalTokens: 48_200,
+      costUsd: 0.04,
+      contextTokens: 180_000,
+      contextWindow: 200_000,
+    },
+  };
+  const withoutContextWindow: OrchestrationV2Subagent = {
+    ...native,
+    id: NodeId.make("no-window-audit"),
+    title: "Reviewer: Check the diff",
+    usage: { toolUses: 3, contextTokens: 10, contextWindow: 0 },
+  };
+  const agents = [native, local, remote, unnamed, rolePrefixed, withoutContextWindow];
   using _threadAtom = vi
     .spyOn(environmentThreadDetails, "threadAtom")
     .mockReturnValue(
@@ -155,6 +173,20 @@ it("opens native subagents in the scoped panel without replacing child thread na
   expect(
     selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, parentRef),
   ).toMatchObject({ kind: "subagent", subagentId: unnamed.id, title: "Subagent" });
+
+  // fork: a role prefix becomes its own pill and collected usage becomes a metrics strip.
+  const roleRow = screen.getByRole("button", { name: "Open Explore: Audit auth middleware" });
+  await expect.element(roleRow.getByText("Audit auth middleware")).toBeVisible();
+  await expect.element(roleRow.getByText("Explore")).toBeVisible();
+  await expect.element(roleRow.getByText("12 tools")).toBeVisible();
+  await expect.element(roleRow.getByText("48.2k tokens")).toBeVisible();
+  await expect.element(roleRow.getByText("90% context")).toBeVisible();
+  await expect.element(roleRow.getByText("$0.04")).toBeVisible();
+
+  const noWindowRow = screen.getByRole("button", { name: "Open Reviewer: Check the diff" });
+  await expect.element(noWindowRow.getByText("Reviewer")).toBeVisible();
+  await expect.element(noWindowRow.getByText("3 tools")).toBeVisible();
+  await expect.element(noWindowRow.getByText(/% context/u)).not.toBeInTheDocument();
 
   await screen.rerender(rows(false));
   await expect.element(nativeRow).not.toBeInTheDocument();

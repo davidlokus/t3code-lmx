@@ -22,6 +22,8 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import type { SubagentSurface } from "~/rightPanelStore";
 import { useProject } from "~/state/entities";
 import { environmentThreadDetails } from "~/state/threads";
+import { formatSubagentUsageMetrics } from "~/fork/timeline/ompPayloads";
+import { SubagentMetricsStrip } from "~/fork/timeline/SubagentMetricsStrip";
 
 const STATUS = {
   pending: { label: msg({ context: "subagent status" })`Queued`, variant: "info" },
@@ -125,6 +127,7 @@ export function NativeSubagentInspectorPane({
   const status = agent === undefined ? null : STATUS[agent.status];
   const prompt = agent?.prompt.trim();
   const progress = active ? agent?.progress?.trim() : undefined;
+  const usageMetrics = formatSubagentUsageMetrics(agent?.usage);
 
   return (
     <article className="flex h-full min-h-0 min-w-0 flex-col bg-background" aria-label={title}>
@@ -169,6 +172,11 @@ export function NativeSubagentInspectorPane({
             </span>
           </div>
         )}
+        {usageMetrics ? (
+          <div className="pl-8.5">
+            <SubagentMetricsStrip metrics={usageMetrics} />
+          </div>
+        ) : null}
       </header>
       <div className="min-h-0 flex-1">
         <ScrollArea observeContent>

@@ -3867,28 +3867,40 @@
     [
       "count",
       "plural",
-      { "one": [["count"], " compétence chargée"], "other": [["count"], " compétences chargées"] }
+      {
+        "one": [["count"], " compétence chargée"],
+        "other": [["count"], " compétences chargées"]
+      }
     ]
   ],
   "47014beb9cdca401": [
     [
       "count",
       "plural",
-      { "one": [["count"], " page récupérée"], "other": [["count"], " pages récupérées"] }
+      {
+        "one": [["count"], " page récupérée"],
+        "other": [["count"], " pages récupérées"]
+      }
     ]
   ],
   "8137572cc598c9ec": [
     [
       "count",
       "plural",
-      { "one": [["count"], " répertoire parcouru"], "other": [["count"], " répertoires parcourus"] }
+      {
+        "one": [["count"], " répertoire parcouru"],
+        "other": [["count"], " répertoires parcourus"]
+      }
     ]
   ],
   "ce93da242bcd479d": [
     [
       "count",
       "plural",
-      { "one": [["count"], " script exécuté"], "other": [["count"], " scripts exécutés"] }
+      {
+        "one": [["count"], " script exécuté"],
+        "other": [["count"], " scripts exécutés"]
+      }
     ]
   ],
   "c6470a51d1da4196": [
@@ -5722,6 +5734,11 @@
   "cade4b3919fbf44c": "Exécuter du JavaScript",
   "406c5498b85143cb": ["Skill : ", ["name"]],
   "6cd419e10463f5d1": "Exécuter Python",
+  "478933120d0cfac6": "Exécuter du code",
+  "5d54eea5e2b6af2a": "Attendre les tâches en arrière-plan",
+  "038bf831dcdfe5bb": "Mémoire mise à jour",
+  "9375bfd087bf9705": "Diagnostics vérifiés",
+  "19edc524db1bed0b": ["Compétence ", ["name"], " chargée"],
   "45c65577031613e8": ["Récupération de ", ["url"]],
   "30b2f183a80d997a": ["Document de session ", ["name"], " lu"],
   "1eda8f0046341481": ["Lecture de ", ["path"]],
@@ -9946,6 +9963,7 @@
   "d4f75b155683fe16": "Chargement des tours ignorés…",
   "d97ed11658559960": "Charger les tours ignorés",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " jetons"],
+  "89f6351facfca6b9": ["-", ["percent"], " %"],
   "be8f34b3eb795bd9": "Impossible de charger le travail. Cliquez pour réessayer.",
   "af6bc7ae73374c91": "Chargement de l’historique du travail",
   "70267e0b78c1df51": "Envoyez un message pour démarrer la conversation.",
@@ -10079,7 +10097,6 @@
   "0cd7bc65f49511c7": "Plan enregistré dans l’espace de travail",
   "63dd1b5421a581ed": "Impossible d’enregistrer le plan",
   "a5f71ece2dcb7510": "Une erreur s’est produite lors de l’enregistrement.",
-  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Actions du plan",
   "b873028b281c2720": "Copié !",
   "493f112918702671": "Copier dans le presse-papiers",
@@ -10900,6 +10917,13 @@
     }
   ],
   "91aadfc843c600de": "Vérifier le compte Google",
+  "772c8a1e8bbce185": [
+    "code de sortie ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a2aaca7ff8310186": "Ouvrir la discussion",
   "3a02a2fef4bc8115": "Activité",
   "2e3883e61e916493": "image",
@@ -10980,13 +11004,6 @@
   "cebc83d08a9ca1ac": "La sortie n’est plus disponible.",
   "9a96cfddf03ad9f6": "Image de sortie de l’outil",
   "518ab3d00c796a64": "Résultat de recherche",
-  "772c8a1e8bbce185": [
-    "code de sortie ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "55b936e3014e16c8": "Ouvrir le diff",
   "293a67c240bdb33b": "Terminée",
   "3bbfb30862ee6508": "Échec",
@@ -22907,6 +22924,54 @@
   "16e5c7bb1e55765b": ["TTFT ", ["duration"]],
   "008b5c5e28849d8d": ["Relances ", ["count"]],
   "fa17ad41d2d015a7": "Débit récent",
+  "d4f8e4ddce013a93": "Terminé",
+  "b09862539b35547b": "En cours",
+  "385ffe85e00a1093": "Échec",
+  "7c8baa815c4bdbd5": "Arrêté",
+  "d20426d782e47e90": "Inconnu",
+  "a013e55176813397": "Erreur",
+  "a22c8d4c06b2ee9b": "Avertissement",
+  "539b6fb2db553cf7": "Info",
+  "d9b3505a36a2138e": "Suggestion",
+  "753ffe9a1d935ab5": "Inconnu",
+  "87d3b3054169fb29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " diagnostic"],
+        "other": [["count"], " diagnostics"]
+      }
+    ]
+  ],
+  "1d479261aae8197c": "L’attente a été interrompue avant la fin de toutes les tâches.",
+  "682b517ef98e7f6c": "Aucune tâche en arrière-plan.",
+  "2c81d44b5f0a6e23": "Aucun diagnostic.",
+  "bba131ca28a00551": "Brouillon",
+  "6bef6b3ce8acf496": "Actif",
+  "74d2131a7f964cb4": "Terminé",
+  "ea81bbfae04108b5": "Remplacé",
+  "aa777039f667dfd0": "Plan",
+  "42312145186fdb93": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " section"],
+        "other": [["count"], " sections"]
+      }
+    ]
+  ],
+  "7f2a6176204d1123": [["done"], "/", ["total"], " tâches"],
+  "26397f57054a529f": "Sommaire",
+  "c777dcec7fc957e8": [["tokens"], " jetons"],
+  "a18f083e7568a00a": [["percent"], " % de contexte"],
+  "ca92b89d27b166a7": "Toutes les étapes sont terminées",
+  "edbbd6fdd4c543c2": "Aucune étape pour l’instant",
+  "6a656536ad95880f": "Réduire les tâches",
+  "d9a51425242fcd03": "Progression des tâches",
+  "3165ff13ecdf5cb1": "Aucune étape pour l’instant.",
+  "fb976abe5b22bbe6": "Tâches",
   "d31a081b889a9bd7": "Répartition de l’utilisation",
   "203af610113afecb": "Filtrer les modèles…",
   "2eb9543d4d0ea10f": "Filtrer les projets…",
@@ -23400,10 +23465,5 @@
   "8a7fde7c3ead39fc": "Guide de revue prêt",
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
-  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
-  "478933120d0cfac6": "Exécuter du code",
-  "5d54eea5e2b6af2a": "Attendre les tâches en arrière-plan",
-  "038bf831dcdfe5bb": "Mémoire mise à jour",
-  "9375bfd087bf9705": "Diagnostics vérifiés",
-  "19edc524db1bed0b": ["Compétence ", ["name"], " chargée"]
+  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue"
 }

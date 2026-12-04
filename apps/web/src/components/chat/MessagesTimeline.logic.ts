@@ -80,6 +80,8 @@ import {
   formatSearchToolLabel,
 } from "@t3tools/shared/toolActivityCopy";
 import { isHostPath } from "@t3tools/shared/path";
+// fork:
+import { extractToolIntent } from "@t3tools/shared/ompUri";
 
 export function timelineEntryRunId(entry: TimelineEntry): RunId | null {
   if (entry.kind === "message") {
@@ -102,11 +104,21 @@ function workEntryIsActiveTurnActivity(entry: WorkLogEntry): boolean {
   );
 }
 
+/** fork: the intent OMP attaches to a tool call (`args.i`, or `eval`'s `args.title`). */
+function workEntryToolIntent(entry: WorkLogEntry): string | undefined {
+  const item = entry.structuredPayload;
+  if (item?.type !== "dynamic_tool" && item?.type !== "command_execution") return undefined;
+  return extractToolIntent(item.input);
+}
+
 // Undefined leaves the label to the row, which knows the workspace root to shorten paths with.
 function singleToolCallLabel(entry: WorkLogEntry, resolve: MessageResolver): string | undefined {
   if (entry.itemType === "reasoning") {
     return entry.detail?.trim().replace(/\s+/g, " ") || resolve(msg("Thought"));
   }
+  // fork: the tool call's own intent reads better than a generic presentation label.
+  const intent = workEntryToolIntent(entry);
+  if (intent) return intent;
   const toolPresentation = resolveWorkEntryToolPresentation(entry, "completed", resolve);
   if (toolPresentation) return toolPresentation.displayName;
   const item = entry.structuredPayload;
@@ -155,6 +167,9 @@ export function workEntryDisplayLabel(
     const thought = entry.detail?.trim().replace(/\s+/g, " ");
     return thought || entry.label;
   }
+  // fork: the tool call's own intent reads better than a generic presentation label.
+  const intent = workEntryToolIntent(entry);
+  if (intent) return intent;
   const toolPresentation = resolveWorkEntryToolPresentation(entry, undefined, resolve);
   if (toolPresentation) return toolPresentation.displayName;
   if (entry.command?.trim()) return commandDisplayText(entry.command);
@@ -566,6 +581,8 @@ type MessagesTimelineRowContent =
       groupedEntries: WorkLogEntry[];
       isExpandedToolGroup: boolean;
       displayLabel?: string;
+      /** fork: the newest todo_list snapshot of the thread opens inline. */
+      isLatestTodo?: boolean;
     }
   | {
       kind: "work-live";
@@ -640,6 +657,8 @@ type MessagesTimelineRowContent =
       createdAt: string;
       label: string;
       tokenCounts: ReturnType<typeof contextCompactionTokenCounts>;
+      /** fork: the unformatted counts, which the reduction percentage needs. */
+      rawTokenCounts?: { readonly before: number; readonly after: number };
       active: boolean;
       /** Replaces "Context compacted" when T3 Code compacted without being asked. */
       title?: string;
@@ -689,6 +708,8 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: string;
       proposedPlan: ProposedPlan;
+      /** fork: the thread's active todo_list progress, for the plan's linked chip. */
+      linkedTodoProgress?: { readonly done: number; readonly total: number };
     }
   | {
       kind: "html-render";
@@ -1959,6 +1980,23 @@ export function deriveMessagesTimelineRows(
     );
   };
 
+  // fork: the newest todo_list snapshot opens inline; earlier snapshots stay compact bars.
+  const latestTodoListEntry = timelineEntries.findLast(
+    (entry) => entry.kind === "work" && entry.entry.itemType === "todo_list",
+  );
+  const latestTodoListEntryId = latestTodoListEntry?.id;
+  const latestTodoSteps =
+    latestTodoListEntry?.kind === "work"
+      ? latestTodoListEntry.entry.projectedItem?.item
+      : undefined;
+  const linkedTodoProgress =
+    latestTodoSteps?.type === "todo_list" && latestTodoSteps.steps.length > 0
+      ? {
+          done: latestTodoSteps.steps.filter((step) => step.status === "completed").length,
+          total: latestTodoSteps.steps.length,
+        }
+      : undefined;
+
   for (let index = 0; index < timelineEntries.length; index += 1) {
     const timelineEntry = timelineEntries[index];
     if (!timelineEntry) {
@@ -2081,6 +2119,16 @@ export function deriveMessagesTimelineRows(
           active && reason ? resolve(IDLE_COMPACTING_LABELS[reason]) : timelineEntry.entry.label,
         tokenCounts:
           compaction?.type === "compaction" ? contextCompactionTokenCounts(compaction) : null,
+        ...(compaction?.type === "compaction" &&
+        compaction.beforeTokenCount !== undefined &&
+        compaction.afterTokenCount !== undefined
+          ? {
+              rawTokenCounts: {
+                before: compaction.beforeTokenCount,
+                after: compaction.afterTokenCount,
+              },
+            }
+          : {}),
         active,
       });
       continue;
@@ -2115,6 +2163,7 @@ export function deriveMessagesTimelineRows(
           createdAt: timelineEntry.createdAt,
           groupedEntries: [timelineEntry.entry],
           isExpandedToolGroup: false,
+          ...(timelineEntry.id === latestTodoListEntryId ? { isLatestTodo: true } : {}),
         });
         continue;
       }
@@ -2258,6 +2307,7 @@ export function deriveMessagesTimelineRows(
         historyEndOrdinal: timelineEntry.historyOrdinal,
         createdAt: timelineEntry.createdAt,
         proposedPlan: timelineEntry.proposedPlan,
+        ...(linkedTodoProgress ? { linkedTodoProgress } : {}),
       });
       continue;
     }
@@ -2873,12 +2923,22 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.active === bc.active &&
         a.title === bc.title &&
         a.failed === bc.failed &&
-        a.failure === bc.failure
+        a.failure === bc.failure &&
+        // fork: the reduction percentage follows the raw counts.
+        a.rawTokenCounts?.before === bc.rawTokenCounts?.before &&
+        a.rawTokenCounts?.after === bc.rawTokenCounts?.after
       );
     }
 
-    case "proposed-plan":
-      return a.proposedPlan === (b as typeof a).proposedPlan;
+    case "proposed-plan": {
+      const bp = b as typeof a;
+      // fork: the plan row stays mounted while the thread's todo_list advances.
+      return (
+        a.proposedPlan === bp.proposedPlan &&
+        a.linkedTodoProgress?.done === bp.linkedTodoProgress?.done &&
+        a.linkedTodoProgress?.total === bp.linkedTodoProgress?.total
+      );
+    }
 
     case "viewed-images": {
       const bv = b as typeof a;

@@ -57,6 +57,13 @@ it("updates an open inspector from live progress to a copyable report with works
       "Trace the runtime boundaries.\nCompare the provider adapters.\nIdentify ownership of streamed state.",
     title: "RuntimeView (scout)",
     model: "gpt-5.4",
+    usage: {
+      toolUses: 7,
+      totalTokens: 48_200,
+      costUsd: 0.04,
+      contextTokens: 180_000,
+      contextWindow: 200_000,
+    },
     status: "running",
     progress: "Reading the provider adapters",
     result: null,
@@ -97,6 +104,11 @@ it("updates an open inspector from live progress to a copyable report with works
   await expect
     .element(inspector.getByText("Waiting for the subagent to return a result."))
     .toBeVisible();
+  // fork: collected usage surfaces as a structured strip in the header.
+  await expect.element(inspector.getByText("7 tools")).toBeVisible();
+  await expect.element(inspector.getByText("48.2k tokens")).toBeVisible();
+  await expect.element(inspector.getByText("90% context")).toBeVisible();
+  await expect.element(inspector.getByText("$0.04")).toBeVisible();
 
   const completedAt = DateTime.makeUnsafe("2026-03-17T19:12:33.000Z");
   const settled = { ...agent, status: "completed" as const, completedAt, updatedAt: completedAt };

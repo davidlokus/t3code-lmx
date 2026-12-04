@@ -71,7 +71,11 @@ import { cn } from "~/lib/utils";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
+import { Badge } from "~/components/ui/badge";
 import { T3Wordmark } from "../T3Wordmark";
+// fork:
+import { formatSubagentUsageMetrics, splitSubagentTitleRole } from "~/fork/timeline/ompPayloads";
+import { SubagentMetricsStrip } from "~/fork/timeline/SubagentMetricsStrip";
 
 export type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
 
@@ -508,6 +512,9 @@ function SubagentTimelineLink(props: {
   const rawDetail = settled ? result || progress : progress || result;
   const detail = subagentCardDetail(rawDetail);
   const failed = status === "failed";
+  // fork: a role prefix becomes its own pill, and already-collected usage gets a strip.
+  const titleParts = splitSubagentTitleRole(title);
+  const usageMetrics = formatSubagentUsageMetrics(agent?.usage);
   const timing = {
     status: liveStatus,
     startedAt: isoOrNull(agent?.startedAt ?? props.startedAt),
@@ -522,17 +529,24 @@ function SubagentTimelineLink(props: {
         remote={remote}
         status={status ?? undefined}
       />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-2">
-          <span className="min-w-0 truncate text-xs font-medium text-foreground">{title}</span>
-          {remote !== undefined ? (
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {gt`on ${{ environment: remote.label }}`}
-            </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="min-w-0 truncate text-xs font-medium text-foreground">
+            {titleParts.title}
+          </span>
+          {titleParts.role ? (
+            <Badge size="sm" variant="outline">
+              {titleParts.role}
+            </Badge>
           ) : null}
           {model ? (
-            <span className="max-w-[min(40%,12rem)] shrink-0 truncate rounded-full bg-muted px-1.5 py-0.5 text-2xs leading-tight text-muted-foreground">
-              {model}
+            <Badge size="sm" variant="secondary">
+              <span className="min-w-0 max-w-44 truncate">{model}</span>
+            </Badge>
+          ) : null}
+          {remote !== undefined ? (
+            <span className="shrink-0 text-2xs text-muted-foreground">
+              {gt`on ${{ environment: remote.label }}`}
             </span>
           ) : null}
         </span>
@@ -550,6 +564,7 @@ function SubagentTimelineLink(props: {
             <span className="block truncate">{detail}</span>
           )}
         </span>
+        <SubagentMetricsStrip metrics={usageMetrics} compact />
       </span>
       {detail !== null && (props.event !== undefined || status !== "completed") ? (
         <span
@@ -570,7 +585,7 @@ function SubagentTimelineLink(props: {
     </>
   );
   const className =
-    "group/subagent flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left";
+    "group/subagent flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-border/65 bg-card/45 px-2.5 py-2 text-left transition-colors";
   return (
     <Tooltip>
       <TooltipTrigger
@@ -589,7 +604,7 @@ function SubagentTimelineLink(props: {
               {...triggerProps}
               className={cn(
                 className,
-                "cursor-pointer transition-colors hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+                "cursor-pointer hover:border-border hover:bg-card/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
               )}
             >
               {content}
@@ -701,6 +716,8 @@ export function ModelSwitchRow(props: {
   return (
     <TimelineSystemDivider
       label={`${describe(from, change.effort?.from)} → ${describe(to, change.effort?.to)}`}
+      // fork: a crisp switch icon makes the divider recognizable at a glance.
+      icon={ArrowRightLeftIcon}
     />
   );
 }

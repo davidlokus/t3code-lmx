@@ -10,6 +10,7 @@ import {
 import {
   AuthFilesystemWriteScope,
   type EnvironmentId,
+  type OrchestrationV2PlanArtifact,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import {
@@ -24,7 +25,8 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { cn } from "~/lib/utils";
-import { Badge } from "../ui/badge";
+// fork:
+import { PlanBlueprintHeader } from "~/fork/timeline/PlanBlueprintHeader";
 import {
   Dialog,
   DialogDescription,
@@ -48,6 +50,8 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   workspaceRoot,
   findActive = false,
   citationSource,
+  status,
+  linkedTodoProgress,
 }: {
   planMarkdown: string;
   environmentId: EnvironmentId;
@@ -56,6 +60,9 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   workspaceRoot: string | undefined;
   findActive?: boolean;
   citationSource?: Omit<ComponentProps<typeof AssistantCitationSource>, "children">;
+  /** fork: the plan artifact's lifecycle status and the thread's active todo_list progress. */
+  status?: OrchestrationV2PlanArtifact["status"] | undefined;
+  linkedTodoProgress?: { readonly done: number; readonly total: number } | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -183,14 +190,13 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
 
   return (
     <div className="rounded-2xl border border-border/80 bg-card/70 p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <Badge variant="secondary">{gt({ context: "badge, noun" })`Plan`}</Badge>
-          {}
-          <h3 data-thread-find-text="true" className="truncate text-sm font-medium text-foreground">
-            {title}
-          </h3>
-        </div>
+      <PlanBlueprintHeader
+        planMarkdown={planMarkdown}
+        status={status}
+        linkedTodoProgress={linkedTodoProgress}
+        title={title}
+        onExpandPlan={() => setExpanded(true)}
+      >
         <Menu>
           <MenuTrigger
             render={<Button aria-label={gt`Plan actions`} size="icon-xs" variant="outline" />}
@@ -212,7 +218,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
             </MenuItem>
           </MenuPopup>
         </Menu>
-      </div>
+      </PlanBlueprintHeader>
       <div className="mt-4">
         <div
           ref={revealRef}

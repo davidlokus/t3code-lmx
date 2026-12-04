@@ -6409,6 +6409,11 @@
   "cade4b3919fbf44c": "Uruchom JavaScript",
   "406c5498b85143cb": ["Umiejętność: ", ["name"]],
   "6cd419e10463f5d1": "Uruchom Pythona",
+  "478933120d0cfac6": "Uruchom kod",
+  "5d54eea5e2b6af2a": "Czekaj na zadania w tle",
+  "038bf831dcdfe5bb": "Pamięć zaktualizowana",
+  "9375bfd087bf9705": "Sprawdzono diagnostykę",
+  "19edc524db1bed0b": ["Umiejętność ", ["name"], " wczytana"],
   "45c65577031613e8": ["Pobrano: ", ["url"]],
   "30b2f183a80d997a": ["Dokument sesji ", ["name"], " odczytany"],
   "1eda8f0046341481": ["Odczytano ", ["path"]],
@@ -10866,6 +10871,7 @@
   "d4f75b155683fe16": "Wczytywanie pominiętych tur…",
   "d97ed11658559960": "Wczytaj pominięte tury",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokenów"],
+  "89f6351facfca6b9": ["-", ["percent"], "%"],
   "be8f34b3eb795bd9": "Nie udało się wczytać pracy. Kliknij, aby ponowić.",
   "af6bc7ae73374c91": "Wczytywanie historii pracy",
   "70267e0b78c1df51": "Wyślij wiadomość, aby rozpocząć rozmowę.",
@@ -11001,7 +11007,6 @@
   "0cd7bc65f49511c7": "Zapisano plan w obszarze roboczym",
   "63dd1b5421a581ed": "Nie udało się zapisać planu",
   "a5f71ece2dcb7510": "Wystąpił błąd podczas zapisywania.",
-  "aa777039f667dfd0": "Plan",
   "edc383735f7efaa6": "Akcje planu",
   "b873028b281c2720": "Skopiowano!",
   "493f112918702671": "Skopiuj do schowka",
@@ -11830,6 +11835,13 @@
     }
   ],
   "91aadfc843c600de": "Zweryfikuj konto Google",
+  "772c8a1e8bbce185": [
+    "exit ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a2aaca7ff8310186": "Otwórz czat",
   "3a02a2fef4bc8115": "Aktywność",
   "2e3883e61e916493": "obraz",
@@ -11910,13 +11922,6 @@
   "cebc83d08a9ca1ac": "Wyjście nie jest już dostępne.",
   "9a96cfddf03ad9f6": "Obraz wyjścia narzędzia",
   "518ab3d00c796a64": "Wynik wyszukiwania",
-  "772c8a1e8bbce185": [
-    "exit ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "55b936e3014e16c8": "Otwórz diff",
   "293a67c240bdb33b": "Zakończono",
   "3bbfb30862ee6508": "Niepowodzenie",
@@ -24416,6 +24421,58 @@
   "16e5c7bb1e55765b": ["TTFT ", ["duration"]],
   "008b5c5e28849d8d": ["Ponow. ", ["count"]],
   "fa17ad41d2d015a7": "Ostatnia przepustowość",
+  "d4f8e4ddce013a93": "Ukończone",
+  "b09862539b35547b": "W toku",
+  "385ffe85e00a1093": "Niepowodzenie",
+  "7c8baa815c4bdbd5": "Zatrzymano",
+  "d20426d782e47e90": "Nieznane",
+  "a013e55176813397": "Błąd",
+  "a22c8d4c06b2ee9b": "Ostrzeżenie",
+  "539b6fb2db553cf7": "Informacja",
+  "d9b3505a36a2138e": "Wskazówka",
+  "753ffe9a1d935ab5": "Nieznane",
+  "87d3b3054169fb29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " diagnostyka"],
+        "few": [["count"], " diagnostyki"],
+        "many": [["count"], " diagnostyk"],
+        "other": [["count"], " diagnostyk"]
+      }
+    ]
+  ],
+  "1d479261aae8197c": "Oczekiwanie przerwano, zanim wszystkie zadania się zakończyły.",
+  "682b517ef98e7f6c": "Brak zadań w tle.",
+  "2c81d44b5f0a6e23": "Brak diagnostyki.",
+  "bba131ca28a00551": "Szkic",
+  "6bef6b3ce8acf496": "Aktywny",
+  "74d2131a7f964cb4": "Ukończone",
+  "ea81bbfae04108b5": "Zastąpiono",
+  "aa777039f667dfd0": "Plan",
+  "42312145186fdb93": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sekcja"],
+        "few": [["count"], " sekcje"],
+        "many": [["count"], " sekcji"],
+        "other": [["count"], " sekcji"]
+      }
+    ]
+  ],
+  "7f2a6176204d1123": [["done"], "/", ["total"], " zadań"],
+  "26397f57054a529f": "Konspekt",
+  "c777dcec7fc957e8": [["tokens"], " tokenów"],
+  "a18f083e7568a00a": [["percent"], "% kontekstu"],
+  "ca92b89d27b166a7": "Wszystkie kroki ukończone",
+  "edbbd6fdd4c543c2": "Brak kroków",
+  "6a656536ad95880f": "Zwiń zadania",
+  "d9a51425242fcd03": "Postęp zadań",
+  "3165ff13ecdf5cb1": "Brak kroków.",
+  "fb976abe5b22bbe6": "Zadania",
   "d31a081b889a9bd7": "Podział użycia",
   "203af610113afecb": "Filtruj modele…",
   "2eb9543d4d0ea10f": "Filtruj projekty…",
@@ -24930,10 +24987,5 @@
   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
   "3c0251c48f1b09b1": "Otwórz przewodnik",
-  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
-  "478933120d0cfac6": "Uruchom kod",
-  "5d54eea5e2b6af2a": "Czekaj na zadania w tle",
-  "038bf831dcdfe5bb": "Pamięć zaktualizowana",
-  "9375bfd087bf9705": "Sprawdzono diagnostykę",
-  "19edc524db1bed0b": ["Umiejętność ", ["name"], " wczytana"]
+  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu"
 }
