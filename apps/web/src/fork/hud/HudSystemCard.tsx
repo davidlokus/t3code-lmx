@@ -13,6 +13,7 @@ import { T, useGT, useLocale } from "gt-react";
 import { openDiscoveredPort } from "~/components/preview/openDiscoveredPort";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { formatBytes } from "~/lib/formatBytes";
 import { useResourceTelemetry } from "~/lib/resourceTelemetryState";
 import { useThreadDiscoveredPorts } from "~/portDiscoveryState";
@@ -102,6 +103,7 @@ function HudSystemTelemetryContent(props: {
   const gt = useGT();
   const locale = useLocale();
   const expanded = useHudOptionsStore((state) => state.systemExpanded);
+  const formattingLocale = useFormattingLocale();
   const toggleSystemExpanded = useHudOptionsStore((state) => state.toggleSystemExpanded);
   const telemetry = useResourceTelemetry(props.environmentId);
   const metrics = deriveHudSystemMetrics({
@@ -192,7 +194,7 @@ function HudSystemTelemetryContent(props: {
                     />
                   }
                 >
-                  Σ {formatContextWindowTokens(metrics.totalProcessedTokens)}
+                  Σ {formatContextWindowTokens(metrics.totalProcessedTokens, formattingLocale)}
                 </TooltipTrigger>
                 <TooltipPopup side="left" sideOffset={12}>
                   {gt`${{ tokens: metrics.totalProcessedTokens.toLocaleString(locale) }} total tokens processed`}

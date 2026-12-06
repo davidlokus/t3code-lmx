@@ -4,7 +4,7 @@ import {
   type ProviderInteractionMode,
   type RuntimeMode,
 } from "@t3tools/contracts";
-import type { SidebarThreadStatus } from "../../components/Sidebar.logic";
+import type { ThreadListStatus as SidebarThreadStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentPresence } from "../../sidebarProjectGrouping";
 
 export interface ProjectHostInput {

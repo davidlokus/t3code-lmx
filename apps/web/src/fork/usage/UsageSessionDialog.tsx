@@ -108,7 +108,7 @@ export function UsageSessionDialog({
                   <T>Cache hit</T>
                 </dt>
                 <dd className="text-lg font-semibold text-foreground tabular-nums">
-                  {hitRate === null ? "-" : formatPercent(hitRate)}
+                  {hitRate === null ? "-" : formatPercent(hitRate, undefined, locale)}
                 </dd>
               </div>
               <div className="flex flex-col gap-0.5">

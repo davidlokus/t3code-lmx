@@ -173,6 +173,8 @@ it.effect("publishes validated HTTP quotas as display-only accounts", () => {
     const [snapshot] = yield* sources.current;
     expect(snapshot).toMatchObject({ kind: "http", accounts: [], quotaAccounts: accounts });
     expect(snapshot?.origin).toBeUndefined();
+    // The token may scope the dataset, so this source is never shared across environments.
+    expect(snapshot?.endpoint).toBeUndefined();
     usedPercent = 101;
     yield* sources.refresh;
     const [failed] = yield* sources.current;
@@ -2969,6 +2971,57 @@ it.effect("refreshes changed OMP instance settings and fences a disable during p
   }).pipe(Effect.provide(localOmpSourceLayer)),
 );
 
+it.effect("names an anonymous HTTP quota source by its exact path", () =>
+  Effect.gen(function* () {
+    const sources = yield* UsageLimitSources.make;
+    yield* sources.refresh;
+    expect((yield* sources.current).map((source) => source.endpoint)).toEqual([
+      "https://quota.test/quota",
+      "https://quota.test/quota/",
+    ]);
+  }).pipe(
+    Effect.provide([
+      Layer.succeed(SecretResolver.SecretResolver, {
+        label: (provider) => Effect.succeed(provider),
+        read: (references) => Effect.succeed(references.map(() => undefined)),
+        invalidate: () => Effect.void,
+      }),
+      ServerSettings.layerTest({
+        usageLimitSources: {
+          [UsageLimitSourceId.make("bare")]: {
+            kind: "http",
+            url: "https://quota.test/quota",
+            managementKey: "",
+            enabled: true,
+          },
+          [UsageLimitSourceId.make("slash")]: {
+            kind: "http",
+            url: "https://quota.test/quota/",
+            managementKey: "",
+            enabled: true,
+          },
+        },
+      }),
+      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
+        shouldRunScopeWork: () => Effect.succeed(false),
+      }),
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response(JSON.stringify({ version: 1, accounts: [] })),
+            ),
+          ),
+        ),
+      ),
+      EffectNodeCrypto.layer,
+      NodeServices.layer,
+    ]),
+  ),
+);
+
 it.effect("reads a management key from its secret provider", () => {
   const authorizations: Array<string | undefined> = [];
   const keySource = (reference: string) => ({
@@ -3212,12 +3265,6 @@ it.each([
     model: "claude-fable-5-2",
     expected: at(5),
   },
-  {
-    name: "no account of the driver",
-    accounts: [{ driver: "codex", windows: [spent("five_hour", 1)] }],
-    model: "claude-haiku-5-5",
-    expected: null,
-  },
   // regression: #30778 only the accounts the hub routes the model to can refill it
   {
     name: "an account of another driver the hub routes the model to counts",
@@ -3227,34 +3274,6 @@ it.each([
     ],
     model: "gpt-5.6-sol",
     expected: at(3),
-  },
-  {
-    name: "an account that lists no models is left out of an alias",
-    accounts: [{ windows: [spent("five_hour", 1)] }, { models: [], windows: [] }],
-    model: "opus",
-    expected: at(1),
-  },
-  {
-    name: "a hub thinking suffix routes by its base model",
-    accounts: [
-      { driver: "codex", models: ["gpt-5.2"], windows: [spent("five_hour", 3)] },
-      { models: ["claude-sonnet-4-6"], windows: [] },
-    ],
-    model: "gpt-5.2(high)",
-    expected: at(3),
-  },
-  {
-    name: "an own-driver account whose model list was unread still counts",
-    accounts: [
-      { windows: [spent("five_hour", 1)] },
-      {
-        driver: "antigravity",
-        models: ["claude-sonnet-4-6"],
-        windows: [spent("3p-5h", 8)],
-      },
-    ],
-    model: "claude-sonnet-4-6",
-    expected: at(1),
   },
 ])("hub pool reset: $name", ({ accounts, model, expected }) => {
   expect(

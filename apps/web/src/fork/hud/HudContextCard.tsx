@@ -6,6 +6,7 @@ import { T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
 import {
   derivePromptCacheCountdown,
@@ -105,9 +106,17 @@ export function HudContextCard(props: {
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const formattingLocale = useFormattingLocale();
   const { metrics, compactContext } = props;
-  const usedLabel = formatContextWindowTokens(metrics.usedTokens);
-  const maxLabel = metrics.maxTokens !== null ? formatContextWindowTokens(metrics.maxTokens) : null;
+  const usedLabel = formatContextWindowTokens(metrics.usedTokens, formattingLocale);
+  const autoCompactLabel =
+    metrics.autoCompactThreshold !== null
+      ? formatContextWindowTokens(metrics.autoCompactThreshold, formattingLocale)
+      : null;
+  const maxLabel =
+    metrics.maxTokens !== null
+      ? formatContextWindowTokens(metrics.maxTokens, formattingLocale)
+      : null;
   const percentLabel =
     metrics.usedPercentage !== null ? `${Math.round(metrics.usedPercentage)}%` : null;
 
@@ -239,7 +248,7 @@ export function HudContextCard(props: {
                 <span className="truncate">{bucketLabel(bucket.key)}</span>
               </span>
               <span className="shrink-0 font-medium text-foreground/85 tabular-nums">
-                ≈ {formatContextWindowTokens(bucket.tokens)}
+                ≈ {formatContextWindowTokens(bucket.tokens, formattingLocale)}
               </span>
             </TooltipTrigger>
             <TooltipPopup side="left" sideOffset={12}>
@@ -286,7 +295,7 @@ export function HudContextCard(props: {
             <span key={item.key} className="inline-flex items-center gap-0.5">
               <span>{breakdownLabel(item.key, gt)}</span>
               <span className="font-medium text-foreground/80">
-                {formatContextWindowTokens(item.tokens)}
+                {formatContextWindowTokens(item.tokens, formattingLocale)}
               </span>
             </span>
           ))}
@@ -298,7 +307,7 @@ export function HudContextCard(props: {
           {metrics.autoCompactThreshold !== null ? (
             <span className="truncate text-3xs text-muted-foreground tabular-nums">
               <T>
-                Auto <Var>{formatContextWindowTokens(metrics.autoCompactThreshold)}</Var>
+                Auto <Var>{autoCompactLabel}</Var>
               </T>
             </span>
           ) : (

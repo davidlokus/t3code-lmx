@@ -591,6 +591,11 @@ export const make = Effect.gen(function* () {
       ...(hubOrigin !== undefined && hubEndpoint !== undefined
         ? { origin: hubOrigin, endpoint: hubEndpoint }
         : {}),
+      // A token or query can scope the dataset, and neither may reach clients, so only an
+      // anonymous bare URL names a source that environments share. Its path is kept as is.
+      ...(config.kind === "http" && webUrl && !webUrl.search && config.managementKey === ""
+        ? { endpoint: `${webUrl.origin}${webUrl.pathname}` }
+        : {}),
       checkedAt,
     } as const;
     const finish = (
