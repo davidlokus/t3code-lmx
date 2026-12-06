@@ -23154,45 +23154,6 @@
   "ede23be711112758": "Tâche",
   "990d95d2f24505ca": "Outil",
   "5beb03e5d817bbf5": "Activité",
-  "2500178fd9e95c6e": ["Cache prompt actif, expire dans ", ["duration"]],
-  "05972ccc74f034d2": "Base compactée",
-  "e83af1055158e785": "Base système",
-  "9e7efc7aa9e65225": "Assistant",
-  "6d9e35f578d63286": "Utilisateur",
-  "4ef33dfcf1140773": "Vue du contexte",
-  "685b0444d7d40476": [
-    "Fenêtre de contexte utilisée à ",
-    ["percent"],
-    ", ",
-    ["used"],
-    " sur ",
-    ["max"],
-    " jetons"
-  ],
-  "5140d02126c7be94": ["Fenêtre de contexte : ", ["used"], " jetons utilisés"],
-  "eefd58eef88fb4e9": [
-    ["label"],
-    " : environ ",
-    ["tokens"],
-    " jetons (",
-    ["percent"],
-    "% de l'utilisation)"
-  ],
-  "2fb09a8d5e281728": "Dans",
-  "242e6377e30b7572": "Cache",
-  "17534332f8e5d652": "Sor",
-  "d37a78a3bd9a80b8": "Réfléchir",
-  "321120c0a178f99f": "Froid",
-  "69e081983a09d9ce": "Compacter",
-  "f376d08ec53089ab": "Contexte",
-  "389ef3e5969bc6bb": "Cache",
-  "d1176b5abcf681ac": [
-    "Auto ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "c5247c16e07d1e10": [
     ["label"],
     " : ",
@@ -23202,39 +23163,6 @@
   ],
   "b38528c8c75669b2": "Quota",
   "6686b048b559d803": "Usage",
-  "5d0e259a810b03a9": ["Durée ", ["duration"]],
-  "ce99757e34a5c625": "Abonnement",
-  "67c9bd2275813f35": "Plan",
-  "3dfb86f6b3bb25de": "Indicateurs de session",
-  "cafa73502ce09dbd": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " tour"],
-        "other": [["count"], " tours"]
-      }
-    ]
-  ],
-  "c378cd69ff0a9311": "Forfait quota",
-  "196c170c91d56805": "Déclaré",
-  "763c982da591ec8b": ["Demandé ", ["from"], ", servi par ", ["to"]],
-  "4819422ca78c8181": "Réflexion",
-  "7500bff4354725f4": "Minimal",
-  "0ba50b17beebd95e": "Faible",
-  "07efd06dcfd301f8": "Moyen",
-  "7d9e4c51f0b61039": "Élevé",
-  "2503cf774616063a": "Très élevé",
-  "294eb92e842e1168": "Max",
-  "6cbae7a1ae2c030d": "Pleine largeur",
-  "8aacf0da297bb9eb": "Auto",
-  "ed3ff87e538a1fb0": "Édition auto",
-  "d7cb4f78fed7883d": "Approbation",
-  "12f8c66b0dd91b9c": "Session",
-  "bdbe3b273767a64b": "Vitesse",
-  "6b2057d476f1a48d": "Actif",
-  "edf1f8ae155a4f04": "Coût",
-  "708698d6b1fede6d": "Modèle",
   "712560bd5be2e133": ["Port ", ["port"]],
   "f9ac95d80d343d0f": "Ressources système",
   "79443e356039ee6c": "En attente de télémétrie…",
@@ -23250,6 +23178,7 @@
   "6a0b6fb6314565c1": "Total traité",
   "855e9bdfd08fd9e7": "Options d'affichage HUD",
   "35edf2d606be1fba": "Limites de quota",
+  "763c982da591ec8b": ["Demandé ", ["from"], ", servi par ", ["to"]],
   "00b2e69adc6340e4": "En cours",
   "1f26faabec2a5d02": "Approbation",
   "4de50b30f7f7487c": "Champ de saisie",
@@ -23410,6 +23339,7 @@
   "9f62f17531e3665b": "Plan",
   "eba21e21b2b58b47": "Contexte orchestrateur",
   "1de860d659b8b07b": "Actif",
+  "69e081983a09d9ce": "Compacter",
   "0972e89918e1d506": "Fenêtre de contexte",
   "218a6c5c892b3db1": "Compacté (est.)",
   "7972d84398e18009": "Ce fournisseur ne remonte pas encore la télémétrie de fenêtre de contexte.",
@@ -23461,6 +23391,7 @@
   "e9438fdaf9682e62": "Temps modèle",
   "b8f5c5f68c373fe3": "Temps outils",
   "c52e6bcf75b3b600": "Latence premier jeton",
+  "321120c0a178f99f": "Froid",
   "9c1c3acdc71e3d95": "En attente",
   "cbddab4e78324979": "Statistiques de session",
   "1d44f05bdab2aa28": "Plus de statistiques",
@@ -23488,6 +23419,16 @@
   "a157b441bb36762d": "Coût total avec sous-agents",
   "44ee5d70ae26a338": "Masquer l'anneau de télémétrie du compositeur",
   "5841dc9ea53a6c32": "Vue de télémétrie",
+  "cafa73502ce09dbd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tour"],
+        "other": [["count"], " tours"]
+      }
+    ]
+  ],
   "5db5a6a704bd223c": ["Fenêtre de contexte à ", ["percent"], ", ouvrir la télémétrie"],
   "d34ef826fd0f2f94": "Ouvrir la télémétrie du contexte et de session",
   "4bce81e7a0db53ca": "Fenêtre de contexte et statistiques",
@@ -23724,6 +23665,7 @@
   "d8d6a4086b2bbcaa": ["Période précédente : ", ["value"]],
   "28320a71d2aef6df": [["share"], " d'enregistrements sans tarif · Définir le prix"],
   "074b841d529f150c": ["Est. ", ["cost"]],
+  "196c170c91d56805": "Déclaré",
   "d62e9e1e61d3d9ef": ["Série de ", ["days"], "+ j"],
   "d5f454e1217e5efe": ["Série de ", ["days"], " j"],
   "f1b0173744c536b2": ["La série remonte au début de cette fenêtre (", ["days"], "+ jours)"],

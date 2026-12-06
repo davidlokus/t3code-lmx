@@ -23055,81 +23055,9 @@
   "ede23be711112758": "Tarefa",
   "990d95d2f24505ca": "Ferramenta",
   "5beb03e5d817bbf5": "Atividade",
-  "2500178fd9e95c6e": ["Cache de prompt ativo, expira em ", ["duration"]],
-  "05972ccc74f034d2": "Base compactada",
-  "e83af1055158e785": "Base do sistema",
-  "9e7efc7aa9e65225": "Assistente",
-  "6d9e35f578d63286": "Usuário",
-  "4ef33dfcf1140773": "Lente de contexto",
-  "685b0444d7d40476": [
-    "Janela de contexto ",
-    ["percent"],
-    " usada, ",
-    ["used"],
-    " de ",
-    ["max"],
-    " tokens"
-  ],
-  "5140d02126c7be94": ["Janela de contexto ", ["used"], " tokens usados"],
-  "eefd58eef88fb4e9": [
-    ["label"],
-    ": aproximadamente ",
-    ["tokens"],
-    " tokens (",
-    ["percent"],
-    "% do uso)"
-  ],
-  "2fb09a8d5e281728": "Em",
-  "242e6377e30b7572": "Cache",
-  "17534332f8e5d652": "Saí",
-  "d37a78a3bd9a80b8": "Pensar",
-  "321120c0a178f99f": "Frio",
-  "69e081983a09d9ce": "Compactar",
-  "f376d08ec53089ab": "Contexto",
-  "389ef3e5969bc6bb": "Cache",
-  "d1176b5abcf681ac": [
-    "Auto ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "c5247c16e07d1e10": [["label"], ": ", ["left"], "% restante, reinicia em ", ["duration"]],
   "b38528c8c75669b2": "Cota",
   "6686b048b559d803": "Uso",
-  "5d0e259a810b03a9": ["Total ", ["duration"]],
-  "ce99757e34a5c625": "Assinatura",
-  "67c9bd2275813f35": "Plano",
-  "3dfb86f6b3bb25de": "KPIs da sessão",
-  "cafa73502ce09dbd": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " turno"],
-        "other": [["count"], " turnos"]
-      }
-    ]
-  ],
-  "c378cd69ff0a9311": "Plano de cota",
-  "196c170c91d56805": "Informado",
-  "763c982da591ec8b": ["Solicitado ", ["from"], ", atendido por ", ["to"]],
-  "4819422ca78c8181": "Pensando",
-  "7500bff4354725f4": "Mínimo",
-  "0ba50b17beebd95e": "Baixo",
-  "07efd06dcfd301f8": "Médio",
-  "7d9e4c51f0b61039": "Alto",
-  "2503cf774616063a": "Muito alto",
-  "294eb92e842e1168": "Máx.",
-  "6cbae7a1ae2c030d": "Total",
-  "8aacf0da297bb9eb": "Auto",
-  "ed3ff87e538a1fb0": "Autoeditar",
-  "d7cb4f78fed7883d": "Aprovação",
-  "12f8c66b0dd91b9c": "Sessão",
-  "bdbe3b273767a64b": "Velocidade",
-  "6b2057d476f1a48d": "Ativo",
-  "edf1f8ae155a4f04": "Custo",
-  "708698d6b1fede6d": "Modelo",
   "712560bd5be2e133": ["Porta ", ["port"]],
   "f9ac95d80d343d0f": "Recursos do sistema",
   "79443e356039ee6c": "Aguardando telemetria…",
@@ -23145,6 +23073,7 @@
   "6a0b6fb6314565c1": "Total processado",
   "855e9bdfd08fd9e7": "Opções de exibição HUD",
   "35edf2d606be1fba": "Limites de cota",
+  "763c982da591ec8b": ["Solicitado ", ["from"], ", atendido por ", ["to"]],
   "00b2e69adc6340e4": "Executando",
   "1f26faabec2a5d02": "Aprovação",
   "4de50b30f7f7487c": "Campo de entrada",
@@ -23305,6 +23234,7 @@
   "9f62f17531e3665b": "Plano",
   "eba21e21b2b58b47": "Contexto do orquestrador",
   "1de860d659b8b07b": "Ativo",
+  "69e081983a09d9ce": "Compactar",
   "0972e89918e1d506": "Janela de contexto",
   "218a6c5c892b3db1": "Compactado (est.)",
   "7972d84398e18009": "Este provedor ainda não informa telemetria de janela de contexto.",
@@ -23356,6 +23286,7 @@
   "e9438fdaf9682e62": "Tempo do modelo",
   "b8f5c5f68c373fe3": "Tempo de ferramentas",
   "c52e6bcf75b3b600": "Latência do primeiro token",
+  "321120c0a178f99f": "Frio",
   "9c1c3acdc71e3d95": "Pendente",
   "cbddab4e78324979": "Estatísticas da sessão",
   "1d44f05bdab2aa28": "Mais estatísticas",
@@ -23383,6 +23314,16 @@
   "a157b441bb36762d": "Custo total com subagentes",
   "44ee5d70ae26a338": "Ocultar anel de telemetria do compositor",
   "5841dc9ea53a6c32": "Visualização de telemetria",
+  "cafa73502ce09dbd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " turno"],
+        "other": [["count"], " turnos"]
+      }
+    ]
+  ],
   "5db5a6a704bd223c": ["Janela de contexto em ", ["percent"], ", abrir telemetria"],
   "d34ef826fd0f2f94": "Abrir telemetria de contexto e sessão",
   "4bce81e7a0db53ca": "Janela de contexto e estatísticas",
@@ -23619,6 +23560,7 @@
   "d8d6a4086b2bbcaa": ["Período anterior: ", ["value"]],
   "28320a71d2aef6df": [["share"], " dos registros sem preço · Definir preço"],
   "074b841d529f150c": ["Est. ", ["cost"]],
+  "196c170c91d56805": "Informado",
   "d62e9e1e61d3d9ef": ["Sequência de ", ["days"], "+ d"],
   "d5f454e1217e5efe": ["Sequência de ", ["days"], " d"],
   "f1b0173744c536b2": ["A sequência chega ao início desta janela (", ["days"], "+ dias)"],

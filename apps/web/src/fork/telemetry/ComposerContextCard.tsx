@@ -4,7 +4,6 @@ import { T, useGT } from "gt-react";
 
 import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import type { ThreadHudCompactContext } from "~/fork/hud/HudContextCard";
 import { cn } from "~/lib/utils";
 
 import type {
@@ -21,6 +20,12 @@ import {
   type ComposerContextRow,
   type ComposerStepCacheSplit,
 } from "./composerContextCard.logic";
+
+export interface ThreadHudCompactContext {
+  readonly onCompact: () => void;
+  readonly disabled: boolean;
+  readonly disabledReason: string | null;
+}
 
 export interface ComposerContextCardProps {
   readonly richContext: AntigravityContextTelemetry | null;

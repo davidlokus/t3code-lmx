@@ -35,7 +35,6 @@ import {
   ThreadHudHeader,
   ThreadHudSections,
   useHudLegacySuppression,
-  type ThreadHudCompactContext,
 } from "../../fork/hud/ThreadHudSections";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
@@ -104,8 +103,6 @@ interface ThreadDetailsPanelProps extends Pick<
   onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
-  // fork: optional in-place /compact context action for T3 Lab HUD
-  compactContext?: ThreadHudCompactContext | undefined;
   taskList: TaskListPlan | null;
 }
 
@@ -113,11 +110,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
-  // fork: suppress duplicate legacy Usage/Context rows only when corresponding HUD cards render
-  const hudDedup = useHudLegacySuppression(props.usage, activeThreadRef);
-  const showLegacyUsage = visible.usage && !hudDedup.suppressLegacyUsage;
-  const showLegacyContext =
-    visible.context && !hudDedup.suppressLegacyContext && props.usage?.contextWindow != null;
+  // fork: show only one quota display when the HUD can present usable limits
+  const { suppressLegacyUsage } = useHudLegacySuppression(props.usage, activeThreadRef);
+  const showLegacyUsage = visible.usage && !suppressLegacyUsage;
+  const showContext = visible.context && props.usage.contextWindow !== null;
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const t3File = useT3ProjectFileState(
     props.environmentId,
@@ -181,7 +177,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         item.id === "usage"
           ? showLegacyUsage
           : item.id === "context"
-            ? showLegacyContext
+            ? showContext
             : visible[item.id],
       )
         .map((item) => item.id)
@@ -335,7 +331,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
           ) : null,
           context:
-            showLegacyContext && props.usage.contextWindow ? (
+            showContext && props.usage.contextWindow ? (
               <ThreadDetailsContext usage={props.usage.contextWindow} />
             ) : null,
           machineLoad: visible.machineLoad ? (
@@ -358,7 +354,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 environmentId={props.environmentId}
                 threadId={props.threadId}
                 usage={props.usage}
-                compactContext={props.compactContext}
                 panelOpen={panelOpen}
               />
 

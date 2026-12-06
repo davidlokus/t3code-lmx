@@ -144,42 +144,8 @@ export function deriveHudHeaderSummary(input: {
   };
 }
 
-export type HudContextBucketKey = "systemBase" | "tools" | "assistant" | "user";
 export type HudContextUsageTone = "normal" | "warning" | "error";
-export type HudPromptCacheState = "warm" | "cold" | "unknown";
-
-export interface HudContextBucket {
-  readonly key: HudContextBucketKey;
-  readonly tokens: number;
-  readonly percentOfContext: number;
-  readonly percentOfUsed: number;
-}
-
-export interface HudContextTurnBreakdownItem {
-  readonly key: "input" | "cachedInput" | "output" | "reasoning";
-  readonly tokens: number;
-}
-
-export interface HudContextMetrics {
-  readonly usedTokens: number;
-  readonly maxTokens: number | null;
-  readonly usedPercentage: number | null;
-  readonly usageTone: HudContextUsageTone;
-  readonly over200k: boolean;
-  readonly autoCompactThreshold: number | null;
-  readonly autoCompactTickPercent: number | null;
-  readonly hasCompaction: boolean;
-  readonly isApproximate: true;
-  readonly buckets: readonly HudContextBucket[];
-  readonly lastTurnCacheHitRate: number | null;
-  readonly cumulativeCacheHitRate: number | null;
-  readonly cacheSampleTurnCount: number;
-  readonly cacheModel: string | null;
-  readonly promptCacheExpiresAtMs: number | null;
-  readonly promptCacheState: HudPromptCacheState;
-  readonly promptCacheRemainingMs: number | null;
-  readonly lastTurnBreakdown: readonly HudContextTurnBreakdownItem[];
-}
+type HudPromptCacheState = "warm" | "cold" | "unknown";
 
 type ContextProjection = Pick<
   ThreadStructure,
@@ -295,59 +261,6 @@ function toolCharacterCount(item: ToolItem): number {
   }
 }
 
-function estimateBuckets(
-  usedTokens: number,
-  maxTokens: number | null,
-  tools: number,
-  assistant: number,
-  user: number,
-  compactionSummary: string | undefined,
-): readonly HudContextBucket[] {
-  const contentEstimate = tools + assistant + user;
-  let systemBase = usedTokens - contentEstimate;
-  if (usedTokens === 0) {
-    systemBase = 0;
-    tools = 0;
-    assistant = 0;
-    user = 0;
-  } else if (systemBase < 0) {
-    systemBase = Math.min(
-      Math.round(usedTokens * 0.35),
-      compactionSummary ? Math.round(compactionSummary.length / 4) : Math.round(usedTokens * 0.12),
-    );
-    const contentTokens = usedTokens - systemBase;
-    const scale = contentTokens / contentEstimate;
-    // Assign the largest bucket the remainder after rounding the other two.
-    if (tools >= assistant && tools >= user) {
-      assistant = Math.round(assistant * scale);
-      user = Math.round(user * scale);
-      tools = contentTokens - assistant - user;
-    } else if (assistant >= user) {
-      tools = Math.round(tools * scale);
-      user = Math.round(user * scale);
-      assistant = contentTokens - tools - user;
-    } else {
-      tools = Math.round(tools * scale);
-      assistant = Math.round(assistant * scale);
-      user = contentTokens - tools - assistant;
-    }
-  }
-
-  const contextTokens = maxTokens ?? usedTokens;
-  const bucket = (key: HudContextBucketKey, tokens: number): HudContextBucket => ({
-    key,
-    tokens,
-    percentOfContext: contextTokens > 0 ? (tokens / contextTokens) * 100 : 0,
-    percentOfUsed: usedTokens > 0 ? (tokens / usedTokens) * 100 : 0,
-  });
-  return [
-    bucket("systemBase", systemBase),
-    bucket("tools", tools),
-    bucket("assistant", assistant),
-    bucket("user", user),
-  ];
-}
-
 function inActiveContext(item: ThreadStructureTurnItem, threadId: ProviderThreadId | null) {
   return item.providerThreadId === null || threadId === null || item.providerThreadId === threadId;
 }
@@ -356,7 +269,6 @@ function contextCharacterCounts(
   projection: ContextProjection | null | undefined,
   activeThreadId: ProviderThreadId | null,
   firstItemIndex: number,
-  splitTools = false,
 ) {
   let user = 0;
   let tools = 0;
@@ -375,15 +287,14 @@ function contextCharacterCounts(
     if (isToolItem(item)) {
       const length = toolCharacterCount(item);
       if (
-        splitTools &&
-        (item.toolSource?.key.startsWith("mcp:") ||
-          (item.type === "dynamic_tool" && item.toolName?.startsWith("mcp__")))
+        item.toolSource?.key.startsWith("mcp:") ||
+        (item.type === "dynamic_tool" && item.toolName?.startsWith("mcp__"))
       ) {
         mcpTools += length;
       } else {
         tools += length;
       }
-    } else if (splitTools && item.type === "subagent") {
+    } else if (item.type === "subagent") {
       subagents += item.prompt.length + (item.result?.length ?? 0);
     } else if (item.type === "user_message" && (!item.textOmitted || item.text.length > 0)) {
       user += item.text.length;
@@ -401,40 +312,6 @@ function contextCharacterCounts(
     }
   }
   return { user, tools, mcpTools, subagents, assistant: assistant || plan };
-}
-
-function resolveLastTurnBreakdown(
-  window: ContextWindowSnapshot | null | undefined,
-  live: OrchestrationV2ProviderTurnTokenUsage | null | undefined,
-  latestTurn: OrchestrationV2ProviderTurn | undefined,
-): readonly HudContextTurnBreakdownItem[] {
-  const usage = latestTurn?.turnTokenUsage;
-  const fallback = latestTurn?.tokenUsage;
-  const tokens: Readonly<Record<HudContextTurnBreakdownItem["key"], number | null | undefined>> = {
-    input:
-      window?.lastInputTokens ?? live?.inputTokens ?? usage?.inputTokens ?? fallback?.inputTokens,
-    cachedInput:
-      window?.lastCachedInputTokens ??
-      live?.cachedInputTokens ??
-      usage?.cachedInputTokens ??
-      fallback?.cachedInputTokens,
-    output:
-      window?.lastOutputTokens ??
-      live?.outputTokens ??
-      usage?.outputTokens ??
-      fallback?.outputTokens,
-    reasoning:
-      window?.lastReasoningOutputTokens ??
-      live?.reasoningOutputTokens ??
-      usage?.reasoningTokens ??
-      fallback?.reasoningOutputTokens,
-  };
-  const breakdown: HudContextTurnBreakdownItem[] = [];
-  for (const key of ["input", "cachedInput", "output", "reasoning"] as const) {
-    const count = positiveCount(tokens[key]);
-    if (count !== null) breakdown.push({ key, tokens: count });
-  }
-  return breakdown;
 }
 
 function assistantOutputEstimate(
@@ -488,7 +365,6 @@ function summarizePromptCache(
     return hasMultipleModels(turn) || (reported !== null && reported !== model);
   });
 
-  let sampleCount = 0;
   let totalInput = 0;
   let totalCached = 0;
   let lastRate: number | null = null;
@@ -526,18 +402,16 @@ function summarizePromptCache(
     const cacheRead = Math.max(0, Math.min(cached, input));
     totalInput += input;
     totalCached += cacheRead;
-    sampleCount++;
     if (!lastSample || isLaterTurn(turn, lastSample)) {
       lastSample = turn;
       lastRate = (cacheRead / input) * 100;
     }
   }
-  if (sampleCount > 0) {
+  if (totalInput > 0) {
     return {
       model,
       hasOtherModel,
       latestIsMixed,
-      sampleCount,
       lastRate,
       cumulativeRate: (totalCached / totalInput) * 100,
       latestCompletedAt,
@@ -554,7 +428,6 @@ function summarizePromptCache(
     model,
     hasOtherModel,
     latestIsMixed,
-    sampleCount: snapshotRate === null ? 0 : 1,
     lastRate: snapshotRate,
     cumulativeRate: snapshotRate,
     latestCompletedAt,
@@ -678,63 +551,6 @@ function latestContextCompactionIndex(
   );
 }
 
-export function deriveHudContextMetrics(input: {
-  readonly contextWindow: ContextWindowSnapshot | null | undefined;
-  readonly liveTokenUsage: OrchestrationV2ProviderTurnTokenUsage | null | undefined;
-  readonly projection: ContextProjection | null | undefined;
-  readonly requestedModel: string | null | undefined;
-  readonly nowMs: number;
-}): HudContextMetrics | null {
-  const { contextWindow, liveTokenUsage, projection } = input;
-  const measured = measureContextUsage(input);
-  if (measured === null) return null;
-  const { usedTokens, maxTokens } = measured;
-
-  const activeThreadId = projection?.thread.activeProviderThreadId ?? null;
-  const items = projection?.turnItems ?? [];
-  const compactionIndex = latestContextCompactionIndex(items, activeThreadId);
-  const compaction = items[compactionIndex];
-  const latestTurn = latestDeliveredTurn(projection);
-  let tools = 0;
-  let assistant = 0;
-  let user = 0;
-  if (usedTokens > 0) {
-    const chars = contextCharacterCounts(projection, activeThreadId, compactionIndex + 1);
-    tools = Math.round(chars.tools / 4);
-    user = Math.round(chars.user / 4);
-    const compactedAt =
-      compaction?.type === "compaction"
-        ? timestampMs(compaction.completedAt ?? compaction.updatedAt)
-        : null;
-    assistant =
-      chars.assistant > 0
-        ? Math.round(chars.assistant / 4)
-        : assistantOutputEstimate(contextWindow, liveTokenUsage, latestTurn, compactedAt);
-  }
-  const { cache, expiresAt, countdown } = measurePromptCache(input, latestTurn);
-  return {
-    ...measured,
-    hasCompaction: compactionIndex >= 0,
-    isApproximate: true,
-    buckets: estimateBuckets(
-      usedTokens,
-      maxTokens,
-      tools,
-      assistant,
-      user,
-      compaction?.type === "compaction" ? compaction.summary : undefined,
-    ),
-    lastTurnCacheHitRate: cache.lastRate,
-    cumulativeCacheHitRate: cache.cumulativeRate,
-    cacheSampleTurnCount: cache.sampleCount,
-    cacheModel: cache.model,
-    promptCacheExpiresAtMs: expiresAt,
-    promptCacheState: countdown.state,
-    promptCacheRemainingMs: countdown.remainingMs,
-    lastTurnBreakdown: resolveLastTurnBreakdown(contextWindow, liveTokenUsage, latestTurn),
-  };
-}
-
 function splitPromptInput(
   inputTokens: number | null | undefined,
   cachedInputTokens: number | null | undefined,
@@ -770,9 +586,7 @@ export function deriveComposerContextBreakdown(
       : null;
 
   const chars =
-    usedTokens > 0
-      ? contextCharacterCounts(projection, activeThreadId, compactionIndex + 1, true)
-      : null;
+    usedTokens > 0 ? contextCharacterCounts(projection, activeThreadId, compactionIndex + 1) : null;
   const assistant =
     chars === null
       ? 0
@@ -846,29 +660,6 @@ export function deriveComposerContextBreakdown(
   };
 }
 
-export type HudBillingMode = "cost" | "subscription" | "unknown";
-
-export interface HudSessionMetrics {
-  readonly tokensPerSecond: number | null;
-  readonly liveTurnOutputTokens: number | null;
-  readonly liveTurnStartedAtMs: number | null;
-  readonly ttftMs: number | null;
-  readonly activeDurationMs: number | null;
-  readonly completedDurationMs: number;
-  readonly activeRunStartedAtMs: number | null;
-  readonly earliestRunStartedAtMs: number | null;
-  readonly wallClockSpanMs: number | null;
-  readonly turnCount: number;
-  readonly cost: { readonly amount: number; readonly currency: string } | null;
-  readonly billingMode: HudBillingMode;
-  readonly requestedModel: string | null;
-  readonly servedModel: string | null;
-  readonly modelDelta: { readonly from: string; readonly to: string } | null;
-  readonly thinkingEffort: string | null;
-  readonly interactionMode: string | null;
-  readonly runtimeMode: string | null;
-}
-
 const MAX_TTFT_MS = 30 * 60_000;
 
 function outputRate(
@@ -883,52 +674,6 @@ function outputRate(
     durationMs >= minDurationMs
     ? (output / durationMs) * 1_000
     : null;
-}
-
-function measureTurns(
-  turns: ThreadStructure["providerTurns"],
-  activeThreadId: ProviderThreadId | null,
-) {
-  let turnCount = 0;
-  let tokensPerSecond: number | null = null;
-  let latestRateAt = -Infinity;
-  let liveTurn: OrchestrationV2ProviderTurn | undefined;
-  let liveTurnOutputTokens: number | null = null;
-  let liveTurnStartedAtMs: number | null = null;
-  for (const turn of turns) {
-    if (turn.promptDropped) continue;
-    turnCount++;
-    if (turn.turnTokenUsage?.localCommand) continue;
-    if (
-      turn.status === "running" &&
-      deliveredOnThread(turn, activeThreadId) &&
-      turn.startedAt !== null
-    ) {
-      const liveOutput = positiveCount(
-        turn.turnTokenUsage?.outputTokens ?? turn.tokenUsage?.outputTokens,
-      );
-      if (liveOutput !== null && (!liveTurn || isLaterTurn(turn, liveTurn))) {
-        liveTurn = turn;
-        liveTurnOutputTokens = liveOutput;
-        liveTurnStartedAtMs = DateTime.toEpochMillis(turn.startedAt);
-      }
-      continue;
-    }
-    if (turn.status !== "completed" || turn.startedAt === null || turn.completedAt === null)
-      continue;
-    const completedAt = DateTime.toEpochMillis(turn.completedAt);
-    if (completedAt < latestRateAt) continue;
-    const durationMs = completedAt - DateTime.toEpochMillis(turn.startedAt);
-    const rate = outputRate(
-      turn.turnTokenUsage?.outputTokens ?? turn.tokenUsage?.outputTokens,
-      durationMs,
-    );
-    if (rate !== null) {
-      tokensPerSecond = rate;
-      latestRateAt = completedAt;
-    }
-  }
-  return { turnCount, tokensPerSecond, liveTurnOutputTokens, liveTurnStartedAtMs };
 }
 
 function measureTurnTtft(
@@ -1010,82 +755,7 @@ function measureRuns(runs: ThreadStructure["runs"], nowMs: number, intervals?: T
     activeDurationMs,
     completedDurationMs,
     activeRunStartedAtMs,
-    earliestRunStartedAtMs: earliestStart === Infinity ? null : earliestStart,
     wallClockSpanMs: latestEnd === -Infinity ? null : Math.max(0, latestEnd - earliestStart),
-  };
-}
-
-function readThinkingEffort(thread: ThreadStructure["thread"] | undefined): string | null {
-  const options = thread?.modelSelection.options;
-  if (!options) return null;
-  for (const id of ["reasoningEffort", "effort", "thinkingLevel", "thinking"]) {
-    const value = options.find((option) => option.id === id)?.value;
-    if (typeof value === "string") {
-      const effort = nonEmptyText(value);
-      if (effort !== null) {
-        return effort.toLowerCase() === "off" ? null : effort;
-      }
-    }
-    if (id === "thinking" && value === true) return "enabled";
-  }
-  return null;
-}
-
-export function deriveHudSessionMetrics(input: {
-  readonly contextWindow: ContextWindowSnapshot | null | undefined;
-  readonly projection:
-    | (Pick<ThreadStructure, "thread" | "runs" | "providerTurns"> &
-        Partial<Pick<ThreadStructure, "turnItems">>)
-    | null
-    | undefined;
-  readonly requestedModel: string | null | undefined;
-  readonly hasQuotaLimits: boolean;
-  readonly nowMs: number;
-}): HudSessionMetrics {
-  const { contextWindow, projection } = input;
-  const activeThreadId = projection?.thread.activeProviderThreadId ?? null;
-  const turns = measureTurns(projection?.providerTurns ?? [], activeThreadId);
-  const runs = measureRuns(projection?.runs ?? [], input.nowMs);
-  const reportedCost = contextWindow?.cost;
-  const cost =
-    reportedCost &&
-    Number.isFinite(reportedCost.amount) &&
-    reportedCost.amount >= 0 &&
-    typeof reportedCost.currency === "string" &&
-    reportedCost.currency.trim()
-      ? reportedCost
-      : null;
-  const requestedModel = nonEmptyText(input.requestedModel);
-  const servedModel = reportedModel(latestDeliveredTurn(projection));
-  const liveTokensPerSecond =
-    turns.liveTurnOutputTokens !== null && turns.liveTurnStartedAtMs !== null
-      ? outputRate(turns.liveTurnOutputTokens, input.nowMs - turns.liveTurnStartedAtMs, 500)
-      : null;
-  return {
-    tokensPerSecond:
-      turns.tokensPerSecond ??
-      liveTokensPerSecond ??
-      outputRate(contextWindow?.lastOutputTokens, contextWindow?.durationMs),
-    liveTurnOutputTokens: turns.liveTurnOutputTokens,
-    liveTurnStartedAtMs: turns.liveTurnStartedAtMs,
-    ttftMs: measureTurnTtft(projection),
-    activeDurationMs: runs.activeDurationMs ?? positiveCount(contextWindow?.durationMs),
-    completedDurationMs: runs.completedDurationMs,
-    activeRunStartedAtMs: runs.activeRunStartedAtMs,
-    earliestRunStartedAtMs: runs.earliestRunStartedAtMs,
-    wallClockSpanMs: runs.wallClockSpanMs,
-    turnCount: turns.turnCount,
-    cost,
-    billingMode: cost !== null ? "cost" : input.hasQuotaLimits ? "subscription" : "unknown",
-    requestedModel,
-    servedModel,
-    modelDelta:
-      requestedModel !== null && servedModel !== null && requestedModel !== servedModel
-        ? { from: requestedModel, to: servedModel }
-        : null,
-    thinkingEffort: readThinkingEffort(projection?.thread),
-    interactionMode: projection?.thread.interactionMode ?? null,
-    runtimeMode: projection?.thread.runtimeMode ?? null,
   };
 }
 

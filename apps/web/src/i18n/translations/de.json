@@ -23113,81 +23113,9 @@
   "ede23be711112758": "Aufgabe",
   "990d95d2f24505ca": "Tool",
   "5beb03e5d817bbf5": "Aktivität",
-  "2500178fd9e95c6e": ["Prompt-Cache warm, läuft in ", ["duration"], " ab"],
-  "05972ccc74f034d2": "Komprimierungsbasis",
-  "e83af1055158e785": "Systembasis",
-  "9e7efc7aa9e65225": "Assistent",
-  "6d9e35f578d63286": "Benutzer",
-  "4ef33dfcf1140773": "Kontext-Linse",
-  "685b0444d7d40476": [
-    "Kontextfenster ",
-    ["percent"],
-    " belegt, ",
-    ["used"],
-    " von ",
-    ["max"],
-    " Tokens"
-  ],
-  "5140d02126c7be94": ["Kontextfenster ", ["used"], " Tokens belegt"],
-  "eefd58eef88fb4e9": [
-    ["label"],
-    ": ungefähr ",
-    ["tokens"],
-    " Tokens (",
-    ["percent"],
-    "% der Nutzung)"
-  ],
-  "2fb09a8d5e281728": "In",
-  "242e6377e30b7572": "Cache",
-  "17534332f8e5d652": "Aus",
-  "d37a78a3bd9a80b8": "Denken",
-  "321120c0a178f99f": "Kalt",
-  "69e081983a09d9ce": "Komprimieren",
-  "f376d08ec53089ab": "Kontext",
-  "389ef3e5969bc6bb": "Cache",
-  "d1176b5abcf681ac": [
-    "Auto ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "c5247c16e07d1e10": [["label"], ": ", ["left"], "% übrig, Rücksetzung in ", ["duration"]],
   "b38528c8c75669b2": "Kontingent",
   "6686b048b559d803": "Nutzung",
-  "5d0e259a810b03a9": ["Spanne ", ["duration"]],
-  "ce99757e34a5c625": "Abo",
-  "67c9bd2275813f35": "Plan",
-  "3dfb86f6b3bb25de": "Sitzungs-KPIs",
-  "cafa73502ce09dbd": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Zug"],
-        "other": [["count"], " Züge"]
-      }
-    ]
-  ],
-  "c378cd69ff0a9311": "Kontingenttarif",
-  "196c170c91d56805": "Gemeldet",
-  "763c982da591ec8b": ["Angefordert ", ["from"], ", bedient von ", ["to"]],
-  "4819422ca78c8181": "Denkt nach",
-  "7500bff4354725f4": "Minimal",
-  "0ba50b17beebd95e": "Niedrig",
-  "07efd06dcfd301f8": "Mittel",
-  "7d9e4c51f0b61039": "Hoch",
-  "2503cf774616063a": "Sehr hoch",
-  "294eb92e842e1168": "Max.",
-  "6cbae7a1ae2c030d": "Voll",
-  "8aacf0da297bb9eb": "Auto",
-  "ed3ff87e538a1fb0": "Auto-Edit",
-  "d7cb4f78fed7883d": "Genehmigung",
-  "12f8c66b0dd91b9c": "Sitzung",
-  "bdbe3b273767a64b": "Tempo",
-  "6b2057d476f1a48d": "Aktiv",
-  "edf1f8ae155a4f04": "Kosten",
-  "708698d6b1fede6d": "Modell",
   "712560bd5be2e133": ["Port ", ["port"]],
   "f9ac95d80d343d0f": "Systemressourcen",
   "79443e356039ee6c": "Warte auf Telemetrie…",
@@ -23203,6 +23131,7 @@
   "6a0b6fb6314565c1": "Gesamt verarbeitet",
   "855e9bdfd08fd9e7": "HUD-Anzeigeoptionen",
   "35edf2d606be1fba": "Nutzungslimits",
+  "763c982da591ec8b": ["Angefordert ", ["from"], ", bedient von ", ["to"]],
   "00b2e69adc6340e4": "Läuft",
   "1f26faabec2a5d02": "Genehmigung",
   "4de50b30f7f7487c": "Eingabe",
@@ -23363,6 +23292,7 @@
   "9f62f17531e3665b": "Plan",
   "eba21e21b2b58b47": "Orchestrator-Kontext",
   "1de860d659b8b07b": "Aktiv",
+  "69e081983a09d9ce": "Komprimieren",
   "0972e89918e1d506": "Kontextfenster",
   "218a6c5c892b3db1": "Komprimiert (gesch.)",
   "7972d84398e18009": "Dieser Anbieter meldet noch keine Kontextfenster-Telemetrie.",
@@ -23414,6 +23344,7 @@
   "e9438fdaf9682e62": "Modellzeit",
   "b8f5c5f68c373fe3": "Tool-Zeit",
   "c52e6bcf75b3b600": "Latenz bis erstes Token",
+  "321120c0a178f99f": "Kalt",
   "9c1c3acdc71e3d95": "Ausstehend",
   "cbddab4e78324979": "Sitzungsstatistik",
   "1d44f05bdab2aa28": "Weitere Statistiken",
@@ -23441,6 +23372,16 @@
   "a157b441bb36762d": "Gesamtkosten mit Subagenten",
   "44ee5d70ae26a338": "Eingabe-Telemetriering ausblenden",
   "5841dc9ea53a6c32": "Telemetrieansicht",
+  "cafa73502ce09dbd": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Zug"],
+        "other": [["count"], " Züge"]
+      }
+    ]
+  ],
   "5db5a6a704bd223c": ["Kontextfenster zu ", ["percent"], " belegt, Telemetrie öffnen"],
   "d34ef826fd0f2f94": "Kontext- und Sitzungsstatistiken öffnen",
   "4bce81e7a0db53ca": "Kontextfenster & Sitzungsstatistiken",
@@ -23677,6 +23618,7 @@
   "d8d6a4086b2bbcaa": ["Vorzeitraum: ", ["value"]],
   "28320a71d2aef6df": [["share"], " Einträge ohne Preis · Preis festlegen"],
   "074b841d529f150c": ["Geschätzt ", ["cost"]],
+  "196c170c91d56805": "Gemeldet",
   "d62e9e1e61d3d9ef": [["days"], "+ Tage Serie"],
   "d5f454e1217e5efe": [["days"], " Tage Serie"],
   "f1b0173744c536b2": ["Serie reicht bis zum Beginn dieses Zeitraums (", ["days"], "+ Tage)"],
