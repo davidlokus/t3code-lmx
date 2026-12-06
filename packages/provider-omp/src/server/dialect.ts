@@ -11,10 +11,16 @@ import type {
 } from "@t3tools/provider-pi/server/dialect";
 import { PiProviderCapabilitiesV2 } from "@t3tools/provider-pi/server/adapter";
 import type { PiLaunchArgsResolution } from "@t3tools/provider-pi/server/mcpInjection";
+import { piRecordString as recordString, type PiRpcRecord } from "@t3tools/provider-pi/server/rpc";
 
 import type { OmpSettings } from "../settings.ts";
 import { makeOmpRpcConnection } from "./connection.ts";
-import { OMP_THINKING_LEVELS } from "./modelCapabilities.ts";
+import {
+  isOmpSelectableServiceTier,
+  isOmpServiceTierModelSlug,
+  OMP_STANDARD_SERVICE_TIER,
+  OMP_THINKING_LEVELS,
+} from "./modelCapabilities.ts";
 import { isValidOmpProfileName, resolveOmpInstancePaths, type OmpInstancePaths } from "./paths.ts";
 import { readOmpSessionCwd } from "./protocol.ts";
 
@@ -262,6 +268,22 @@ export const resolveOmpSettingsLaunchArgs = Effect.fn("OmpDialect.resolveSetting
   },
 );
 
+export function ompConfiguredServiceTier(args: ReadonlyArray<string>): string | undefined {
+  let configured: string | undefined;
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!;
+    if (arg === "--service-tier") {
+      const value = args[index + 1];
+      if (value !== undefined && !value.startsWith("-")) configured = value;
+      index += 1;
+    } else if (arg.startsWith("--service-tier=")) {
+      const value = arg.slice("--service-tier=".length);
+      if (value.length > 0 && !value.startsWith("-")) configured = value;
+    }
+  }
+  return configured;
+}
+
 export function ompInventoryLaunchArgs(
   args: ReadonlyArray<string>,
   isAbsolute: (path: string) => boolean,
@@ -359,6 +381,41 @@ function buildOmpRpcLaunch(input: PiDialectLaunchInput): PiDialectLaunch {
   return { args, env: { ...input.environment } };
 }
 
+const applyOmpServiceTier = Effect.fn("OmpDialect.applyServiceTier")(function* <
+  ERequest,
+  EProtocol,
+>(input: {
+  readonly model: string;
+  readonly requestedTier: string | undefined;
+  readonly appliedTier: string | null;
+  readonly request: (record: PiRpcRecord) => Effect.Effect<unknown, ERequest>;
+  readonly protocolError: (detail: string) => EProtocol;
+}): Effect.fn.Return<string | null, ERequest | EProtocol> {
+  const { model, requestedTier, appliedTier, request, protocolError } = input;
+  if (
+    requestedTier === undefined ||
+    !isOmpServiceTierModelSlug(model) ||
+    !isOmpSelectableServiceTier(requestedTier)
+  ) {
+    return appliedTier;
+  }
+  if (requestedTier === appliedTier) return appliedTier;
+  if (requestedTier === OMP_STANDARD_SERVICE_TIER) {
+    yield* request({ type: "set_fast_mode", enabled: false });
+    return requestedTier;
+  }
+  if (requestedTier === "priority") {
+    yield* request({ type: "set_fast_mode", enabled: true });
+    return requestedTier;
+  }
+  const result = yield* request({ type: "prompt", message: "/ultrafast on" });
+  const disposition = recordString(result, "disposition");
+  if (disposition !== undefined && disposition !== "handled") {
+    return yield* Effect.fail(protocolError("omp did not apply the Ultrafast service tier"));
+  }
+  return requestedTier;
+});
+
 export const OMP_DIALECT: PiDialect = {
   driverKind: OMP_PROVIDER,
   defaultBinary: "omp",
@@ -372,4 +429,5 @@ export const OMP_DIALECT: PiDialect = {
   resolveLaunchArgs: resolveOmpLaunchArgs,
   buildLaunch: buildOmpRpcLaunch,
   connect: makeOmpRpcConnection,
+  applyServiceTier: applyOmpServiceTier,
 };

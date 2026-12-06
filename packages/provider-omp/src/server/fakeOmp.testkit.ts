@@ -85,12 +85,28 @@ export const makeFakeOmp = (answers: Readonly<Record<string, unknown>> = {}) =>
 
     const dataFor = (record: PiRpcRecord): unknown => {
       const type = String(record["type"]);
-      if (type in answers) return answers[type];
+      if (type in answers) {
+        const answer = answers[type];
+        return typeof answer === "function" ? answer(record) : answer;
+      }
       switch (type) {
         case "get_state":
           return OMP_IDLE_STATE;
         case "get_available_models":
           return { models: [MODEL] };
+        case "set_model":
+          return {
+            id: record["modelId"],
+            provider: record["provider"],
+            contextWindow: MODEL.contextWindow,
+          };
+        case "set_fast_mode":
+          return {
+            enabled: record["enabled"] === true,
+            active: record["enabled"] === true,
+          };
+        case "prompt":
+          return record["message"] === "/ultrafast on" ? { agentInvoked: false } : undefined;
         case "get_entries":
           return {
             entries: [

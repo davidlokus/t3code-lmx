@@ -8,7 +8,7 @@ import type { Scope } from "effect/Scope";
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 
 import type { PiLaunchArgsResolution } from "./mcpInjection.ts";
-import type { PiRpcConnection, PiRpcError, PiRpcSpawnOptions } from "./rpc.ts";
+import type { PiRpcConnection, PiRpcError, PiRpcRecord, PiRpcSpawnOptions } from "./rpc.ts";
 
 export interface PiDialectConnectOptions extends PiRpcSpawnOptions {
   readonly mcpSession?: McpProviderSessionConfig | undefined;
@@ -54,4 +54,12 @@ export interface PiDialect {
   readonly connect: (
     options: PiDialectConnectOptions,
   ) => Effect.Effect<PiRpcConnection, PiRpcError, ChildProcessSpawner | Scope>;
+  // fork: dialects without T3's injected Pi extension apply serviceTier via native RPC or commands.
+  readonly applyServiceTier?: <ERequest, EProtocol>(input: {
+    readonly model: string;
+    readonly requestedTier: string | undefined;
+    readonly appliedTier: string | null;
+    readonly request: (record: PiRpcRecord) => Effect.Effect<unknown, ERequest>;
+    readonly protocolError: (detail: string) => EProtocol;
+  }) => Effect.Effect<string | null, ERequest | EProtocol>;
 }

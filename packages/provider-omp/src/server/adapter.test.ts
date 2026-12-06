@@ -1673,4 +1673,102 @@ describe("OmpAdapterV2", () => {
         assert.isUndefined(zeroCompleted.providerTurn.turnTokenUsage?.costUsd);
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
+
+  it.effect(
+    "applies openai and openai-codex service tiers dynamically and skips non-openai or unset turns",
+    () =>
+      Effect.gen(function* () {
+        let activeModel: { provider: string; id: string } = {
+          provider: "magpie",
+          id: "auto/deepseek-v4.1-flash",
+        };
+        const fake = yield* makeFakeOmp({
+          get_state: () => ({
+            model: activeModel,
+            thinkingLevel: "high",
+            isStreaming: false,
+            isCompacting: false,
+            steeringMode: "one-at-a-time",
+            followUpMode: "one-at-a-time",
+            interruptMode: "immediate",
+            sessionFile: "/fake/.omp/agent/sessions/--workspace--/session-1.jsonl",
+            sessionId: "01a1e1fb-10bd-71fd-9ffa-6334d5e437f4",
+            autoCompactionEnabled: true,
+            queuedMessageCount: 0,
+            hasPendingAsyncWork: false,
+            isSettled: true,
+            queuedMessages: { steering: [], followUp: [] },
+            messageCount: 0,
+            contextUsage: { tokens: 1000, contextWindow: 922000, percent: 0.1 },
+          }),
+          set_model: (record: Record<string, unknown>) => {
+            activeModel = {
+              provider: String(record["provider"]),
+              id: String(record["modelId"]),
+            };
+            return { ...activeModel, contextWindow: 922000 };
+          },
+        });
+        const { runtime, takeEvent, providerThread } = yield* openRuntime(fake, "full-access");
+
+        const runTurn = (model: string, serviceTier?: string) =>
+          Effect.gen(function* () {
+            const selection: ModelSelection = {
+              instanceId: INSTANCE_ID,
+              model,
+              ...(serviceTier === undefined
+                ? {}
+                : { options: [{ id: "serviceTier", value: serviceTier }] }),
+            };
+            yield* startTurn(runtime, providerThread, "full-access", selection);
+            while (true) {
+              const prompt = yield* fake.takeRequest("prompt");
+              if (prompt["message"] !== "/ultrafast on") break;
+            }
+            yield* fake.emit({ type: "agent_start" });
+            yield* fake.emit({ type: "agent_end", yielded: true, messages: [] });
+            yield* takeEvent(
+              (event) =>
+                event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+            );
+          });
+
+        // 1. Standard explicitly clears inherited omp fast/ultrafast defaults on first turn.
+        yield* runTurn("openai-codex/gpt-6.1-sol", "default");
+        // 2. Repeating Standard on the same model sends no extra tier command.
+        yield* runTurn("openai-codex/gpt-6.1-sol", "default");
+        // 3. Switching to Fast sends set_fast_mode(true).
+        yield* runTurn("openai-codex/gpt-6.1-sol", "priority");
+        // 4. Switching to Ultrafast sends /ultrafast on.
+        yield* runTurn("openai-codex/gpt-6.1-sol", "ultrafast");
+        // 5. Switching to another OpenAI model re-applies the selected tier after set_model.
+        yield* runTurn("openai/gpt-5", "ultrafast");
+        // 6. Switching back to Standard clears ultrafast with set_fast_mode(false).
+        yield* runTurn("openai/gpt-5", "default");
+        // 7. Non-OpenAI models and turns without serviceTier never send tier commands.
+        yield* runTurn("anthropic/claude-opus-4-6", "priority");
+        yield* runTurn("openai-codex/gpt-6.1-sol");
+
+        const tierCommands = fake
+          .allRequests()
+          .filter(
+            (record) =>
+              record["type"] === "set_fast_mode" ||
+              (record["type"] === "prompt" && record["message"] === "/ultrafast on"),
+          )
+          .map((record) =>
+            record["type"] === "set_fast_mode"
+              ? `set_fast_mode:${String(record["enabled"])}`
+              : String(record["message"]),
+          );
+
+        assert.deepEqual(tierCommands, [
+          "set_fast_mode:false",
+          "set_fast_mode:true",
+          "/ultrafast on",
+          "/ultrafast on",
+          "set_fast_mode:false",
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
 });

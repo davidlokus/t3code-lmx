@@ -822,6 +822,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
       // Pi reloads extensions (resetting the tier) on paths the adapter cannot see, so a chosen tier
       // is resent every turn; Standard sends a clear only when an earlier tier may still be set.
       let serviceTierMayBeSet = false;
+      let appliedServiceTier: string | null = null; // fork: dialect-managed serviceTier state
       let appliedSessionName: string | null = null;
       const outOfTurnExtensionErrors: Array<PiRpcRecord> = [];
       let lastKnownLeaf: string | null = null;
@@ -3920,6 +3921,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             discoveredModelsFreshForTurn = false; // fork:
             appliedModel = null;
             appliedThinking = null;
+            appliedServiceTier = null; // fork:
             appliedSessionName = null;
             baselineModel = null;
             baselineThinking = null;
@@ -4080,6 +4082,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           if (appliedModel !== null && baselineModel !== null) {
             const restoredModel = yield* request({ type: "set_model", ...baselineModel });
             appliedThinking = null;
+            appliedServiceTier = null; // fork:
             contextWindow = rememberModelContextWindow(restoredModel);
             appliedModel = null;
             const updatedAt = yield* DateTime.now;
@@ -4120,6 +4123,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           });
           // Pi resets thinking to the target model's configured default on set_model.
           appliedThinking = null;
+          appliedServiceTier = null; // fork: re-evaluate dialect serviceTier on model switch
           contextWindow = rememberModelContextWindow(selectedModel);
           appliedModel = modelSelection.model;
           const updatedAt = yield* DateTime.now;
@@ -4139,22 +4143,33 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           appliedThinking = thinking;
         }
         const requestedTier = getModelSelectionStringOptionValue(modelSelection, "serviceTier");
-        const serviceTier =
-          requestedTier === undefined || requestedTier === PI_STANDARD_SERVICE_TIER
-            ? null
-            : requestedTier;
-        if (serviceTier !== null || serviceTierMayBeSet) {
-          serviceTierMayBeSet = true;
-          const result = yield* request({
-            type: "prompt",
-            message: `/${PI_T3_SERVICE_TIER_COMMAND} ${serviceTier ?? ""}`.trimEnd(),
+        if (dialect.applyServiceTier !== undefined) {
+          // fork: OMP applies OpenAI service tiers natively rather than via Pi's injected extension.
+          appliedServiceTier = yield* dialect.applyServiceTier({
+            model: modelSelection.model,
+            requestedTier,
+            appliedTier: appliedServiceTier,
+            request,
+            protocolError,
           });
-          // Pi before 0.99 acknowledges a handled extension command without a disposition.
-          const disposition = recordString(result, "disposition");
-          if (disposition !== undefined && disposition !== "handled") {
-            return yield* protocolError("T3 Code's Pi extension did not apply the service tier");
+        } else {
+          const serviceTier =
+            requestedTier === undefined || requestedTier === PI_STANDARD_SERVICE_TIER
+              ? null
+              : requestedTier;
+          if (serviceTier !== null || serviceTierMayBeSet) {
+            serviceTierMayBeSet = true;
+            const result = yield* request({
+              type: "prompt",
+              message: `/${PI_T3_SERVICE_TIER_COMMAND} ${serviceTier ?? ""}`.trimEnd(),
+            });
+            // Pi before 0.99 acknowledges a handled extension command without a disposition.
+            const disposition = recordString(result, "disposition");
+            if (disposition !== undefined && disposition !== "handled") {
+              return yield* protocolError("T3 Code's Pi extension did not apply the service tier");
+            }
+            serviceTierMayBeSet = serviceTier !== null;
           }
-          serviceTierMayBeSet = serviceTier !== null;
         }
       });
 
@@ -5111,6 +5126,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                       reportedSessionCostUsd = 0;
                       appliedModel = null;
                       appliedThinking = null;
+                      appliedServiceTier = null; // fork:
                       appliedSessionName = null;
                       lastKnownLeaf = leafId;
                       state.endedToolCallIds.clear(); // fork:
