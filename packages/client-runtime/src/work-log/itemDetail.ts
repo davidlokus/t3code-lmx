@@ -389,6 +389,42 @@ function numberedFileReadLines(lines: ReadonlyArray<string>, prefix: RegExp, sta
 
 const COLON_READ_LINE = /^ *(\d+): ?(.*)$/s;
 const TAB_READ_LINE = /^ *(\d+) *\t(.*)$/s;
+// fork: OMP read rows put no space after the colon, so indentation survives verbatim.
+const OMP_READ_LINE = /^(\d+):(.*)$/s;
+
+/**
+ * fork: OMP `read` text is an optional `[path#HASH]` header, strictly sequential `N:` rows and an
+ * optional `[Showing lines …]` style footer. Anything else falls back to the generic parsers.
+ */
+function ompReadExcerpt(
+  item: Extract<OrchestrationV2TurnItem, { readonly type: "dynamic_tool" }>,
+  input: Record<string, unknown> | undefined,
+  output: Record<string, unknown> | undefined,
+  raw: string,
+): FileReadExcerpt | null {
+  const path = typeof input?.path === "string" ? input.path.trim() : "";
+  if (item.toolName !== "read" || path.length === 0) return null;
+  const structured = isRecord(output?.structuredContent) ? output.structuredContent : undefined;
+  const ompRead = isRecord(structured?.ompRead) ? structured.ompRead : undefined;
+  const header = /^\[[^\r\n\]]+#[0-9A-Fa-f]{2,8}\]\r?\n/.exec(raw);
+  const isOmpDriver = item.nativeItemRef?.driver === "omp";
+  if (header === null && ompRead === undefined && !isOmpDriver) return null;
+  const body = raw.slice(header?.[0].length ?? 0);
+  const footer = /\r?\n\r?\n(\[[^\r\n]*\])\r?\n?$/.exec(body);
+  const text = splitFileReadLines(body.slice(0, footer?.index));
+  const first = Number(OMP_READ_LINE.exec(text?.[0] ?? "")?.[1]);
+  if (!text || text.length === 0 || !Number.isSafeInteger(first) || first < 1) return null;
+  const lines = numberedFileReadLines(text, OMP_READ_LINE, first);
+  if (!lines) return null;
+  const total = positiveReadLine(ompRead?.totalLines);
+  const partial = first > 1 || footer !== null || (total !== undefined && lines.length < total);
+  return {
+    path,
+    startLine: partial ? first : null,
+    lines,
+    ...(footer?.[1] ? { note: footer[1] } : {}),
+  };
+}
 
 export function fileReadExcerpt(item: OrchestrationV2TurnItem): FileReadExcerpt | null {
   if (item.type !== "dynamic_tool" || item.status !== "completed" || item.outputOmitted) {
@@ -468,6 +504,9 @@ export function fileReadExcerpt(item: OrchestrationV2TurnItem): FileReadExcerpt 
       : null;
   }
   if (raw === null) return null;
+
+  const ompExcerpt = ompReadExcerpt(item, input, output, raw);
+  if (ompExcerpt) return ompExcerpt;
 
   const header = /^Read file (.+), lines (\d+)-(\d+)\r?\n/.exec(raw);
   if (header?.[1] !== undefined) {

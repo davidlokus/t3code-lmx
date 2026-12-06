@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { classifyOmpSpecialTool, extractToolIntent, hasUriScheme, parseOmpUri } from "./ompUri.ts";
+import {
+  classifyOmpSpecialTool,
+  extractToolIntent,
+  hasUriScheme,
+  isOpenVikingToolName,
+  parseOpenVikingShellCommand,
+  parseOmpUri,
+} from "./ompUri.ts";
 
 describe("hasUriScheme", () => {
   it("accepts real schemes and rejects drive letters, positions and plain paths", () => {
@@ -122,6 +129,90 @@ describe("classifyOmpSpecialTool", () => {
     expect(classifyOmpSpecialTool("read", { path: "skill://a/b" })).toBeNull();
     expect(classifyOmpSpecialTool("Skill", { skill: "x" })).toBeNull();
     expect(classifyOmpSpecialTool(undefined)).toBeNull();
+  });
+});
+
+describe("OpenViking tools", () => {
+  it("classifies bridge, MCP and server.tool names as memory", () => {
+    for (const name of [
+      "openviking_read",
+      "OpenViking_Find",
+      "openviking_rule_search",
+      "mcp__openviking__search",
+      "mcp__openviking-memory__find",
+      "openviking:remember",
+      "openviking-memory.find",
+      "openviking/read",
+    ]) {
+      expect(isOpenVikingToolName(name)).toBe(true);
+      expect(classifyOmpSpecialTool(name)).toBe("memory");
+    }
+    for (const name of [
+      "openviking",
+      "openviking_",
+      "mcp__openviking",
+      "viking_read",
+      "bash",
+      "",
+    ]) {
+      expect(isOpenVikingToolName(name)).toBe(false);
+    }
+    expect(isOpenVikingToolName(undefined)).toBe(false);
+    expect(classifyOmpSpecialTool("mcp__context7__query_docs")).toBeNull();
+  });
+
+  it("parses a command made only of OpenViking bridge calls", () => {
+    expect(
+      parseOpenVikingShellCommand(
+        "openviking_read --uris 'viking://user/a/memories/x y.md' \"viking://user/a/b; c.md\"",
+      ),
+    ).toEqual([
+      {
+        tool: "openviking_read",
+        words: ["--uris", "viking://user/a/memories/x y.md", "viking://user/a/b; c.md"],
+      },
+    ]);
+    expect(
+      parseOpenVikingShellCommand(
+        'openviking_find "q && more" --limit 3; openviking_read --uris a && openviking_rule_search x\nOpenViking_Remember -j \'{"messages":[]}\'',
+      )?.map((call) => [call.tool, call.words]),
+    ).toEqual([
+      ["openviking_find", ["q && more", "--limit", "3"]],
+      ["openviking_read", ["--uris", "a"]],
+      ["openviking_rule_search", ["x"]],
+      ["openviking_remember", ["-j", '{"messages":[]}']],
+    ]);
+    expect(
+      parseOpenVikingShellCommand("openviking_find --help; openviking_read --help")?.map(
+        (call) => call.tool,
+      ),
+    ).toEqual(["openviking_find", "openviking_read"]);
+    expect(parseOpenVikingShellCommand('openviking_find a\\ b "x\\"y" \'\'')?.[0]?.words).toEqual([
+      "a b",
+      'x"y',
+      "",
+    ]);
+  });
+
+  it("rejects commands mixing plain shell, pipes, redirects or substitutions", () => {
+    for (const command of [
+      "openviking_find q && git status",
+      "command -v vp; openviking_session_history --help",
+      "cd /repo\nopenviking_read --help",
+      "openviking_read --uris a | head",
+      "openviking_read --uris a > out.txt",
+      "openviking_read --uris a &",
+      'openviking_find "$(whoami)"',
+      "openviking_find `date`",
+      "(openviking_find q)",
+      "FOO=1 openviking_find q",
+      "openviking_find 'unterminated",
+      "",
+      "   ",
+    ]) {
+      expect(parseOpenVikingShellCommand(command)).toBeNull();
+    }
+    expect(parseOpenVikingShellCommand(undefined)).toBeNull();
   });
 });
 

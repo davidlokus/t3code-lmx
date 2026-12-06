@@ -1,6 +1,7 @@
 import { cn } from "../../lib/utils";
 
-export const fileToolResultFrameClassName = "rounded-md border border-border/70 bg-muted/45";
+// fork: file results share the tool detail card surface (tool-call-ui-polish).
+export const fileToolResultFrameClassName = "rounded-lg border border-border/65 bg-card/45";
 
 export const fileToolResultTextClassName =
   "font-mono text-(length:--font-size-code,var(--text-2xs)) leading-relaxed select-text";

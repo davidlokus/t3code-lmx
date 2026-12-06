@@ -9862,6 +9862,7 @@
   "03c1eb603c112f47": "No enviar",
   "653405e4ed498d9f": "Enviar",
   "a2d36524ccd2b5fb": ["Líneas ", ["lineStart"], "–", ["lineEnd"]],
+  "c7c24d85d9a5e330": "Copiar contenido del archivo",
   "f63fb71a692af97e": "Contenido del archivo",
   "a74ff7b09cc64019": [
     [
@@ -10993,6 +10994,33 @@
   "8ecb601325fea12b": ["Abrir ", ["title"]],
   "bbe34284050132a0": "Abrir el hilo creado",
   "8fb2556815ae2a75": "Abrir el hilo del subagente",
+  "4bc12c50fe66121c": "Memoria leída",
+  "5a01c43c3c896f64": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se leyó ", ["count"], " memoria"],
+        "other": ["Se leyeron ", ["count"], " memorias"]
+      }
+    ]
+  ],
+  "d279c73f5b41d48d": ["Memoria buscada: «", ["query"], "»"],
+  "0da7f2a3e3669f32": "Memoria buscada",
+  "9937ae50cd304be6": "Reglas comprobadas",
+  "f34fa444325bda4f": "Memoria guardada",
+  "e7b238278a27e2b4": "Ayuda de OpenViking",
+  "5832c20fbfe5f4d0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " operación de memoria"],
+        "other": [["count"], " operaciones de memoria"]
+      }
+    ]
+  ],
+  "5451a0d045f37c9c": ["OpenViking ", ["operation"]],
   "d75cf9ecf4f0be12": [
     {
       "t": "span",
@@ -11160,6 +11188,15 @@
   "3bc2316a45168232": ["Anotación de la vista previa, ", ["label"]],
   "cebc83d08a9ca1ac": "La salida ya no está disponible.",
   "9a96cfddf03ad9f6": "Imagen de salida de la herramienta",
+  "bd6b8fb97a4da9a0": "Comando",
+  "35e8370183fa6cc9": "Entrada",
+  "b9eddde08dc02dbe": "Copiar entrada",
+  "2aed78db917580a0": "Salida",
+  "659daa565f6092db": "Copiar salida",
+  "3e12234263d3456a": "Consulta",
+  "9d470100f0299d3f": "Copiar consulta",
+  "9468e0094618afa1": "Resultados",
+  "d16875490fa9fa00": "Archivos",
   "518ab3d00c796a64": "Resultado de búsqueda",
   "55b936e3014e16c8": "Abrir diff",
   "293a67c240bdb33b": "Terminado",
@@ -23194,7 +23231,6 @@
   "605a1123763373e5": "Asistente",
   "9f020fcd7b1fa346": "Resultado de la herramienta",
   "24223e9396c38bc2": "Sistema",
-  "659daa565f6092db": "Copiar salida",
   "4b7333bd81599a2b": "No se pudo dirigir el subagente",
   "9d709fb034e7fc62": "Mensaje de dirección enviado",
   "c9a91099ea089d98": "No se pudo cancelar el subagente",
@@ -23401,6 +23437,53 @@
   "1d479261aae8197c": "La espera se interrumpió antes de que terminaran todas las tareas.",
   "682b517ef98e7f6c": "No hay tareas en segundo plano.",
   "2c81d44b5f0a6e23": "Sin diagnósticos.",
+  "c5c7581e1d3569bb": "Oculto",
+  "e889ecd4b86eec0d": ["Contraer ", ["title"]],
+  "75d04b62348c9c64": ["Expandir ", ["title"]],
+  "36ae2aa74a1fd75c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " resultado"],
+        "other": [["count"], " resultados"]
+      }
+    ]
+  ],
+  "9e7e096b58a93daf": "Contexto de la tarea",
+  "8b9248e3ccbd2018": "Copiar contexto de la tarea",
+  "83e4cdd8a87ac6dc": "Operaciones",
+  "b89c81e6756456f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " memoria"],
+        "other": [["count"], " memorias"]
+      }
+    ]
+  ],
+  "1ade92971e30d967": "Guardado",
+  "274c00a969e6457b": "Copiar memoria",
+  "74fb09a0519076dc": "Sin formato",
+  "43b9d14a506d6c32": "Memorias",
+  "4a2b809fb0d2bf27": "Reglas",
+  "c6978b8b2c7e2194": "Recibo",
+  "7d655f7189f565f4": "Uso",
+  "be6d68c629c4a00e": "Documento vacío.",
+  "58a56cb3f0905132": "Mostrar más",
+  "9d7f031c73a6ec8d": "No hay memorias coincidentes.",
+  "1b70dd5583603e05": "No hay reglas coincidentes.",
+  "263e4f1356265e79": "Protocolo de aplicación",
+  "c8082233c5fc2702": [
+    "Enviado para extracción en segundo plano · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a1df405dfc856725": "Enviado para extracción en segundo plano",
+  "77d1d9a93e05a3eb": "Aviso del plugin (protección de URI)",
   "bba131ca28a00551": "Borrador",
   "6bef6b3ce8acf496": "Activo",
   "74d2131a7f964cb4": "Completado",
@@ -23428,6 +23511,8 @@
   "d9a51425242fcd03": "Progreso de las tareas",
   "3165ff13ecdf5cb1": "Aún no hay pasos.",
   "fb976abe5b22bbe6": "Tareas",
+  "254ec8b2a955ebd2": "La API del portapapeles no está disponible al copiar los detalles de la herramienta.",
+  "7f03f97450415af9": "No se pudieron copiar los detalles de la herramienta al portapapeles.",
   "d31a081b889a9bd7": "Desglose de uso",
   "203af610113afecb": "Filtrar modelos…",
   "2eb9543d4d0ea10f": "Filtrar proyectos…",

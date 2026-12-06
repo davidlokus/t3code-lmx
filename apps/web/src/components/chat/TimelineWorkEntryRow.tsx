@@ -114,6 +114,9 @@ import { QuestionAnswerCard } from "~/fork/timeline/QuestionAnswerCard";
 import { TodoTimelineCard } from "~/fork/timeline/TodoTimelineCard";
 import { DEFAULT_OMP_TODO_PHASE_NAME, stepsToOmpTodoPhases } from "~/fork/timeline/ompLiveUi.logic";
 import { ReasoningCollapsedLabel, ReasoningTraceRail } from "~/fork/timeline/ReasoningTimelineView";
+// fork:
+import { detectOpenVikingCall } from "~/fork/timeline/openvikingPayloads";
+import { OpenVikingRowDetail, openVikingRowLabel } from "~/fork/timeline/OpenVikingToolCard";
 
 const NO_TARGET_ENVIRONMENT = Atom.make(null);
 const readThreadTitles = (result: AsyncResult.AsyncResult<Record<ThreadId, string>, unknown>) =>
@@ -501,12 +504,17 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const questionHeading = workEntry.questionAnswer
     ? getQuestionTextPreview(workEntry.questionAnswer)
     : "";
+  // fork: OpenViking memory calls read as a semantic label instead of their command or intent.
+  const openVikingCall = isReasoning ? null : detectOpenVikingCall(workEntry.projectedItem?.item);
   const previewText =
     isReasoning && expanded
       ? workEntry.toolLifecycleStatus === "inProgress"
         ? gt`Thinking`
         : gt`Thought`
-      : questionHeading || (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot, m));
+      : questionHeading ||
+        (openVikingCall
+          ? openVikingRowLabel(openVikingCall, gt)
+          : (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot, m)));
   const item = workEntry.projectedItem?.item;
   let labelOnly = false;
   if (item?.type === "system_notice") {
@@ -657,9 +665,13 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     showFailedIndicator &&
     (workEntrySignalsSevereFailure(workEntry) || !workLogEntryIsToolLike(workEntry));
   const entryIconName =
-    showWarningIndicator || showDestructiveRowStyle ? "circle-alert" : workEntryIconName(workEntry);
-  const entryToolIcon =
     showWarningIndicator || showDestructiveRowStyle
+      ? "circle-alert"
+      : openVikingCall
+        ? "bookmark"
+        : workEntryIconName(workEntry);
+  const entryToolIcon =
+    showWarningIndicator || showDestructiveRowStyle || openVikingCall
       ? undefined
       : (workEntry.toolIcon ?? workEntry.toolSource?.icon ?? serverIcon);
   const answerPreview =
@@ -855,7 +867,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
                   : undefined
               }
               className={cn(
-                answerPreview || mcpSignIn ? "min-w-0" : "min-w-0 flex-1",
+                answerPreview || mcpSignIn || openVikingCall ? "min-w-0" : "min-w-0 flex-1",
                 wrapLabel ? "whitespace-pre-wrap select-text! wrap-anywhere" : "truncate",
                 headingClass,
               )}
@@ -895,6 +907,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               </span>
             ) : null}
             {ompWebReadHref ? <OmpWebReadLink href={ompWebReadHref} /> : null}
+            {openVikingCall ? <OpenVikingRowDetail call={openVikingCall} /> : null}
           </p>
         </div>
       }

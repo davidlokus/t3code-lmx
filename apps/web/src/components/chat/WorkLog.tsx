@@ -39,7 +39,8 @@ export function WorkLogBlock({
 export function WorkLogList({ children }: { children: ReactNode }) {
   return (
     <GroupedRows value>
-      <div className="flex min-w-0 flex-col">{children}</div>
+      {/* fork: a hairline rail under the group header marks the expanded entries as its children. */}
+      <div className="ms-3 flex min-w-0 flex-col border-l border-border/55 ps-2.5">{children}</div>
     </GroupedRows>
   );
 }
@@ -64,6 +65,8 @@ function WorkLogLine({ icon, label, trailing, wrapLabel, ...lineProps }: RowCont
         "flex min-h-6 min-w-0 gap-1.5 text-sm leading-relaxed select-none [&_*]:select-none",
         wrapLabel ? "items-start" : "items-center",
         lineProps.role === "button" && focusRingClassName,
+        // fork: expandable rows answer hover on their header line only, not the open detail.
+        lineProps.role === "button" && "cursor-pointer transition-colors hover:bg-muted/40",
       )}
     >
       <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
@@ -88,12 +91,14 @@ function WorkLogLine({ icon, label, trailing, wrapLabel, ...lineProps }: RowCont
   );
 }
 
-function useRowClassName(interactive: boolean, focusable = interactive) {
+function useRowClassName(interactive: boolean, focusable = interactive, hover = false) {
   const grouped = use(GroupedRows);
   return cn(
     "group/timeline-row relative w-full min-w-0 rounded-md px-0.5 text-left transition-colors",
     grouped ? "py-0" : "py-0.5",
     interactive && "cursor-pointer",
+    // fork: restrained hover feedback for rows that are a single toggle.
+    interactive && hover && "hover:bg-muted/40",
     focusable && focusRingClassName,
   );
 }
@@ -105,7 +110,7 @@ export function WorkLogButton({
   wrapLabel = false,
   ...buttonProps
 }: RowContent & Omit<ComponentProps<"button">, "className" | "style" | "children">) {
-  const className = useRowClassName(true);
+  const className = useRowClassName(true, true, true);
   return (
     <button {...buttonProps} type="button" className={className}>
       <WorkLogLine icon={icon} label={label} trailing={trailing} wrapLabel={wrapLabel} />
@@ -179,10 +184,11 @@ export function WorkLogDetails({
         "cursor-auto",
         kind === "text"
           ? "ms-7 flex max-h-96 flex-col gap-3 overflow-auto px-0.5 py-1 select-text"
-          : kind === "panel"
-            ? "ms-1 mt-0.5 mb-1.5 pb-2"
+          : // fork: expanded tool cards sit on the row label's axis, not under the icon.
+            kind === "panel"
+            ? "ms-6 mt-1 mb-1.5"
             : kind === "compact-panel"
-              ? "ms-1 my-0.5"
+              ? "ms-6 my-1"
               : "ms-1 mt-1",
       )}
       onClick={(event) => event.stopPropagation()}

@@ -9932,6 +9932,7 @@
   "03c1eb603c112f47": "Ne pas envoyer",
   "653405e4ed498d9f": "Envoyer",
   "a2d36524ccd2b5fb": ["Lignes ", ["lineStart"], "–", ["lineEnd"]],
+  "c7c24d85d9a5e330": "Copier le contenu du fichier",
   "f63fb71a692af97e": "Contenu du fichier",
   "a74ff7b09cc64019": [
     [
@@ -11070,6 +11071,33 @@
   "8ecb601325fea12b": ["Ouvrir ", ["title"]],
   "bbe34284050132a0": "Ouvrir le fil créé",
   "8fb2556815ae2a75": "Ouvrir le fil du sous-agent",
+  "4bc12c50fe66121c": "Mémoire lue",
+  "5a01c43c3c896f64": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " mémoire lue"],
+        "other": [["count"], " mémoires lues"]
+      }
+    ]
+  ],
+  "d279c73f5b41d48d": ["Mémoire recherchée : « ", ["query"], " »"],
+  "0da7f2a3e3669f32": "Mémoire recherchée",
+  "9937ae50cd304be6": "Règles vérifiées",
+  "f34fa444325bda4f": "Mémoire enregistrée",
+  "e7b238278a27e2b4": "Aide OpenViking",
+  "5832c20fbfe5f4d0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " opération mémoire"],
+        "other": [["count"], " opérations mémoire"]
+      }
+    ]
+  ],
+  "5451a0d045f37c9c": ["OpenViking ", ["operation"]],
   "d75cf9ecf4f0be12": [
     {
       "t": "span",
@@ -11237,6 +11265,15 @@
   "3bc2316a45168232": ["Annotation de l’aperçu, ", ["label"]],
   "cebc83d08a9ca1ac": "La sortie n’est plus disponible.",
   "9a96cfddf03ad9f6": "Image de sortie de l’outil",
+  "bd6b8fb97a4da9a0": "Commande",
+  "35e8370183fa6cc9": "Entrée",
+  "b9eddde08dc02dbe": "Copier l’entrée",
+  "2aed78db917580a0": "Sortie",
+  "659daa565f6092db": "Copier la sortie",
+  "3e12234263d3456a": "Requête",
+  "9d470100f0299d3f": "Copier la requête",
+  "9468e0094618afa1": "Résultats",
+  "d16875490fa9fa00": "Fichiers",
   "518ab3d00c796a64": "Résultat de recherche",
   "55b936e3014e16c8": "Ouvrir le diff",
   "293a67c240bdb33b": "Terminée",
@@ -23317,7 +23354,6 @@
   "605a1123763373e5": "Assistant",
   "9f020fcd7b1fa346": "Résultat de l'outil",
   "24223e9396c38bc2": "Système",
-  "659daa565f6092db": "Copier la sortie",
   "4b7333bd81599a2b": "Impossible d'orienter le sous-agent",
   "9d709fb034e7fc62": "Message d'orientation envoyé",
   "c9a91099ea089d98": "Impossible d'annuler le sous-agent",
@@ -23524,6 +23560,53 @@
   "1d479261aae8197c": "L’attente a été interrompue avant la fin de toutes les tâches.",
   "682b517ef98e7f6c": "Aucune tâche en arrière-plan.",
   "2c81d44b5f0a6e23": "Aucun diagnostic.",
+  "c5c7581e1d3569bb": "Masqué",
+  "e889ecd4b86eec0d": ["Réduire ", ["title"]],
+  "75d04b62348c9c64": ["Développer ", ["title"]],
+  "36ae2aa74a1fd75c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " résultat"],
+        "other": [["count"], " résultats"]
+      }
+    ]
+  ],
+  "9e7e096b58a93daf": "Contexte de la tâche",
+  "8b9248e3ccbd2018": "Copier le contexte de la tâche",
+  "83e4cdd8a87ac6dc": "Opérations",
+  "b89c81e6756456f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " mémoire"],
+        "other": [["count"], " mémoires"]
+      }
+    ]
+  ],
+  "1ade92971e30d967": "Enregistré",
+  "274c00a969e6457b": "Copier la mémoire",
+  "74fb09a0519076dc": "Brut",
+  "43b9d14a506d6c32": "Mémoires",
+  "4a2b809fb0d2bf27": "Règles",
+  "c6978b8b2c7e2194": "Accusé de réception",
+  "7d655f7189f565f4": "Utilisation",
+  "be6d68c629c4a00e": "Document vide.",
+  "58a56cb3f0905132": "Afficher plus",
+  "9d7f031c73a6ec8d": "Aucune mémoire correspondante.",
+  "1b70dd5583603e05": "Aucune règle correspondante.",
+  "263e4f1356265e79": "Protocole d’application",
+  "c8082233c5fc2702": [
+    "Envoyé pour extraction en arrière-plan · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a1df405dfc856725": "Envoyé pour extraction en arrière-plan",
+  "77d1d9a93e05a3eb": "Avis du plugin (garde d’URI)",
   "bba131ca28a00551": "Brouillon",
   "6bef6b3ce8acf496": "Actif",
   "74d2131a7f964cb4": "Terminé",
@@ -23551,6 +23634,8 @@
   "d9a51425242fcd03": "Progression des tâches",
   "3165ff13ecdf5cb1": "Aucune étape pour l’instant.",
   "fb976abe5b22bbe6": "Tâches",
+  "254ec8b2a955ebd2": "L’API Presse-papiers n’est pas disponible pour copier les détails de l’outil.",
+  "7f03f97450415af9": "Impossible de copier les détails de l’outil dans le presse-papiers.",
   "d31a081b889a9bd7": "Répartition de l’utilisation",
   "203af610113afecb": "Filtrer les modèles…",
   "2eb9543d4d0ea10f": "Filtrer les projets…",

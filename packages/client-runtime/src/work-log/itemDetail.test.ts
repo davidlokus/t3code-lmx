@@ -226,6 +226,82 @@ describe("fileReadExcerpt", () => {
     ).toEqual({ path, startLine: null, lines: [] });
   });
 
+  const ompRead = (text: string, ompReadMeta: Record<string, unknown>, readPath = "README.md") => ({
+    ...toolItem({ content: [{ type: "text", text }], structuredContent: { ompRead: ompReadMeta } }),
+    toolName: "read",
+    input: { path: readPath, i: "read the readme" },
+  });
+
+  it("strips the OMP header, row prefixes and continuation footer of a truncated read", () => {
+    const note = "[Showing lines 1-3 of 992. Use :4- to continue]";
+    const item = ompRead(`[README.md#E90D]\n1:# T3 Code\n2:\n3:  indented: value\n\n${note}`, {
+      path: "README.md",
+      totalLines: 992,
+    });
+    expect(fileReadExcerpt(item)).toEqual({
+      path: "README.md",
+      startLine: 1,
+      lines: ["# T3 Code", "", "  indented: value"],
+      note,
+    });
+  });
+
+  it("strips row prefixes of an OMP git:// read without a header or footer", () => {
+    const item = ompRead(
+      "1:# Commit `c47d382`: fix\n2:\n3:- Commit: c47d382975",
+      { path: "git://commit/c47d382975", contentType: "text/markdown", totalLines: 3 },
+      "git://commit/c47d382975",
+    );
+    expect(fileReadExcerpt(item)).toEqual({
+      path: "git://commit/c47d382975",
+      startLine: null,
+      lines: ["# Commit `c47d382`: fix", "", "- Commit: c47d382975"],
+    });
+  });
+
+  it("keeps an OMP read range offset when it starts past line 1", () => {
+    const item = ompRead("[src/a.ts#AD11]\n279:const a = 1;\n280:const b = 2;", {
+      totalLines: 400,
+    });
+    expect(fileReadExcerpt(item)).toMatchObject({
+      startLine: 279,
+      lines: ["const a = 1;", "const b = 2;"],
+    });
+  });
+
+  it.each([
+    { name: "sampled rows", text: "[a.ts#C6DC]\n1:a\n…\n9:b" },
+    { name: "an unnumbered body", text: "[a.ts#C6DC]\nplain text\nmore" },
+    { name: "a skipped row", text: "1:a\n3:c" },
+  ])("leaves OMP output with $name unstripped", ({ text }) => {
+    const excerpt = fileReadExcerpt(ompRead(text, {}, "a.ts"));
+    expect(excerpt?.lines.join("\n")).toContain(text.split("\n").at(-1));
+    expect(excerpt?.startLine ?? null).toBeNull();
+  });
+
+  it("strips row prefixes of a historical OMP git:// read without structuredContent.ompRead", () => {
+    const item = {
+      ...toolItem("1:# Commit `c47d382`: fix\n2:\n3:- Commit: c47d382975"),
+      toolName: "read",
+      input: { path: "git://commit/c47d382975" },
+      nativeItemRef: {
+        driver: ProviderDriverKind.make("omp"),
+        nativeId: "read-1",
+        strength: "strong" as const,
+      },
+    };
+    expect(fileReadExcerpt(item)).toEqual({
+      path: "git://commit/c47d382975",
+      startLine: null,
+      lines: ["# Commit `c47d382`: fix", "", "- Commit: c47d382975"],
+    });
+  });
+
+  it("does not strip numbered-looking rows of a non-OMP plain read", () => {
+    const item = { ...toolItem("1:a\n2:b"), toolName: "read", input: { path } };
+    expect(fileReadExcerpt(item)).toEqual({ path, startLine: null, lines: ["1:a", "2:b"] });
+  });
+
   it.each([
     `Read file ${path}, lines 21-23\n21: first\n23: third`,
     `Read file ${path}, lines 21-22\n21: first\n22: second\nOutput truncated`,

@@ -62,6 +62,13 @@ const MEMORY_TOOLS: ReadonlySet<string> = new Set([
 
 const MAX_INTENT_LENGTH = 120;
 
+// OpenViking memory tools: the OMP shell bridge (openviking_find), MCP-qualified names
+// (mcp__openviking__find, mcp__openviking-memory__find) and server.tool forms (openviking-memory.find).
+const OPENVIKING_TOOL_NAME =
+  /^(?:openviking_[a-z][a-z0-9_]*|mcp__openviking[a-z0-9_-]*?__[a-z][a-z0-9_]*|openviking[a-z0-9_-]*[:/.][a-z][a-z0-9_]*)$/iu;
+const OPENVIKING_SHELL_OP = /^openviking_[a-z][a-z0-9_]*$/iu;
+const MAX_SHELL_COMMAND_LENGTH = 100_000;
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -132,6 +139,97 @@ function readsDirectory(output: unknown): boolean {
   return asRecord(structured?.ompRead)?.isDirectory === true;
 }
 
+/** True for an OpenViking memory tool name in any of its bridge, MCP or server.tool spellings. */
+export function isOpenVikingToolName(toolName: string | null | undefined): boolean {
+  const name = toolName?.trim();
+  return name !== undefined && OPENVIKING_TOOL_NAME.test(name);
+}
+
+/** One `openviking_*` bridge call of a shell command, with its arguments unquoted. */
+export interface OpenVikingShellCall {
+  readonly tool: string;
+  readonly words: ReadonlyArray<string>;
+}
+
+/**
+ * The calls of a shell command made only of OpenViking bridge calls joined by `;`, `&&`, `||` or
+ * newlines. Null when any other command, pipe, redirect, background job or substitution appears:
+ * OMP's details.toolCommands lists bridge calls only, never plain shell commands.
+ */
+export function parseOpenVikingShellCommand(
+  command: string | null | undefined,
+): ReadonlyArray<OpenVikingShellCall> | null {
+  if (typeof command !== "string" || command.length > MAX_SHELL_COMMAND_LENGTH) return null;
+  const calls: OpenVikingShellCall[] = [];
+  let words: string[] = [];
+  let word = "";
+  let inWord = false;
+  let quote: "'" | '"' | null = null;
+  const endWord = () => {
+    if (inWord) words.push(word);
+    word = "";
+    inWord = false;
+  };
+  const endCall = (): boolean => {
+    endWord();
+    const [tool, ...rest] = words;
+    words = [];
+    if (tool === undefined) return true;
+    if (!OPENVIKING_SHELL_OP.test(tool)) return false;
+    calls.push({ tool: tool.toLowerCase(), words: rest });
+    return true;
+  };
+  for (let index = 0; index < command.length; index += 1) {
+    const char = command[index]!;
+    const next = command[index + 1];
+    if (quote === "'") {
+      if (char === "'") quote = null;
+      else word += char;
+      continue;
+    }
+    if (char === "`" || (char === "$" && next === "(")) return null;
+    if (quote === '"') {
+      if (char === '"') quote = null;
+      else if (char === "\\" && next !== undefined && '"\\$`'.includes(next)) {
+        word += next;
+        index += 1;
+      } else word += char;
+      continue;
+    }
+    if (char === "\\") {
+      if (next !== undefined && next !== "\n") {
+        word += next;
+        inWord = true;
+      }
+      index += 1;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      inWord = true;
+      continue;
+    }
+    if ((char === "&" && next === "&") || (char === "|" && next === "|")) {
+      if (!endCall()) return null;
+      index += 1;
+      continue;
+    }
+    if (char === ";" || char === "\n" || char === "\r") {
+      if (!endCall()) return null;
+      continue;
+    }
+    if ("|&<>()".includes(char)) return null;
+    if (char === " " || char === "\t") {
+      endWord();
+      continue;
+    }
+    word += char;
+    inWord = true;
+  }
+  if (quote !== null || !endCall()) return null;
+  return calls.length > 0 ? calls : null;
+}
+
 /** Classifies an OMP tool call that is not a plain file read, or null for everything else. */
 export function classifyOmpSpecialTool(
   toolName: string | null | undefined,
@@ -143,7 +241,7 @@ export function classifyOmpSpecialTool(
   if (name === "eval") return "code-eval";
   if (name === "wait") return "bg-wait";
   if (name === "lsp_diagnostics") return "diagnostics";
-  if (MEMORY_TOOLS.has(name)) return "memory";
+  if (MEMORY_TOOLS.has(name) || isOpenVikingToolName(name)) return "memory";
   if (name === "read" && readsDirectory(output)) return "dir-read";
   return input === undefined ? null : null;
 }

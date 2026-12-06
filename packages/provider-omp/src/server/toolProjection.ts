@@ -1,3 +1,4 @@
+import { parseOpenVikingShellCommand } from "@t3tools/shared/ompUri";
 import {
   piRecordField as recordField,
   piRecordNumber as recordNumber,
@@ -17,6 +18,11 @@ const MAX_DIAGNOSTIC_CHARS = 500;
 const MAX_EVAL_CELLS = 20;
 const MAX_EVAL_CELL_CHARS = 2_000;
 const MAX_WAIT_JOBS = 20;
+const MAX_OPENVIKING_OPS = 20;
+const MAX_OPENVIKING_ARG_CHARS = 4_000;
+const MAX_OPENVIKING_ARG_ITEMS = 50;
+const MAX_OPENVIKING_ARG_DEPTH = 4;
+const MAX_OPENVIKING_COMMAND_CHARS = 16_000;
 
 /** What the protocol layer already knows when a tool call ends. */
 export interface OmpToolEndContext {
@@ -314,6 +320,55 @@ function skillMetadata(args: unknown, details: unknown): PiRpcRecord {
   };
 }
 
+/** A bounded, JSON-safe copy of an OpenViking op's structured arguments. */
+function boundedOpenVikingArg(value: unknown, depth = 0): unknown {
+  if (typeof value === "string") return truncate(value, MAX_OPENVIKING_ARG_CHARS);
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value === "boolean" || value === null) return value;
+  if (depth >= MAX_OPENVIKING_ARG_DEPTH) return undefined;
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, MAX_OPENVIKING_ARG_ITEMS)
+      .map((entry) => boundedOpenVikingArg(entry, depth + 1))
+      .filter((entry) => entry !== undefined);
+  }
+  if (typeof value !== "object") return undefined;
+  const bounded: PiRpcRecord = {};
+  for (const [key, entry] of Object.entries(value).slice(0, MAX_OPENVIKING_ARG_ITEMS)) {
+    const next = boundedOpenVikingArg(entry, depth + 1);
+    if (next !== undefined) bounded[key] = next;
+  }
+  return bounded;
+}
+
+/**
+ * The OpenViking ops of a bash call whose command is nothing but `openviking_*` bridge calls.
+ * `details.toolCommands` lists bridge calls only, so the command itself must also be checked.
+ */
+function openVikingBashOps(args: unknown, details: unknown): ReadonlyArray<PiRpcRecord> | null {
+  const toolCommands = recordField(details, "toolCommands");
+  if (!Array.isArray(toolCommands) || toolCommands.length === 0) return null;
+  if (parseOpenVikingShellCommand(recordString(args, "command")) === null) return null;
+  const ops: PiRpcRecord[] = [];
+  for (const entry of toolCommands) {
+    const tool = nonEmpty(recordString(entry, "tool"));
+    if (tool === undefined || !/^openviking_[a-z][a-z0-9_]*$/i.test(tool)) return null;
+    if (ops.length >= MAX_OPENVIKING_OPS) continue;
+    const mode = nonEmpty(recordString(entry, "mode"));
+    const exitCode = recordNumber(entry, "exitCode");
+    const opArgs = recordField(entry, "args");
+    ops.push({
+      tool: tool.toLowerCase(),
+      ...(mode === undefined ? {} : { mode: truncate(mode, 32) }),
+      ...(exitCode === undefined || !Number.isSafeInteger(exitCode) ? {} : { exitCode }),
+      ...(opArgs === null || typeof opArgs !== "object" || Array.isArray(opArgs)
+        ? {}
+        : { args: boundedOpenVikingArg(opArgs) }),
+    });
+  }
+  return ops;
+}
+
 /**
  * Projects omp's native tool payloads onto the generic `t3.*` frames the Pi adapter consumes.
  * Every omp-specific tool name and payload shape stops here.
@@ -553,6 +608,44 @@ export class OmpToolProjector {
     }
 
     if (toolName === "bash") {
+      // fork: a bash call made only of OpenViking bridge calls is a memory tool, not a command.
+      const openVikingOps = phase === "end" ? openVikingBashOps(args, details) : null;
+      if (openVikingOps !== null) {
+        const tools = [...new Set(openVikingOps.map((op) => recordString(op, "tool") ?? ""))];
+        const openVikingTool = tools.length === 1 ? tools[0]! : "openviking_batch";
+        const command = recordString(args, "command") ?? "";
+        const exitCode = recordNumber(details, "exitCode");
+        frames.push({
+          ...base,
+          item: {
+            kind: "dynamic_tool",
+            title: intent === undefined ? openVikingTool : singleLine(intent),
+            toolName: openVikingTool,
+            input: {
+              command: truncate(command, MAX_OPENVIKING_COMMAND_CHARS),
+              ops: openVikingOps,
+              ...(intent === undefined ? {} : { i: singleLine(intent) }),
+            },
+            ...(result === undefined
+              ? {}
+              : {
+                  output: structuredOutput(
+                    outputText,
+                    {
+                      openviking: {
+                        ops: openVikingOps,
+                        ...(exitCode === undefined || !Number.isSafeInteger(exitCode)
+                          ? {}
+                          : { exitCode }),
+                      },
+                    },
+                    result,
+                  ),
+                }),
+          },
+        });
+        return { frames, suppressRaw: true };
+      }
       // A bare bash call keeps its native frame so existing replays stay byte-identical.
       if (intent === undefined && recordField(args, "async") === undefined) return PASS_THROUGH;
       const exitCode = recordNumber(details, "exitCode");

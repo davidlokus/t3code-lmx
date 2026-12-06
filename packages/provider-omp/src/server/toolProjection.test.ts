@@ -371,6 +371,154 @@ describe("OmpToolProjector metadata", () => {
   });
 });
 
+describe("OmpToolProjector OpenViking bash bridge", () => {
+  const readOp = {
+    tool: "openviking_read",
+    mode: "execute",
+    exitCode: 0,
+    args: { uris: ["viking://user/u/memories/preferences/a.md"] },
+    tier: "exec",
+    inner: { tool: "read", truncated: false },
+  };
+  const findOp = {
+    tool: "openviking_find",
+    mode: "execute",
+    exitCode: 0,
+    args: { query: "hud prefs", target_uri: "viking://~/memories/experiences", limit: 3 },
+    tier: "exec",
+    inner: { tool: "find", truncated: false },
+  };
+  const bashResult = (text: string, toolCommands: unknown) => ({
+    content: [{ type: "text", text }],
+    details: { wallTimeMs: 12, timeoutSeconds: 15, toolCommands, trace: { v: 1 } },
+  });
+
+  it("projects a pure OpenViking read as a structured dynamic tool", () => {
+    const command = "openviking_read --uris 'viking://user/u/memories/preferences/a.md'";
+    const projector = new OmpToolProjector();
+    const projection = projector.onToolEnd(
+      end(
+        "bash",
+        bashResult("=== viking://user/u/memories/preferences/a.md ===\n- pref", [readOp]),
+        {
+          args: { command, i: "Recall preferences", timeout: 15 },
+        },
+      ),
+    );
+    expect(projection.suppressRaw).toBe(true);
+    const item = itemOf(projection.frames[0]!);
+    expect(item).toEqual({
+      kind: "dynamic_tool",
+      title: "Recall preferences",
+      toolName: "openviking_read",
+      input: {
+        command,
+        i: "Recall preferences",
+        ops: [
+          {
+            tool: "openviking_read",
+            mode: "execute",
+            exitCode: 0,
+            args: { uris: ["viking://user/u/memories/preferences/a.md"] },
+          },
+        ],
+      },
+      output: {
+        content: [
+          { type: "text", text: "=== viking://user/u/memories/preferences/a.md ===\n- pref" },
+        ],
+        structuredContent: {
+          openviking: {
+            ops: [
+              {
+                tool: "openviking_read",
+                mode: "execute",
+                exitCode: 0,
+                args: { uris: ["viking://user/u/memories/preferences/a.md"] },
+              },
+            ],
+          },
+        },
+      },
+    });
+  });
+
+  it("names a multi-tool call openviking_batch and keeps help ops without args", () => {
+    const projector = new OmpToolProjector();
+    const { frames } = projector.onToolEnd(
+      end(
+        "bash",
+        bashResult("No matching context found.\nopenviking_read — Read viking:// files.", [
+          findOp,
+          { tool: "openviking_read", mode: "help", exitCode: 0 },
+        ]),
+        { args: { command: "openviking_find 'hud prefs' --limit 3; openviking_read --help" } },
+      ),
+    );
+    const item = itemOf(frames[0]!);
+    expect(item["toolName"]).toBe("openviking_batch");
+    expect(item["title"]).toBe("openviking_batch");
+    const ops = (item["input"] as PiRpcRecord)["ops"] as ReadonlyArray<PiRpcRecord>;
+    expect(ops.map((op) => [op["tool"], op["mode"], op["args"] !== undefined])).toEqual([
+      ["openviking_find", "execute", true],
+      ["openviking_read", "help", false],
+    ]);
+  });
+
+  it.each([
+    {
+      name: "plain shell beside a bridge call",
+      command: "command -v vp; openviking_session_history --help",
+      toolCommands: [{ tool: "openviking_session_history", mode: "help", exitCode: 0 }],
+    },
+    {
+      name: "a chained git command",
+      command: "openviking_find q && git status",
+      toolCommands: [findOp],
+    },
+    {
+      name: "a non-OpenViking bridged tool",
+      command: "openviking_find q; mcp__context7_query_docs x",
+      toolCommands: [findOp, { tool: "mcp__context7_query_docs", mode: "execute", exitCode: 0 }],
+    },
+    { name: "no bridged tool commands", command: "openviking_find q", toolCommands: [] },
+    { name: "missing tool commands", command: "openviking_find q", toolCommands: undefined },
+  ])("keeps $name on the existing bash path", ({ command, toolCommands }) => {
+    const projector = new OmpToolProjector();
+    expect(
+      projector.onToolEnd(end("bash", bashResult("out", toolCommands), { args: { command } })),
+    ).toEqual({ frames: [], suppressRaw: false });
+    const intentFrames = projector.onToolEnd(
+      end("bash", bashResult("out", toolCommands), { args: { command, i: "look" } }),
+    ).frames;
+    expect(itemOf(intentFrames[0]!)["kind"]).toBe("command_execution");
+  });
+
+  it("keeps the command_execution start frame and bounds long op arguments", () => {
+    const projector = new OmpToolProjector();
+    const command = "openviking_remember -j '{}'";
+    const start0 = projector.onToolStart(start("bash", { command, i: "Save lesson" }));
+    expect(itemOf(start0.frames[0]!)["kind"]).toBe("command_execution");
+    const { frames } = projector.onToolEnd(
+      end(
+        "bash",
+        bashResult("Submitted 1 message(s) for memory extraction (session s, task_id=t).", [
+          {
+            tool: "openviking_remember",
+            mode: "execute",
+            exitCode: 0,
+            args: { messages: [{ role: "assistant", content: "x".repeat(5_000) }] },
+          },
+        ]),
+        { args: { command, i: "Save lesson" } },
+      ),
+    );
+    const op = ((itemOf(frames[0]!)["input"] as PiRpcRecord)["ops"] as PiRpcRecord[])[0]!;
+    const message = ((op["args"] as PiRpcRecord)["messages"] as PiRpcRecord[])[0]!;
+    expect((message["content"] as string).length).toBe(4_000);
+  });
+});
+
 describe("OmpToolProjector redundant shell suppression", () => {
   it("defers todo starts and keeps task and ask starts", () => {
     const projector = new OmpToolProjector();

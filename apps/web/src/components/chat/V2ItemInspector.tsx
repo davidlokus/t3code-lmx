@@ -20,6 +20,7 @@ import {
 import { translateForkNotice } from "@t3tools/client-runtime/work-log/presentation";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { ExternalLinkIcon } from "lucide-react";
+import { Badge } from "../ui/badge";
 import { memo, type ReactNode, Suspense, use } from "react";
 
 import { canOpenLinksInApp, resolveLinkTarget } from "../../browser/browserLinkTarget";
@@ -60,6 +61,13 @@ import {
   OmpEvalNotebookCard,
   OmpWaitJobsCard,
 } from "~/fork/timeline/OmpToolCards";
+import {
+  ToolDetailCard,
+  ToolDetailSection,
+  ToolKeyValueArgs,
+} from "~/fork/timeline/ToolDetailCard";
+import { detectOpenVikingCall } from "~/fork/timeline/openvikingPayloads";
+import { OpenVikingToolCard } from "~/fork/timeline/OpenVikingToolCard";
 
 interface V2ItemInspectorProps {
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
@@ -309,49 +317,141 @@ function WebSearchResultLink(props: {
   );
 }
 
+function ExitCodeBadge({ exitCode }: { readonly exitCode: number | undefined }) {
+  return exitCode !== undefined && exitCode !== 0 ? (
+    <Badge size="sm" variant="error">
+      <T>
+        exit <Var>{exitCode}</Var>
+      </T>
+    </Badge>
+  ) : null;
+}
+
+function toolInputCopyText(input: unknown): string | null {
+  if (input === undefined || input === null) return null;
+  return typeof input === "string" ? input : (JSON.stringify(input, null, 2) ?? null);
+}
+
+// fork: command and tool calls render as one segmented card (tool-call-ui-polish).
 function ToolCallBody(
   props: ToolOutputState & {
     readonly command?: string;
     readonly args?: unknown;
     readonly tool?: Extract<OrchestrationV2TurnItem, { type: "dynamic_tool" }>;
     readonly exitCode?: number | undefined;
-    /** Replaces fetched output. */
+    readonly failed?: boolean;
+    /** Replaces fetched output and owns its own scroller. */
     readonly outputSlot?: ReactNode;
   },
 ) {
+  const gt = useGT();
   const call = toolCallLines({ command: props.command, args: props.args });
+  const failed = props.failed === true || (props.exitCode !== undefined && props.exitCode !== 0);
+  const showsOutput =
+    props.outputSlot !== undefined ||
+    Boolean(props.output) ||
+    props.pending ||
+    props.error !== null ||
+    props.empty ||
+    props.images.length > 0 ||
+    (props.exitCode !== undefined && props.exitCode !== 0);
   return (
-    <div className={cn("space-y-1.5", monoClassName)}>
-      <ToolOutputImages {...props} />
-      {call.command ? <ShellCommandBlock command={call.command} /> : null}
+    <ToolDetailCard failed={failed} className={monoClassName}>
+      {call.command ? (
+        <ToolDetailSection
+          label={gt({ context: "tool call section heading" })`Command`}
+          copyText={props.command}
+          copyLabel={gt`Copy command`}
+          scroll="input"
+        >
+          <ShellCommandBlock command={call.command} />
+        </ToolDetailSection>
+      ) : null}
       {call.args ? (
-        <div className="text-foreground/85">
-          {call.args.map((argument) => {
-            const { key, text, inlineJson } = argument;
-            const language = toolArgumentLanguage(argument, props.tool);
-            return (
-              <div key={key}>
-                <span className="text-muted-foreground">{key} </span>
-                {language ? (
-                  <StructuredValue value={text} language={language} inline={inlineJson} />
+        <ToolDetailSection
+          label={gt({ context: "tool call section heading" })`Input`}
+          copyText={toolInputCopyText(props.args)}
+          copyLabel={gt`Copy input`}
+          scroll="input"
+        >
+          <ToolKeyValueArgs
+            rows={call.args.map((argument) => {
+              const language = toolArgumentLanguage(argument, props.tool);
+              return {
+                key: argument.key,
+                value: language ? (
+                  <StructuredValue
+                    value={argument.text}
+                    language={language}
+                    inline={argument.inlineJson}
+                  />
                 ) : (
-                  text
-                )}
-              </div>
-            );
-          })}
-        </div>
+                  argument.text
+                ),
+              };
+            })}
+          />
+        </ToolDetailSection>
       ) : null}
-      {call.argsText ? <StructuredValue value={call.argsText} highlightJson /> : null}
-      {props.outputSlot ?? <ToolOutput {...props} />}
-      {props.exitCode !== undefined && props.exitCode !== 0 ? (
-        <div className="text-destructive">
-          <T>
-            exit <Var>{props.exitCode}</Var>
-          </T>
-        </div>
+      {call.argsText ? (
+        <ToolDetailSection
+          label={gt({ context: "tool call section heading" })`Input`}
+          copyText={call.argsText}
+          copyLabel={gt`Copy input`}
+          scroll="input"
+        >
+          <StructuredValue value={call.argsText} highlightJson />
+        </ToolDetailSection>
       ) : null}
-    </div>
+      {showsOutput ? (
+        <ToolDetailSection
+          label={gt({ context: "tool call section heading" })`Output`}
+          meta={<ExitCodeBadge exitCode={props.exitCode} />}
+          copyText={props.outputSlot === undefined ? props.output : null}
+          copyLabel={gt`Copy output`}
+          failed={failed}
+          scroll="none"
+          className="space-y-1.5"
+        >
+          <ToolOutputImages {...props} />
+          {props.outputSlot ?? <ToolOutput {...props} />}
+        </ToolDetailSection>
+      ) : null}
+    </ToolDetailCard>
+  );
+}
+
+function SearchDetailCard(props: {
+  readonly query: string | null;
+  readonly results: ReactNode;
+  readonly failed: boolean;
+  /** File search results own their scroller and frame. */
+  readonly resultsOwnScroll: boolean;
+}) {
+  const gt = useGT();
+  if (props.query === null && props.results === null) return null;
+  return (
+    <ToolDetailCard failed={props.failed}>
+      {props.query !== null ? (
+        <ToolDetailSection
+          label={gt({ context: "tool call section heading" })`Query`}
+          copyText={props.query}
+          copyLabel={gt`Copy query`}
+          scroll="input"
+        >
+          <div className={cn("text-foreground/85", monoClassName)}>{props.query}</div>
+        </ToolDetailSection>
+      ) : null}
+      {props.results !== null ? (
+        <ToolDetailSection
+          label={gt({ context: "tool call section heading" })`Results`}
+          failed={props.failed}
+          scroll={props.resultsOwnScroll ? "none" : "output"}
+        >
+          {props.results}
+        </ToolDetailSection>
+      ) : null}
+    </ToolDetailCard>
   );
 }
 
@@ -384,6 +484,16 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
   const ompDiagnostics =
     item.type === "dynamic_tool" ? extractOmpDiagnosticsMeta(item.output) : null;
   const hasOmpCard = ompEval !== null || ompWait !== null || ompDiagnostics !== null;
+  // fork: OpenViking memory calls (OMP bridge, MCP or historical shell) get their own card.
+  const openViking = detectOpenVikingCall(item);
+  const commandOutputPanel = streamsOutput ? (
+    <CommandOutputPanel
+      environmentId={props.environmentId}
+      threadId={props.projectedItem.sourceThreadId}
+      itemId={props.projectedItem.sourceItemId}
+      source={props.source?.commandOutput}
+    />
+  ) : undefined;
   return (
     <div className="space-y-2 text-xs" data-v2-item-inspector={item.type}>
       {item.type === "reasoning" && item.text ? (
@@ -401,43 +511,46 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
         </ReasoningTraceRail>
       ) : null}
 
-      {item.type === "command_execution" ? (
+      {item.type === "command_execution" && openViking ? (
+        <OpenVikingToolCard
+          call={openViking}
+          output={outputState.output}
+          outputPending={outputState.pending}
+          streamsOutput={streamsOutput}
+          environmentId={props.environmentId}
+          threadId={props.projectedItem.sourceThreadId}
+          itemId={props.projectedItem.sourceItemId}
+          commandOutputSource={props.source?.commandOutput}
+          cwd={props.cwd}
+          rawView={
+            <ToolCallBody
+              command={item.input}
+              exitCode={item.exitCode}
+              failed={item.status === "failed"}
+              {...outputState}
+              onImageExpand={props.onImageExpand}
+              outputSlot={commandOutputPanel}
+            />
+          }
+        />
+      ) : item.type === "command_execution" ? (
         <ToolCallBody
           command={item.input}
           exitCode={item.exitCode}
+          failed={item.status === "failed"}
           {...outputState}
           onImageExpand={props.onImageExpand}
-          outputSlot={
-            streamsOutput ? (
-              <CommandOutputPanel
-                environmentId={props.environmentId}
-                threadId={props.projectedItem.sourceThreadId}
-                itemId={props.projectedItem.sourceItemId}
-                source={props.source?.commandOutput}
-              />
-            ) : undefined
-          }
+          outputSlot={commandOutputPanel}
         />
       ) : null}
 
       {item.type === "file_change" && filePaths ? (
-        <div className="space-y-1">
-          {filePaths.lines.length > 0 ? (
-            <ul className={cn("space-y-1 text-foreground", monoClassName)}>
-              {filePaths.lines.map(({ key, text }) => (
-                <li key={key}>{text}</li>
-              ))}
-            </ul>
-          ) : null}
-          {filePaths.filePath ? (
-            <div className={cn("wrap-anywhere text-foreground", monoClassName)}>
-              {filePaths.filePath}
-            </div>
-          ) : null}
-          {showFileChangeCounts || props.onOpenToolDiff ? (
-            <div className="flex items-center gap-2">
-              {showFileChangeCounts ? (
-                <span>
+        <ToolDetailCard failed={item.status === "failed"}>
+          <ToolDetailSection
+            label={gt({ context: "tool call section heading" })`Files`}
+            meta={
+              showFileChangeCounts ? (
+                <span className="font-mono text-2xs tabular-nums normal-case">
                   <span className="text-diff-addition">
                     +{formatDiffCount(item.additions ?? 0)}
                   </span>{" "}
@@ -445,10 +558,12 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
                     -{formatDiffCount(item.deletions ?? 0)}
                   </span>
                 </span>
-              ) : null}
-              {props.onOpenToolDiff ? (
+              ) : null
+            }
+            actions={
+              props.onOpenToolDiff ? (
                 <Button
-                  size="xs"
+                  size="micro"
                   variant="outline"
                   onClick={() =>
                     props.onOpenToolDiff?.({
@@ -460,61 +575,96 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
                 >
                   <T>Open diff</T>
                 </Button>
-              ) : null}
-            </div>
-          ) : null}
+              ) : null
+            }
+            scroll="input"
+          >
+            {filePaths.lines.length > 0 || filePaths.filePath ? (
+              <div className="space-y-1">
+                {filePaths.lines.length > 0 ? (
+                  <ul className={cn("space-y-1 text-foreground", monoClassName)}>
+                    {filePaths.lines.map(({ key, text }) => (
+                      <li key={key}>{text}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                {filePaths.filePath ? (
+                  <div className={cn("wrap-anywhere text-foreground", monoClassName)}>
+                    {filePaths.filePath}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </ToolDetailSection>
           {item.status === "failed" && item.diffStr?.trim() ? (
-            <StructuredValue value={item.diffStr} />
+            <ToolDetailSection
+              label={gt({ context: "tool call section heading" })`Output`}
+              copyText={item.diffStr}
+              copyLabel={gt`Copy output`}
+              failed
+              scroll="none"
+            >
+              <StructuredValue value={item.diffStr} />
+            </ToolDetailSection>
           ) : null}
-        </div>
+        </ToolDetailCard>
       ) : null}
 
-      {item.type === "file_search" && fileSearchInspectorShowsPattern(item) ? (
-        <div className={cn("text-foreground/85", monoClassName)}>{item.pattern}</div>
-      ) : null}
-
-      {item.type === "web_search" && item.patterns?.length ? (
-        <div className={cn("text-foreground/85", monoClassName)}>{item.patterns.join("\n")}</div>
-      ) : null}
-
-      {fileSearchFailure ? (
-        <pre className={cn("max-h-80 overflow-auto text-destructive", monoClassName)}>
-          {fileSearchFailure}
-        </pre>
-      ) : item.type === "file_search" && item.results?.length ? (
-        <FileSearchResults
-          pattern={item.pattern}
-          results={item.results}
-          workspaceRoot={props.workspaceRoot}
+      {item.type === "file_search" || item.type === "web_search" ? (
+        <SearchDetailCard
+          query={
+            item.type === "file_search"
+              ? fileSearchInspectorShowsPattern(item)
+                ? (item.pattern ?? null)
+                : null
+              : item.patterns?.length
+                ? item.patterns.join("\n")
+                : null
+          }
+          failed={fileSearchFailure !== null}
+          resultsOwnScroll={item.type === "file_search" || fileSearchFailure !== null}
+          results={
+            fileSearchFailure ? (
+              <pre className={cn("max-h-80 overflow-auto text-destructive", monoClassName)}>
+                {fileSearchFailure}
+              </pre>
+            ) : item.type === "file_search" && item.results?.length ? (
+              <FileSearchResults
+                pattern={item.pattern}
+                results={item.results}
+                workspaceRoot={props.workspaceRoot}
+              />
+            ) : item.type === "web_search" && item.results?.length ? (
+              <ul className="space-y-1.5">
+                {item.results.map((result) => {
+                  const safeHref = resolveExternalWebLinkHref(result.url);
+                  return (
+                    <li key={JSON.stringify(result)}>
+                      {safeHref ? (
+                        <WebSearchResultLink
+                          href={safeHref}
+                          threadRef={{
+                            environmentId: props.environmentId,
+                            threadId: props.projectedItem.sourceThreadId,
+                          }}
+                        >
+                          {result.title ?? result.url}
+                        </WebSearchResultLink>
+                      ) : (
+                        <p className="font-medium text-foreground">
+                          {result.title ?? result.url ?? gt`Search result`}
+                        </p>
+                      )}
+                      {result.snippet ? (
+                        <p className="text-muted-foreground">{result.snippet}</p>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null
+          }
         />
-      ) : null}
-
-      {item.type === "web_search" && item.results?.length ? (
-        <ul className="space-y-1.5">
-          {item.results.map((result) => {
-            const safeHref = resolveExternalWebLinkHref(result.url);
-            return (
-              <li key={JSON.stringify(result)}>
-                {safeHref ? (
-                  <WebSearchResultLink
-                    href={safeHref}
-                    threadRef={{
-                      environmentId: props.environmentId,
-                      threadId: props.projectedItem.sourceThreadId,
-                    }}
-                  >
-                    {result.title ?? result.url}
-                  </WebSearchResultLink>
-                ) : (
-                  <p className="font-medium text-foreground">
-                    {result.title ?? result.url ?? gt`Search result`}
-                  </p>
-                )}
-                {result.snippet ? <p className="text-muted-foreground">{result.snippet}</p> : null}
-              </li>
-            );
-          })}
-        </ul>
       ) : null}
 
       {item.type === "dynamic_tool" ? (
@@ -527,10 +677,27 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
           ) : null}
           {ompWait ? <OmpWaitJobsCard meta={ompWait} /> : null}
           {ompDiagnostics ? <OmpDiagnosticsCard meta={ompDiagnostics} /> : null}
-          {hasOmpCard ? null : (
+          {hasOmpCard ? null : openViking ? (
+            <OpenVikingToolCard
+              call={openViking}
+              output={outputState.output}
+              outputPending={outputState.pending}
+              cwd={props.cwd}
+              rawView={
+                <ToolCallBody
+                  tool={item}
+                  args={item.input}
+                  failed={item.status === "failed"}
+                  {...outputState}
+                  onImageExpand={props.onImageExpand}
+                />
+              }
+            />
+          ) : (
             <ToolCallBody
               tool={item}
               args={item.input}
+              failed={item.status === "failed"}
               {...outputState}
               onImageExpand={props.onImageExpand}
             />
