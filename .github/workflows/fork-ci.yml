@@ -43,6 +43,7 @@ jobs:
             /fork/scripts/audit-workflows.mjs
             /fork/scripts/check-pr-body.mjs
             /apps/*/package.json
+            /apps/mobile-nitro/Modules/*/package.json
             /evals/package.json
             /infra/*/package.json
             /oxlint-plugin-t3code/package.json
