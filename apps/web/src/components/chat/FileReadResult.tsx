@@ -5,6 +5,8 @@ import { memo } from "react";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import { cn } from "../../lib/utils";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+// fork:
+import { ToolCopyButton } from "~/fork/timeline/ToolDetailCard";
 import {
   FileToolResultPath,
   fileToolResultFrameClassName,
@@ -76,7 +78,7 @@ export function FileReadResult({
   const chunkCount = Math.ceil(excerpt.lines.length / chunkSize);
   return (
     <section className={cn(fileToolResultFrameClassName, fileToolResultTextClassName)}>
-      <div className="flex min-w-0 items-baseline justify-between gap-2 border-b border-border/60 px-2.5 py-1.5">
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border/55 bg-muted/25 px-2.5 py-1">
         <SharedTooltipTrigger
           render={<span className="min-w-0" />}
           label={excerpt.path}
@@ -87,12 +89,16 @@ export function FileReadResult({
             keepFileName
           />
         </SharedTooltipTrigger>
-        {lineStart !== null && lineEnd !== null ? (
-          <span className="shrink-0 text-muted-foreground tabular-nums">
-            <span aria-hidden>{`L${lineStart}-${lineEnd}`}</span>
-            <span className="sr-only">{gt`Lines ${{ lineStart }}–${{ lineEnd }}`}</span>
-          </span>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {lineStart !== null && lineEnd !== null ? (
+            <span className="shrink-0 text-muted-foreground tabular-nums">
+              <span aria-hidden>{`L${lineStart}-${lineEnd}`}</span>
+              <span className="sr-only">{gt`Lines ${{ lineStart }}–${{ lineEnd }}`}</span>
+            </span>
+          ) : null}
+          {/* fork: copies the file text without its line-number gutter. */}
+          <ToolCopyButton text={excerpt.lines.join("\n")} label={gt`Copy file contents`} />
+        </div>
       </div>
       <div
         ref={attachViewport}
@@ -115,7 +121,7 @@ export function FileReadResult({
         </div>
       </div>
       {excerpt.note ? (
-        <p className="wrap-anywhere whitespace-pre-wrap border-t border-border/60 px-2.5 py-1.5 text-muted-foreground">
+        <p className="wrap-anywhere whitespace-pre-wrap border-t border-border/55 px-2.5 py-1.5 text-muted-foreground">
           {excerpt.note}
         </p>
       ) : null}

@@ -64,6 +64,9 @@ describe("dynamicToolTitle for OMP tools", () => {
     ]) {
       expect(dynamicToolTitle(name, {})).toBe("Updated memory");
     }
+    // OpenViking groups under memory but keeps its own title instead of "Updated memory".
+    expect(dynamicToolTitle("openviking_find", { i: "recall prefs" })).toBeUndefined();
+    expect(dynamicToolTitle("mcp__openviking__read", {})).toBeUndefined();
     expect(dynamicToolTitle("lsp_diagnostics", {})).toBe("Checked diagnostics");
   });
 

@@ -9707,6 +9707,7 @@
   "03c1eb603c112f47": "Don't send",
   "653405e4ed498d9f": "Send",
   "a2d36524ccd2b5fb": ["Lines ", ["lineStart"], "–", ["lineEnd"]],
+  "c7c24d85d9a5e330": "Copy file contents",
   "f63fb71a692af97e": "File contents",
   "a74ff7b09cc64019": [
     [
@@ -10832,6 +10833,33 @@
   "8ecb601325fea12b": ["Open ", ["title"]],
   "bbe34284050132a0": "Open created thread",
   "8fb2556815ae2a75": "Open subagent thread",
+  "4bc12c50fe66121c": "Read memory",
+  "5a01c43c3c896f64": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Read ", ["count"], " memory"],
+        "other": ["Read ", ["count"], " memories"]
+      }
+    ]
+  ],
+  "d279c73f5b41d48d": ["Searched memory “", ["query"], "”"],
+  "0da7f2a3e3669f32": "Searched memory",
+  "9937ae50cd304be6": "Checked rules",
+  "f34fa444325bda4f": "Saved memory",
+  "e7b238278a27e2b4": "OpenViking help",
+  "5832c20fbfe5f4d0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " memory operation"],
+        "other": [["count"], " memory operations"]
+      }
+    ]
+  ],
+  "5451a0d045f37c9c": ["OpenViking ", ["operation"]],
   "d75cf9ecf4f0be12": [
     {
       "t": "span",
@@ -10999,6 +11027,15 @@
   "3bc2316a45168232": ["Preview annotation, ", ["label"]],
   "cebc83d08a9ca1ac": "Output is no longer available.",
   "9a96cfddf03ad9f6": "Tool output image",
+  "bd6b8fb97a4da9a0": "Command",
+  "35e8370183fa6cc9": "Input",
+  "b9eddde08dc02dbe": "Copy input",
+  "2aed78db917580a0": "Output",
+  "659daa565f6092db": "Copy output",
+  "3e12234263d3456a": "Query",
+  "9d470100f0299d3f": "Copy query",
+  "9468e0094618afa1": "Results",
+  "d16875490fa9fa00": "Files",
   "518ab3d00c796a64": "Search result",
   "55b936e3014e16c8": "Open diff",
   "293a67c240bdb33b": "Finished",
@@ -22907,7 +22944,6 @@
   "605a1123763373e5": "Assistant",
   "9f020fcd7b1fa346": "Tool result",
   "24223e9396c38bc2": "System",
-  "659daa565f6092db": "Copy output",
   "4b7333bd81599a2b": "Could not steer the subagent",
   "9d709fb034e7fc62": "Steer message sent",
   "c9a91099ea089d98": "Could not cancel the subagent",
@@ -23114,6 +23150,53 @@
   "1d479261aae8197c": "The wait was interrupted before every job finished.",
   "682b517ef98e7f6c": "No background jobs.",
   "2c81d44b5f0a6e23": "No diagnostics.",
+  "c5c7581e1d3569bb": "Redacted",
+  "e889ecd4b86eec0d": ["Collapse ", ["title"]],
+  "75d04b62348c9c64": ["Expand ", ["title"]],
+  "36ae2aa74a1fd75c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hit"],
+        "other": [["count"], " hits"]
+      }
+    ]
+  ],
+  "9e7e096b58a93daf": "Task context",
+  "8b9248e3ccbd2018": "Copy task context",
+  "83e4cdd8a87ac6dc": "Operations",
+  "b89c81e6756456f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " memory"],
+        "other": [["count"], " memories"]
+      }
+    ]
+  ],
+  "1ade92971e30d967": "Saved",
+  "274c00a969e6457b": "Copy memory",
+  "74fb09a0519076dc": "Raw",
+  "43b9d14a506d6c32": "Memories",
+  "4a2b809fb0d2bf27": "Rules",
+  "c6978b8b2c7e2194": "Receipt",
+  "7d655f7189f565f4": "Usage",
+  "be6d68c629c4a00e": "Empty document.",
+  "58a56cb3f0905132": "Show more",
+  "9d7f031c73a6ec8d": "No matching memories.",
+  "1b70dd5583603e05": "No matching rules.",
+  "263e4f1356265e79": "Application protocol",
+  "c8082233c5fc2702": [
+    "Submitted for background extraction · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a1df405dfc856725": "Submitted for background extraction",
+  "77d1d9a93e05a3eb": "Plugin notice (URI guard)",
   "bba131ca28a00551": "Draft",
   "6bef6b3ce8acf496": "Active",
   "74d2131a7f964cb4": "Completed",
@@ -23141,6 +23224,8 @@
   "d9a51425242fcd03": "Task progress",
   "3165ff13ecdf5cb1": "No steps yet.",
   "fb976abe5b22bbe6": "Tasks",
+  "254ec8b2a955ebd2": "Clipboard API is unavailable while copying tool details.",
+  "7f03f97450415af9": "Failed to copy tool details to the clipboard.",
   "d31a081b889a9bd7": "Usage breakdown",
   "203af610113afecb": "Filter models…",
   "2eb9543d4d0ea10f": "Filter projects…",

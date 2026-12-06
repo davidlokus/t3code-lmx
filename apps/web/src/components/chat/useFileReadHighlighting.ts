@@ -9,6 +9,14 @@ import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
 
 export const FILE_READ_HIGHLIGHT_CHUNK_SIZE = 24;
 
+// fork: OMP virtual documents (git://commit/…, memory://, viking://) are Markdown without an extension.
+const MARKDOWN_VIRTUAL_URI = /^(?:git|memory|viking|local|skill|history|agent):\/\//iu;
+
+function fileReadLanguage(path: string): string {
+  const language = getFiletypeFromFileName(path);
+  return language === "text" && MARKDOWN_VIRTUAL_URI.test(path.trim()) ? "markdown" : language;
+}
+
 export type FileReadHighlightedChunk = ReadonlyArray<ReadonlyArray<ThemedToken> | undefined>;
 
 interface FileReadHighlight {
@@ -22,7 +30,7 @@ export function useFileReadHighlighting(excerpt: FileReadExcerpt) {
   const [highlight, setHighlight] = useState<FileReadHighlight>();
 
   function attachViewport(root: HTMLDivElement | null) {
-    const language = getFiletypeFromFileName(excerpt.path);
+    const language = fileReadLanguage(excerpt.path);
     if (!root || language === "text") return;
 
     const source = excerpt.lines;

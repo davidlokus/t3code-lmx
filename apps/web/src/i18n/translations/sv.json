@@ -9818,6 +9818,7 @@
   "03c1eb603c112f47": "Skicka inte",
   "653405e4ed498d9f": "Skicka",
   "a2d36524ccd2b5fb": ["Rader ", ["lineStart"], "–", ["lineEnd"]],
+  "c7c24d85d9a5e330": "Kopiera filinnehåll",
   "f63fb71a692af97e": "Filinnehåll",
   "a74ff7b09cc64019": [
     [
@@ -10958,6 +10959,33 @@
   "8ecb601325fea12b": ["Öppna ", ["title"]],
   "bbe34284050132a0": "Öppna skapad tråd",
   "8fb2556815ae2a75": "Öppna subagenttråd",
+  "4bc12c50fe66121c": "Läste minne",
+  "5a01c43c3c896f64": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Läste ", ["count"], " minne"],
+        "other": ["Läste ", ["count"], " minnen"]
+      }
+    ]
+  ],
+  "d279c73f5b41d48d": ["Sökte i minnet: ”", ["query"], "”"],
+  "0da7f2a3e3669f32": "Sökte i minnet",
+  "9937ae50cd304be6": "Kontrollerade regler",
+  "f34fa444325bda4f": "Sparade minne",
+  "e7b238278a27e2b4": "OpenViking-hjälp",
+  "5832c20fbfe5f4d0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " minnesåtgärd"],
+        "other": [["count"], " minnesåtgärder"]
+      }
+    ]
+  ],
+  "5451a0d045f37c9c": ["OpenViking ", ["operation"]],
   "d75cf9ecf4f0be12": [
     {
       "t": "span",
@@ -11125,6 +11153,15 @@
   "3bc2316a45168232": ["Anteckning i förhandsvisning, ", ["label"]],
   "cebc83d08a9ca1ac": "Utdata är inte längre tillgängliga.",
   "9a96cfddf03ad9f6": "Bild från verktygsutdata",
+  "bd6b8fb97a4da9a0": "Kommando",
+  "35e8370183fa6cc9": "Indata",
+  "b9eddde08dc02dbe": "Kopiera indata",
+  "2aed78db917580a0": "Utdata",
+  "659daa565f6092db": "Kopiera utdata",
+  "3e12234263d3456a": "Fråga",
+  "9d470100f0299d3f": "Kopiera fråga",
+  "9468e0094618afa1": "Resultat",
+  "d16875490fa9fa00": "Filer",
   "518ab3d00c796a64": "Sökresultat",
   "55b936e3014e16c8": "Öppna diff",
   "293a67c240bdb33b": "Klar",
@@ -23059,7 +23096,6 @@
   "605a1123763373e5": "Assistent",
   "9f020fcd7b1fa346": "Verktygsresultat",
   "24223e9396c38bc2": "System",
-  "659daa565f6092db": "Kopiera utdata",
   "4b7333bd81599a2b": "Det gick inte att styra subagenten",
   "9d709fb034e7fc62": "Styrningsmeddelande skickat",
   "c9a91099ea089d98": "Det gick inte att avbryta subagenten",
@@ -23260,6 +23296,53 @@
   "1d479261aae8197c": "Väntan avbröts innan alla jobb var klara.",
   "682b517ef98e7f6c": "Inga bakgrundsjobb.",
   "2c81d44b5f0a6e23": "Ingen diagnostik.",
+  "c5c7581e1d3569bb": "Dolt",
+  "e889ecd4b86eec0d": ["Fäll ihop ", ["title"]],
+  "75d04b62348c9c64": ["Fäll ut ", ["title"]],
+  "36ae2aa74a1fd75c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " träff"],
+        "other": [["count"], " träffar"]
+      }
+    ]
+  ],
+  "9e7e096b58a93daf": "Uppgiftskontext",
+  "8b9248e3ccbd2018": "Kopiera uppgiftskontext",
+  "83e4cdd8a87ac6dc": "Åtgärder",
+  "b89c81e6756456f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " minne"],
+        "other": [["count"], " minnen"]
+      }
+    ]
+  ],
+  "1ade92971e30d967": "Sparat",
+  "274c00a969e6457b": "Kopiera minne",
+  "74fb09a0519076dc": "Rå",
+  "43b9d14a506d6c32": "Minnen",
+  "4a2b809fb0d2bf27": "Regler",
+  "c6978b8b2c7e2194": "Kvitto",
+  "7d655f7189f565f4": "Användning",
+  "be6d68c629c4a00e": "Tomt dokument.",
+  "58a56cb3f0905132": "Visa mer",
+  "9d7f031c73a6ec8d": "Inga matchande minnen.",
+  "1b70dd5583603e05": "Inga matchande regler.",
+  "263e4f1356265e79": "Tillämpningsprotokoll",
+  "c8082233c5fc2702": [
+    "Skickat för extrahering i bakgrunden · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a1df405dfc856725": "Skickat för extrahering i bakgrunden",
+  "77d1d9a93e05a3eb": "Pluginmeddelande (URI-skydd)",
   "bba131ca28a00551": "Utkast",
   "6bef6b3ce8acf496": "Aktiv",
   "74d2131a7f964cb4": "Slutförd",
@@ -23287,6 +23370,8 @@
   "d9a51425242fcd03": "Uppgiftsförlopp",
   "3165ff13ecdf5cb1": "Inga steg ännu.",
   "fb976abe5b22bbe6": "Uppgifter",
+  "254ec8b2a955ebd2": "Urklipps-API:t är inte tillgängligt vid kopiering av verktygsdetaljerna.",
+  "7f03f97450415af9": "Kunde inte kopiera verktygsdetaljerna till urklipp.",
   "d31a081b889a9bd7": "Användningsfördelning",
   "203af610113afecb": "Filtrera modeller…",
   "2eb9543d4d0ea10f": "Filtrera projekt…",

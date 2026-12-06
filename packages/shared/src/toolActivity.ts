@@ -2,6 +2,7 @@ import type { OrchestrationV2Notification, ToolLifecycleItemType } from "@t3tool
 // fork: OMP virtual URI and special-tool semantics.
 import {
   classifyOmpSpecialTool,
+  isOpenVikingToolName,
   extractToolIntent,
   hasUriScheme,
   parseOmpUri,
@@ -133,7 +134,8 @@ export function describeDynamicToolTitle(
     const intent = extractToolIntent(input);
     return intent === undefined ? { kind: "omp-wait" } : { kind: "title", title: intent };
   }
-  if (special === "memory") {
+  // OpenViking calls keep their own titles: most read or search memory rather than update it.
+  if (special === "memory" && !isOpenVikingToolName(toolName)) {
     const intent = extractToolIntent(input);
     return intent === undefined ? { kind: "omp-memory" } : { kind: "title", title: intent };
   }
