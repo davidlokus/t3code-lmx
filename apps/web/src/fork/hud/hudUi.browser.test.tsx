@@ -842,7 +842,6 @@ describe("T3 Lab right-side Thread HUD", () => {
           lane: { padding: 48, minChatWidth: 640 },
           layout: resolveChatCanvasLayout({ container, preview: null }),
           previewKey: null,
-          registerTimeline: noop,
           measureDetailsCard: noop,
           detailsCardTopInset: 0,
           preferredDetailsCard: null,

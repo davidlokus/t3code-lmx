@@ -74,7 +74,7 @@ export function UsageModelDialog({
           label: gt`Reasoning`,
           value:
             model.tokens.outputTokens > 0
-              ? gt`${{ tokens: formatTokens(model.tokens.reasoningTokens) }} (${{ share: formatPercent(model.tokens.reasoningTokens / model.tokens.outputTokens, 0) }})`
+              ? gt`${{ tokens: formatTokens(model.tokens.reasoningTokens) }} (${{ share: formatPercent(model.tokens.reasoningTokens / model.tokens.outputTokens, 0, locale) }})`
               : formatTokens(model.tokens.reasoningTokens),
         }
       : null;
@@ -82,7 +82,9 @@ export function UsageModelDialog({
     { label: gt`Cost`, value: costUnknown ? gt`Unpriced` : formatUsd(model.costUsd, locale) },
     { label: gt`Tokens`, value: formatTokens(model.totalTokens) },
     perMillion === null ? null : { label: gt`Per 1M tokens`, value: formatUsd(perMillion, locale) },
-    hitRate === null ? null : { label: gt`Cache hit`, value: formatPercent(hitRate) },
+    hitRate === null
+      ? null
+      : { label: gt`Cache hit`, value: formatPercent(hitRate, undefined, locale) },
     reasoningStat,
   ].filter((stat) => stat !== null);
 
@@ -136,7 +138,9 @@ export function UsageModelDialog({
           </div>
           <DialogDescription>
             {presentation.label}
-            {costUnknown ? "" : ` · ${gt`${{ share: formatPercent(model.costShare) }} of cost`}`}
+            {costUnknown
+              ? ""
+              : ` · ${gt`${{ share: formatPercent(model.costShare, undefined, locale) }} of cost`}`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -213,7 +217,7 @@ export function UsageModelDialog({
                             {metric === "tokens" || costUnknown
                               ? formatTokens(entry.totalTokens)
                               : formatUsd(entry.costUsd, locale)}{" "}
-                            · {formatPercent(ratio, 0)}
+                            · {formatPercent(ratio, 0, locale)}
                           </span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">

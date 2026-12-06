@@ -1131,8 +1131,8 @@ export function UsageDashboard() {
                                   >
                                     <span>
                                       {metric === "cost"
-                                        ? gt`${{ share: formatPercent(share) }} · ${{ tokens: formatTokens(totals?.totalTokens ?? 0) }} tok`
-                                        : gt`${{ share: formatPercent(share) }} · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
+                                        ? gt`${{ share: formatPercent(share, undefined, locale) }} · ${{ tokens: formatTokens(totals?.totalTokens ?? 0) }} tok`
+                                        : gt`${{ share: formatPercent(share, undefined, locale) }} · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
                                     </span>
                                     <span>
                                       {gt`${plural({ count: providerSessions }, { one: part`${{ formatted: formatCount(providerSessions, locale) }} session`, other: part`${{ formatted: formatCount(providerSessions, locale) }} sessions` })}`}

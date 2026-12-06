@@ -7,6 +7,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { forkIdentity } from "@t3tools/shared/forkIdentity";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
   navigateHistory,
@@ -241,6 +242,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   });
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
+  const [hiddenEntries] = useHiddenNavigationEntries();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -300,25 +302,27 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           />
           {/* fork: separates system settings from workspace views. */}
           <li aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 list-none bg-sidebar-border/50" />
-          {pullRequestsSupported ? (
+          {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
             <SidebarUtilityItem
               icon={<PullRequestGlyph.pullRequest />}
               label={gt`Pull requests`}
               onClick={handlePullRequestsClick}
             />
           ) : null}
-          {issuesSupported ? (
+          {issuesSupported && !hiddenEntries.includes("issues") ? (
             <SidebarUtilityItem
               icon={<IssueGlyph.issue />}
               label={gt({ context: "sidebar link to the list of issues" })`Issues`}
               onClick={handleIssuesClick}
             />
           ) : null}
-          <SidebarUtilityItem
-            icon={<ChartNoAxesColumnIcon />}
-            label={gt`Usage`}
-            onClick={handleUsageClick}
-          />
+          {!hiddenEntries.includes("usage") ? (
+            <SidebarUtilityItem
+              icon={<ChartNoAxesColumnIcon />}
+              label={gt`Usage`}
+              onClick={handleUsageClick}
+            />
+          ) : null}
           {/* fork: read-only AutoSwarm observer entry (hidden until enabled on an environment) */}
           <SidebarSwarmUtilityItem onOpen={handleSwarmClick} />
         </>

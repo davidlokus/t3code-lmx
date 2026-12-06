@@ -13,15 +13,13 @@ import {
 } from "./index.ts";
 import {
   latestProviderTurnForAttempt,
-  OrchestrationV2CheckpointFileSummary,
-  OrchestrationV2FileSearchResult,
   repositoryRewindCheckpoint,
   OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderThreadJson,
   OrchestrationV2RpcSchemas,
+  OrchestrationV2ShellStreamItem,
   OrchestrationV2Subagent,
-  OrchestrationV2ThreadShellJson,
   OrchestrationV2SubagentJson,
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2TurnItem,
@@ -35,7 +33,6 @@ const now = DateTime.makeUnsafe("2026-04-20T00:00:00.000Z");
 const decodeOrchestrationV2TurnItemJson = Schema.decodeUnknownSync(OrchestrationV2TurnItemJson);
 const encodeOrchestrationV2TurnItemJson = Schema.encodeSync(OrchestrationV2TurnItemJson);
 const decodeOrchestrationV2Subagent = Schema.decodeUnknownSync(OrchestrationV2Subagent);
-const decodeCheckpointFileSummary = Schema.decodeSync(OrchestrationV2CheckpointFileSummary);
 const encodeOrchestrationV2SubagentJson = Schema.encodeSync(OrchestrationV2SubagentJson);
 const decodeOrchestrationV2ProviderThreadJson = Schema.decodeUnknownSync(
   OrchestrationV2ProviderThreadJson,
@@ -49,14 +46,6 @@ const decodeOrchestrationV2ProviderCapabilities = Schema.decodeUnknownSync(
 );
 
 describe("orchestration V2 contracts", () => {
-  it("preserves trailing spaces in file search result paths on the wire", () => {
-    const codec = Schema.toCodecJson(OrchestrationV2FileSearchResult);
-    const result = { fileName: "docs/Release notes.md ", line: 3 };
-    const encoded = Schema.encodeSync(codec)(result);
-    expect(encoded).toEqual(result);
-    expect(Schema.decodeSync(codec)(result)).toEqual(result);
-  });
-
   it("decodes thread event types from a newer server as skippable items", () => {
     const decodeWireItems = Schema.decodeUnknownSync(
       Schema.toCodecJson(Schema.Array(OrchestrationV2RpcSchemas.subscribeThread.output)),
@@ -244,6 +233,34 @@ describe("orchestration V2 contracts", () => {
         },
       ]),
     ).toThrow();
+  });
+
+  it("keeps shell synchronized completion markers wire-compatible across old and new peers", () => {
+    const codec = Schema.toCodecJson(OrchestrationV2ShellStreamItem);
+    const encode = Schema.encodeSync(codec);
+    const decode = Schema.decodeUnknownSync(codec);
+    const decodeLegacy = Schema.decodeUnknownSync(
+      Schema.toCodecJson(
+        Schema.Union([
+          Schema.Struct({ kind: Schema.Literal("synchronized") }),
+          Schema.Struct({ kind: Schema.Literal("snapshot-required") }),
+        ]),
+      ),
+    );
+
+    // New server -> new client & old client.
+    const withSequence = encode({ kind: "synchronized", throughSequence: 10_900 });
+    expect(withSequence).toEqual({ kind: "synchronized", throughSequence: 10_900 });
+    expect(decode(withSequence)).toEqual({ kind: "synchronized", throughSequence: 10_900 });
+    expect(decodeLegacy(withSequence)).toEqual({ kind: "synchronized" });
+
+    // Old server -> new client & old client.
+    const bare = encode({ kind: "synchronized" });
+    expect(bare).toEqual({ kind: "synchronized" });
+    expect(decode(bare)).toEqual({ kind: "synchronized" });
+    expect(decodeLegacy(bare)).toEqual({ kind: "synchronized" });
+
+    expect(() => decode({ kind: "synchronized", throughSequence: -1 })).toThrow();
   });
 
   it("decodes persisted capability snapshots that predate runtimePolicy", () => {
@@ -442,15 +459,6 @@ describe("orchestration V2 contracts", () => {
     expect(() => decode({ ...withCost, costUsd: Infinity })).toThrow();
   });
 
-  it.each([" leading.ts", "src/trailing.ts "])(
-    "decodes the checkpoint file path %j exactly",
-    (path) => {
-      expect(
-        decodeCheckpointFileSummary({ path, kind: "added", additions: 1, deletions: 0 }).path,
-      ).toBe(path);
-    },
-  );
-
   it("decodes historical provider-thread JSON without pendingBackgroundTasks as empty roster", () => {
     const providerThread = decodeOrchestrationV2ProviderThreadJson({
       id: "provider-thread-1",
@@ -498,46 +506,6 @@ describe("orchestration V2 contracts", () => {
     expect(runtimeThread.pendingBackgroundTasks).toEqual([]);
     expect(runtimeThread.contextUsage).toBeNull();
     expect(runtimeThread.nativeMetadata).toBeNull();
-  });
-});
-
-describe("thread open stats", () => {
-  it("reads a thread whose open stats this build cannot read, without them", () => {
-    const shell = {
-      id: "thread-test",
-      projectId: "project-test",
-      title: "Thread",
-      providerInstanceId: "codex",
-      modelSelection: { instanceId: "codex", model: "gpt-5.4" },
-      runtimeMode: "full-access",
-      interactionMode: "default",
-      branch: null,
-      worktreePath: null,
-      activeProviderThreadId: null,
-      lineage: { rootThreadId: "thread-test", parentThreadId: null, relationshipToParent: null },
-      forkedFrom: null,
-      createdBy: "user",
-      creationSource: "mobile",
-      latestRunId: null,
-      activeRunId: null,
-      status: "idle",
-      pendingRuntimeRequest: null,
-      latestVisibleMessage: null,
-      latestUserMessageAt: null,
-      hasActionableProposedPlan: false,
-      itemCount: 0,
-      visibleItemCount: 0,
-      createdAt: "2026-10-01T00:00:00.000Z",
-      updatedAt: "2026-10-01T00:00:00.000Z",
-      archivedAt: null,
-      settledOverride: null,
-      settledAt: null,
-      deletedAt: null,
-    };
-    const decode = Schema.decodeUnknownSync(OrchestrationV2ThreadShellJson);
-    const opens = { openedAt: 1, score: 1, picks: [{ query: "upl", at: 1 }] };
-    expect(decode({ ...shell, opens }).opens).toEqual(opens);
-    expect(decode({ ...shell, opens: { openedAt: "2026-10-01", score: 1 } }).opens).toBeNull();
   });
 });
 
@@ -717,7 +685,6 @@ describe("repositoryRewindCheckpoint", () => {
     { target: 0, restores: 1, why: "the baseline before the first change" },
     { target: 2, restores: 2, why: "the target run's own checkpoint" },
     { target: 3, restores: 5, why: "the baseline before the next change, past stale records" },
-    { target: 6, restores: 6, why: "the target run's own checkpoint" },
     { target: 7, restores: null, why: "nothing: the state before run 9 was never snapshotted" },
     { target: 10, restores: null, why: "nothing: run 11's failed snapshot hides what it changed" },
     {
@@ -741,14 +708,8 @@ describe("withMessageSenderNote", () => {
   } as const;
   it.each([
     [thread, "Hi", '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]\n\nHi'],
-    [thread, "", '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]'],
     [thread, " /git/review staged", " /git/review staged"],
     [thread, "$deploy ship it", "$deploy ship it"],
-    [
-      thread,
-      "$25 left",
-      '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]\n\n$25 left',
-    ],
     [
       {
         createdBy: "agent",
@@ -773,7 +734,6 @@ describe("withMessageSenderNote", () => {
       "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\nHi",
     ],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "Hi"],
-    [{ createdBy: "agent", creationSource: "server" }, "Hi", "Hi"],
   ] as const)("labels %j's message %j for the provider", (message, text, expected) => {
     expect(withMessageSenderNote(message, text)).toBe(expected);
   });

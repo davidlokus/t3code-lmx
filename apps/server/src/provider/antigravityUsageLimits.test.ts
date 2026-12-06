@@ -1,18 +1,17 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import {
-  antigravityUsageEnvironment,
+  makeAntigravityUsageProbe,
   parseAntigravityUsageOutput,
-  probeAntigravityUsageLimits,
 } from "./antigravityUsageLimits.ts";
+import { antigravityUsageEnvironment } from "./antigravityAuthSupport.ts";
 
 const CHECKED_AT = "2026-12-03T17:21:00.000Z";
-const windowsHost = HostProcess.Platform.defaultValue() === "win32";
 
 // Captured from `agy usage --json` (agy 1.5.23); the top-level text fields are trimmed.
 const REAL_OUTPUT = {
@@ -208,10 +207,11 @@ describe("parseAntigravityUsageOutput", () => {
   });
 });
 
+// fork: the quota read never sees API-key or cloud-project credentials.
 describe("antigravityUsageEnvironment", () => {
-  it("uses the instance profile and drops credentials from variables", () => {
-    const environment = antigravityUsageEnvironment({
-      baseEnv: {
+  it("uses the usage home and drops credentials from variables", () => {
+    const environment = antigravityUsageEnvironment(
+      {
         PATH: "/instance/bin",
         HOME: "/home/user",
         GEMINI_API_KEY: "secret",
@@ -219,118 +219,207 @@ describe("antigravityUsageEnvironment", () => {
         GOOGLE_APPLICATION_CREDENTIALS: "/secret.json",
         GEMINI_HOME: "/elsewhere",
       },
-      geminiHome: "/profile",
-      authMethod: "oauth-personal",
-    });
+      "/profile/usage-home",
+      undefined,
+    );
     expect(environment).toEqual({
       PATH: "/instance/bin",
-      HOME: "/home/user",
-      MISE_OFFLINE: "1",
+      HOME: "/profile/usage-home",
+      USERPROFILE: "/profile/usage-home",
       SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0",
-      GEMINI_HOME: "/profile",
       AGY_ACP_FORCE_FILE_STORAGE: "1",
       AGY_CLI_DISABLE_AUTO_UPDATE: "true",
     });
     expect(
-      antigravityUsageEnvironment({
-        baseEnv: { SSH_CONNECTION: "10.0.0.1 1 10.0.0.2 22" },
-        geminiHome: "/profile",
-        authMethod: "oauth-business",
-      }).SSH_CONNECTION,
+      antigravityUsageEnvironment(
+        { SSH_CONNECTION: "10.0.0.1 1 10.0.0.2 22" },
+        "/profile/usage-home",
+        undefined,
+      ).SSH_CONNECTION,
     ).toBe("10.0.0.1 1 10.0.0.2 22");
   });
 });
 
-it.layer(NodeServices.layer)("probeAntigravityUsageLimits", (it) => {
-  const makeAgy = Effect.fn("makeFakeAgy")(function* (script: ReadonlyArray<string>) {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-usage-" });
-    const command = path.join(root, "agy");
-    yield* fs.writeFileString(command, ["#!/bin/sh", ...script, ""].join("\n"));
-    yield* fs.chmod(command, 0o755);
-    return { command, argsFile: path.join(root, "args") };
+// Recorded from `agy usage --json` 1.5.22 (descriptions trimmed).
+const USAGE_OUTPUT = {
+  conversation_id: "",
+  status: "SUCCESS",
+  response: "",
+  command: {
+    name: "usage",
+    data: {
+      groups: [
+        {
+          name: "Gemini Models",
+          buckets: [
+            {
+              id: "gemini-weekly",
+              name: "Weekly Limit Remaining",
+              window: "weekly",
+              remaining_fraction: 0.4327886402606964,
+              reset_time: "2026-12-08T06:54:52Z",
+            },
+            {
+              id: "gemini-5h",
+              name: "Five Hour Limit Remaining",
+              window: "5h",
+              remaining_fraction: 0,
+              reset_time: "2026-12-02T20:37:12Z",
+            },
+          ],
+        },
+        {
+          name: "Claude and GPT models",
+          buckets: [
+            {
+              id: "3p-5h",
+              name: "Five Hour Limit Remaining",
+              window: "5h",
+              remaining_fraction: 1,
+              reset_time: "1970-01-01T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    },
+  },
+};
+
+const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+
+const probeWith = Effect.fn("probeWith")(function* (input: {
+  readonly script: string;
+  readonly version?: string | null;
+  readonly signedIn?: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-usage-" });
+  const profileDirectory = path.join(root, "profile");
+  if (input.signedIn !== false) {
+    yield* fs.makeDirectory(path.join(profileDirectory, "antigravity-acp"), { recursive: true });
+    yield* fs.writeFileString(
+      path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token"),
+      "instance-token",
+    );
+  }
+  const executablePath = path.join(root, "agy");
+  yield* fs.writeFileString(executablePath, `#!/bin/sh\n${input.script}\n`);
+  yield* fs.chmod(executablePath, 0o755);
+  const usage = yield* makeAntigravityUsageProbe({
+    profileDirectory,
+    authMethod: "oauth-personal",
+    environment: { PATH: "/usr/bin:/bin" },
+    executable: Effect.succeed({
+      executablePath,
+      version: input.version === undefined ? "1.5.22" : input.version,
+    }),
   });
+  return yield* usage.probe;
+});
 
-  it.effect.skipIf(windowsHost)("runs `agy usage --json` and parses its report", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const agy = yield* makeAgy([
-        `printf '%s\\n' "$*" > "$ARGS_FILE"`,
-        `printf '%s' '${JSON.stringify(REAL_OUTPUT)}'`,
-      ]);
-      const limits = yield* probeAntigravityUsageLimits({
-        command: agy.command,
-        env: { ARGS_FILE: agy.argsFile },
-        checkedAt: CHECKED_AT,
-      });
-      expect((yield* fs.readFileString(agy.argsFile)).trim()).toBe("usage --json");
-      expect(limits?.windows).toHaveLength(4);
-    }),
-  );
-
-  it.effect.skipIf(windowsHost)("reads a signed-out account as no reading", () =>
-    Effect.gen(function* () {
-      const agy = yield* makeAgy([
-        "echo 'Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.' >&2",
-        "exit 1",
-      ]);
-      expect(
-        yield* probeAntigravityUsageLimits({
-          command: agy.command,
-          env: {},
-          checkedAt: CHECKED_AT,
-        }),
-      ).toBeUndefined();
-    }),
-  );
-
-  it.effect.skipIf(windowsHost)("reports other failures without their output", () =>
-    Effect.gen(function* () {
-      const failed = {
-        checkedAt: CHECKED_AT,
-        windows: [],
-        unavailable: { reason: "probeFailed" },
-      };
-      const crashed = yield* makeAgy(["echo 'token=ya29.secret' >&2", "exit 2"]);
-      expect(
-        yield* probeAntigravityUsageLimits({
-          command: crashed.command,
-          env: {},
-          checkedAt: CHECKED_AT,
-        }),
-      ).toEqual(failed);
-      const garbled = yield* makeAgy(["echo '{not json'"]);
-      expect(
-        yield* probeAntigravityUsageLimits({
-          command: garbled.command,
-          env: {},
-          checkedAt: CHECKED_AT,
-        }),
-      ).toEqual(failed);
-      const missing = yield* probeAntigravityUsageLimits({
-        command: "/definitely/missing/agy",
-        env: {},
-        checkedAt: CHECKED_AT,
-      });
-      expect(missing).toEqual(failed);
-    }),
-  );
-
-  it.effect.skipIf(windowsHost)(
-    "closes stdin so stdio-based wrappers receive immediate EOF instead of hanging",
-    () =>
+// The fake agy is a POSIX shell script.
+describe("Antigravity usage limits", () => {
+  it.layer(NodeServices.layer)((it) => {
+    it.effect("reads `agy usage --json` with the instance's sign-in", () =>
       Effect.gen(function* () {
-        const agy = yield* makeAgy([
-          "cat >/dev/null",
-          `printf '%s' '${JSON.stringify(REAL_OUTPUT)}'`,
-        ]);
-        const limits = yield* probeAntigravityUsageLimits({
-          command: agy.command,
-          env: {},
-          checkedAt: CHECKED_AT,
+        if (yield* HostProcess.isWindows) return;
+        const limits = yield* probeWith({
+          script: [
+            `[ "$1 $2" = "usage --json" ] || exit 9`,
+            `[ "$(cat "$HOME/.gemini/antigravity-cli/antigravity-oauth-token")" = instance-token ] || exit 8`,
+            `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+          ].join("\n"),
         });
-        expect(limits?.windows).toHaveLength(4);
-      }),
-  );
+        expect(limits.unavailable).toBeUndefined();
+        expect(limits.windows).toEqual([
+          {
+            id: "3p-5h",
+            kind: "session",
+            label: "Claude/GPT 5h",
+            category: "plan",
+            usedPercent: 0,
+            windowDurationMins: 300,
+            scopeLabel: "Claude and GPT models",
+          },
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Gemini 5h",
+            category: "plan",
+            usedPercent: 100,
+            windowDurationMins: 300,
+            scopeLabel: "Gemini Models",
+            resetsAt: "2026-12-02T20:37:12.000Z",
+          },
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Gemini weekly",
+            category: "plan",
+            usedPercent: expect.closeTo(56.72, 2),
+            windowDurationMins: 10080,
+            scopeLabel: "Gemini Models",
+            resetsAt: "2026-12-08T06:54:52.000Z",
+          },
+        ]);
+      }).pipe(Effect.scoped),
+    );
+
+    // fork: stdio-based wrappers must see EOF at once instead of hanging the read (PR #61).
+    it.effect("closes stdin so wrappers that read it do not hang", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const limits = yield* probeWith({
+          script: [
+            "cat >/dev/null",
+            `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+          ].join("\n"),
+        });
+        expect(limits.windows).toHaveLength(3);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect.each([
+      {
+        name: "a runtime older than 1.5.22",
+        version: "1.5.21",
+        script: "exit 9",
+        expected: { reason: "unsupported", message: expect.stringContaining("1.5.22") },
+      },
+      {
+        name: "an unversioned runtime without the subcommand",
+        version: null,
+        script: `echo 'Error: unexpected argument "usage".' >&2; exit 1`,
+        expected: { reason: "unsupported", message: expect.stringContaining("1.5.22") },
+      },
+      {
+        name: "a signed-out CLI",
+        script: "echo 'Error: Please sign in to view account usage.' >&2; exit 1",
+        expected: { reason: "unsupported", message: expect.stringContaining("Sign in") },
+      },
+      {
+        name: "a failed read without echoing its output",
+        script: "echo 'token=ya29.secret' >&2; exit 2",
+        expected: { reason: "probeFailed", message: expect.not.stringContaining("ya29") },
+      },
+      {
+        name: "a failed read",
+        script: "echo 'Error: network unreachable' >&2; exit 1",
+        expected: { reason: "probeFailed" },
+      },
+      {
+        name: "an unexpected payload",
+        script: `echo '{"status":"SUCCESS","command":{"name":"usage","data":{}}}'`,
+        expected: { reason: "probeFailed" },
+      },
+    ])("reports $name as unavailable", ({ script, version, expected }) =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const limits = yield* probeWith({ script, ...(version === undefined ? {} : { version }) });
+        expect(limits.windows).toEqual([]);
+        expect(limits.unavailable).toMatchObject(expected);
+      }).pipe(Effect.scoped),
+    );
+  });
 });

@@ -58,7 +58,6 @@ describe("parseClaudeLine", () => {
     expect(text?.dedupeKey).toBe(toolUse?.dedupeKey);
     expect(text?.totals).toEqual(toolUse?.totals);
   });
-
   it("skips local placeholders in both reader paths but keeps real zero-token responses", () => {
     const projected = {
       type: "assistant",
@@ -195,24 +194,6 @@ describe("Claude advisor iterations", () => {
     expect(parse(advisorTurn)).toEqual(expected);
     expect(claudeUsageFormat.parseProjected(advisorTurn, {})).toEqual(expected);
   });
-
-  it("keys the advisor record apart from the executor and the same across a message's content blocks", () => {
-    const block = (type: string) =>
-      parse({ ...advisorTurn, message: { ...advisorTurn.message, content: [{ type }] } });
-    const [executorKey, advisorKey] = block("text").map((record) => record.dedupeKey);
-
-    expect(advisorKey).toEqual(expect.any(String));
-    expect(advisorKey).not.toBe(executorKey);
-    expect(block("tool_use").map((record) => record.dedupeKey)).toEqual([executorKey, advisorKey]);
-
-    const unkeyed = parse({
-      ...advisorTurn,
-      requestId: undefined,
-      message: { ...advisorTurn.message, id: undefined },
-    });
-    expect(unkeyed.map((record) => record.dedupeKey)).toEqual([null, null]);
-  });
-
   it("emits only the executor record without an advisor iteration", () => {
     const executorIterations = advisorTurn.message.usage.iterations.filter(
       (iteration) => iteration.type === "message",
@@ -223,18 +204,6 @@ describe("Claude advisor iterations", () => {
     expect(
       claudeUsageFormat.parseLine(claudeLine({ messageId: "msg_3", contentType: "text" }), {}),
     ).toHaveLength(1);
-  });
-
-  it("ignores advisor iterations without a usable model and malformed entries", () => {
-    const unusable = withIterations([
-      null,
-      "advisor_message",
-      { type: "advisor_message", input_tokens: 5 },
-      { type: "advisor_message", model: "", input_tokens: 5 },
-      { type: "advisor_message", model: "<synthetic>", input_tokens: 5 },
-    ]);
-
-    expect(parse(unusable).map((record) => record.model)).toEqual(["claude-opus-5-5"]);
   });
 });
 

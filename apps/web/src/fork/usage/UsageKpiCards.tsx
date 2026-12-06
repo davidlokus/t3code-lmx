@@ -99,7 +99,7 @@ export function UsageKpiCards({
 
   const costSourceLabel =
     kpis.providerReportedShare > 0 && kpis.modelPricedShare > 0
-      ? gt`Reported ${{ reported: formatPercent(kpis.providerReportedShare, 0) }} · Est. ${{ estimated: formatPercent(kpis.modelPricedShare, 0) }}`
+      ? gt`Reported ${{ reported: formatPercent(kpis.providerReportedShare, 0, locale) }} · Est. ${{ estimated: formatPercent(kpis.modelPricedShare, 0, locale) }}`
       : kpis.providerReportedShare > 0
         ? gt`Provider reported`
         : kpis.modelPricedShare > 0
@@ -167,7 +167,7 @@ export function UsageKpiCards({
                   onClick={onOpenModelPrices}
                   className="cursor-pointer rounded bg-warning/15 px-1.5 py-0.5 font-medium text-warning-foreground transition-colors outline-none hover:bg-warning/25 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
                 >
-                  {gt`${{ share: formatPercent(kpis.unpricedShare, 0) }} records unpriced · Set price`}
+                  {gt`${{ share: formatPercent(kpis.unpricedShare, 0, locale) }} records unpriced · Set price`}
                 </button>
               ) : null}
             </>
@@ -200,7 +200,8 @@ export function UsageKpiCards({
                 )}
               >
                 {formatUsd(budgetStatus.spentUsd, locale)} /{" "}
-                {formatUsd(budgetStatus.limitUsd, locale)} ({formatPercent(budgetStatus.ratio, 0)})
+                {formatUsd(budgetStatus.limitUsd, locale)} (
+                {formatPercent(budgetStatus.ratio, 0, locale)})
               </span>
             </div>
             <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -288,7 +289,7 @@ export function UsageKpiCards({
             figureDim,
           )}
         >
-          {kpis.cacheHitRate !== null ? formatPercent(kpis.cacheHitRate) : "-"}
+          {kpis.cacheHitRate !== null ? formatPercent(kpis.cacheHitRate, undefined, locale) : "-"}
         </p>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted-foreground tabular-nums">
           <span>
@@ -324,7 +325,7 @@ export function UsageKpiCards({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted-foreground tabular-nums">
           {kpis.reasoningTokens > 0 ? (
             <span data-testid="usage-kpi-reasoning">
-              {gt`Reasoning ${{ tokens: formatTokens(kpis.reasoningTokens) }} (${{ share: kpis.reasoningShare !== null ? formatPercent(kpis.reasoningShare, 0) : "0%" }})`}
+              {gt`Reasoning ${{ tokens: formatTokens(kpis.reasoningTokens) }} (${{ share: kpis.reasoningShare !== null ? formatPercent(kpis.reasoningShare, 0, locale) : "0%" }})`}
             </span>
           ) : (
             <span>

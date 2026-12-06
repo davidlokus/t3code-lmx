@@ -47,6 +47,10 @@ function ompSpawner(models: () => Array<{ provider: string; id: string }>, refre
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(999_999_999),
         exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(refresh ? refreshExitCode : 0)),
+        exitStatus: Effect.succeed({
+          _tag: "Exited",
+          code: ChildProcessSpawner.ExitCode(refresh ? refreshExitCode : 0),
+        }),
         isRunning: Effect.succeed(false),
         kill: () => Effect.void,
         unref: Effect.succeed(Effect.void),

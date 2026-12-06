@@ -109,6 +109,7 @@
 - 规则：本地 macOS 遇到下列失败时，先在干净 `origin/lmx-lab` 上对照确认属于基线，严禁顺手改无关上游测试脚手架；以 Ubuntu `Fork CI` 为准（Linux CI 均绿）。
   - `apps/web/src/components/ChatView.browser.test.tsx` 的 `a shortcut conditioned on rightPanelOpen sees the thread's open right panel`：单跑通过、整文件连跑超时；`fakeEnvironment.ts` 的 `installFakeEnvironment` 不向有 5 分钟 `idleTTL` 的 `serverEnvironment.configProjection` 推送新 `keybindings`，Linux 的 `mod+t === ctrl+t` 掩盖了它。
   - `apps/server/src/usage/UsageService.test.ts` 部分路径断言：macOS 的 `/var/folders` 与 `/private/var/folders` 软链解析不同，报路径前缀不等。
+  - `apps/server/src/provider/Drivers/AntigravityDriver.test.ts` 的 `refreshes the selected executable and limits form capabilities to chat`（`supportsTextGeneration` 为 `false`）与 `keeps catalog default thinking levels when a chat session selects another level`（超时）：驱动把真实 `$HOME/.gemini/config` 链入实例 profile，本机非空的 `hooks.json` / `mcp_config.json` 会泄入测试；纯上游代码同样失败，`HOME=<空目录>` 下通过。
 - 守卫：无（流程约定）
 - Seen：1（PR #11）
 

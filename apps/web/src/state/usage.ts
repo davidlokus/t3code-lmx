@@ -92,14 +92,11 @@ function usageWindowKey(input: UsageSummaryInput): string {
   });
 }
 
-function sameProviderSet(
-  left: ReadonlySet<UsageProviderKind>,
-  right: ReadonlySet<UsageProviderKind>,
-): boolean {
-  if (left === right) return true;
-  if (left.size !== right.size) return false;
-  for (const item of left) {
-    if (!right.has(item)) return false;
+function sameSet<T>(a: ReadonlySet<T> | null, b: ReadonlySet<T> | null): boolean {
+  if (a === b) return true;
+  if (a === null || b === null || a.size !== b.size) return false;
+  for (const value of a) {
+    if (!b.has(value)) return false;
   }
   return true;
 }
@@ -167,11 +164,14 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
         label: presentation.entry.target.label,
         isPending: result.waiting,
         canReadDiagnostics: true,
-        accessRequests: unansweredUsageAccessRequests({
-          canAnswer: sessionHasScope(sessionResult, AuthProvidersManageScope),
-          summary,
-          config: get(serverEnvironment.configValueAtom(environmentId)),
-        }),
+        accessRequests:
+          (summary?.accessRequests?.length ?? 0) === 0
+            ? []
+            : unansweredUsageAccessRequests({
+                canAnswer: sessionHasScope(sessionResult, AuthProvidersManageScope),
+                summary,
+                config: get(serverEnvironment.configValueAtom(environmentId)),
+              }),
         isConnected,
         error:
           result._tag === "Failure" ? m(msg("This environment could not report usage.")) : null,
@@ -376,9 +376,9 @@ export function useUsage(
   let current = derived;
   if (
     derived.environments !== environments ||
-    derived.selectedEnvironmentIds !== selectedEnvironmentIds ||
+    !sameSet(derived.selectedEnvironmentIds, selectedEnvironmentIds) ||
     derived.requestedProjectKey !== input.projectFilter?.projectKey ||
-    !sameProviderSet(derived.hiddenProviders, hiddenProviders)
+    !sameSet(derived.hiddenProviders, hiddenProviders)
   ) {
     current = deriveSelection(
       environments,
@@ -431,8 +431,8 @@ export function useUsage(
     hasEligibleAnswer &&
     (lastAnswered?.merged !== merged ||
       lastAnswered.windowKey !== windowKey ||
-      lastAnswered.selection !== selectedEnvironmentIds ||
-      !sameProviderSet(lastAnswered.hidden, hiddenProviders))
+      !sameSet(lastAnswered.selection, selectedEnvironmentIds) ||
+      !sameSet(lastAnswered.hidden, hiddenProviders))
   ) {
     setLastAnswered({
       window: input,
@@ -445,8 +445,9 @@ export function useUsage(
   }
   const kept =
     stillReporting > 0 &&
-    lastAnswered?.selection === selectedEnvironmentIds &&
-    sameProviderSet(lastAnswered.hidden, hiddenProviders)
+    lastAnswered !== null &&
+    sameSet(lastAnswered.selection, selectedEnvironmentIds) &&
+    sameSet(lastAnswered.hidden, hiddenProviders)
       ? lastAnswered
       : null;
   // Never synthesize a fake $0 current answer when every selected environment failed, was excluded, or is incompatible.

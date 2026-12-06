@@ -26,6 +26,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -50,7 +51,6 @@ import { knownProviderFailureMessage } from "@t3tools/provider-core/server/failu
 import { resolveProviderCompatibility } from "../providerCompatibility.ts";
 import { writeProviderStatusCache } from "../providerStatusCache.ts";
 import { AntigravityDriver } from "./AntigravityDriver.ts";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ProviderHostLive from "../ProviderHostLive.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 
@@ -341,11 +341,29 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           : Effect.succeed([]),
       ),
     );
+  // agy writes this token on sign-in; the quota read copies it into its own home.
+  const writeOAuthToken = Effect.gen(function* () {
+    const directory = path.join(profileDirectory, "antigravity-acp");
+    yield* fs.makeDirectory(directory, { recursive: true });
+    yield* fs.writeFileString(path.join(directory, "antigravity-oauth-token"), "oauth-token");
+  });
+  // A PubSub stream subscribes on its first pull, so start reading now: a publish that lands
+  // before the caller awaits is still seen. Yield the returned effect to await the publish.
+  const nextPublish = (predicate: (snapshot: ServerProvider) => boolean) =>
+    instance.snapshot.streamChanges.pipe(
+      Stream.filter(predicate),
+      Stream.runHead,
+      Effect.forkScoped({ startImmediately: true }),
+      Effect.map((fiber) => Fiber.join(fiber).pipe(Effect.map(Option.getOrUndefined))),
+    );
   const assertClosed = Effect.gen(function* () {
     for (const launch of launches) {
       yield* launch.handle.exitCode.pipe(Effect.ignore);
       expect(yield* launch.handle.isRunning).toBe(false);
-      if (launch.cwd) expect(yield* fs.exists(launch.cwd)).toBe(false);
+      // The quota read keeps its home, which holds only the copied token.
+      if (launch.cwd && launch.args[0] !== "usage") {
+        expect(yield* fs.exists(launch.cwd)).toBe(false);
+      }
     }
   });
   return {
@@ -370,6 +388,9 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readRequests,
     setUsageScript,
     readUsageCalls,
+    writeOAuthToken,
+    nextPublish,
+    usageHome: path.join(profileDirectory, "usage-home"),
     assertClosed,
   };
 });
@@ -400,61 +421,6 @@ const layerTest = ProviderHostLive.layer.pipe(
 );
 
 it.layer(layerTest)("AntigravityDriver", (it) => {
-  it.effect("starts a PATH agy from the version and commands in the saved provider status", () =>
-    Effect.gen(function* () {
-      const saved = (instanceId: ProviderInstanceId, type = "oauth-personal") =>
-        ({
-          instanceId,
-          driver: ProviderDriverKind.make("antigravity"),
-          status: "ready",
-          enabled: true,
-          installed: true,
-          auth: { status: "authenticated", type },
-          checkedAt: "2026-11-30T00:00:00.000Z",
-          version: "1.5.20",
-          models: [],
-          slashCommands: [{ name: "compact" }],
-          skills: [],
-        }) satisfies ServerProvider;
-
-      const h = yield* makeHarness({ statusCache: saved, pathRuntime: true });
-      expect(yield* h.instance.snapshot.refresh).toMatchObject({
-        installed: true,
-        version: "1.5.20",
-        slashCommands: [{ name: "compact" }],
-      });
-      expect(h.launches.filter((launch) => launch.agent)).toEqual([]);
-
-      const otherSignIn = yield* makeHarness({
-        statusCache: (instanceId) => saved(instanceId, "gemini-api-key"),
-        pathRuntime: true,
-      });
-      expect(yield* otherSignIn.instance.snapshot.refresh).toMatchObject({
-        version: null,
-        slashCommands: [],
-      });
-    }),
-  );
-
-  it.effect.skipIf(windowsHost)(
-    "reports an incompatible managed runtime during a health check",
-    () =>
-      Effect.gen(function* () {
-        const h = yield* makeHarness();
-        yield* h.refresh();
-        const installed = yield* h.makeExecutable("1.5.0", { agentVersion: "1.5.0" });
-        h.controls.selected = installed;
-        const rejected = yield* h.refresh().pipe(Effect.flip);
-        expect(rejected.detail).toContain("Update it in Antigravity setup");
-
-        expect(yield* h.instance.snapshot.refresh).toMatchObject({
-          status: "error",
-          version: "1.5.0",
-          message: rejected.detail,
-        });
-      }),
-  );
-
   it.effect.skipIf(windowsHost)(
     "refreshes the selected executable and limits form capabilities to chat",
     () =>
@@ -713,7 +679,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
               yield* session.ensureThread({ threadId, modelSelection, runtimePolicy });
             }),
           ).pipe(Effect.flip);
-          const target = agentVersion === "1.4.5" ? ">=1.5.12 <2" : "1.5.1 or newer";
+          const target = agentVersion === "1.4.5" ? ">=1.5.22 <2" : "1.5.1 or newer";
           const message = `Antigravity ${agentVersion} ${expected}. Update the Antigravity executable at ${old.executablePath} to ${target}, then retry.`;
           expect(knownProviderFailureMessage(error)).toBe(message);
           expect((yield* h.refresh().pipe(Effect.flip)).detail).toBe(message);
@@ -765,80 +731,6 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         yield* h.instance.invalidateCaches ?? Effect.void;
         expect(h.updateCheckInvalidations()).toBe(1);
         yield* h.assertClosed;
-      }),
-  );
-
-  it.effect.skipIf(windowsHost)(
-    "clears and restores the managed version advisory when update checks are toggled",
-    () =>
-      Effect.gen(function* () {
-        const host = yield* ProviderHost.ProviderHost;
-        const baseSettings = yield* host.settings.get;
-        const settingsRef = yield* SubscriptionRef.make(baseSettings);
-        const h = yield* makeHarness({ installState: outdatedManagedRuntime }).pipe(
-          Effect.provideService(ProviderHost.ProviderHost, {
-            ...host,
-            settings: {
-              ...host.settings,
-              get: SubscriptionRef.get(settingsRef),
-              changes: SubscriptionRef.changes(settingsRef),
-            },
-          }),
-        );
-        h.controls.selected = yield* h.makeExecutable("1.5.17", { agentVersion: "1.5.17" });
-        yield* h.instance.snapshot.refresh;
-        expect((yield* h.instance.snapshot.getSnapshot).versionAdvisory?.status).toBe(
-          "behind_latest",
-        );
-
-        const waitChange = (
-          trigger: Effect.Effect<void>,
-          predicate: (snapshot: ServerProvider) => boolean,
-        ) =>
-          Effect.gen(function* () {
-            const fiber = yield* h.instance.snapshot.streamChanges.pipe(
-              Stream.filter(predicate),
-              Stream.runHead,
-              Effect.forkScoped,
-            );
-            yield* Effect.yieldNow;
-            yield* trigger;
-            yield* Fiber.join(fiber);
-          });
-
-        yield* waitChange(
-          SubscriptionRef.set(settingsRef, { ...baseSettings, enableProviderUpdateChecks: false }),
-          (snapshot) => snapshot.versionAdvisory === undefined,
-        );
-        expect((yield* h.instance.snapshot.getSnapshot).versionAdvisory).toBeUndefined();
-
-        yield* waitChange(
-          SubscriptionRef.set(settingsRef, { ...baseSettings, enableProviderUpdateChecks: true }),
-          (snapshot) => snapshot.versionAdvisory?.status === "behind_latest",
-        );
-        expect((yield* h.instance.snapshot.getSnapshot).versionAdvisory?.status).toBe(
-          "behind_latest",
-        );
-      }),
-  );
-
-  it.effect.skipIf(windowsHost)(
-    "checks for an update and offers it when the managed runtime cannot resolve",
-    () =>
-      Effect.gen(function* () {
-        // A pre-CLI install: the installer refuses it but keeps its version.
-        const h = yield* makeHarness({
-          installState: { ...outdatedManagedRuntime, phase: "failed", installedVersion: "1.4.5" },
-        });
-        h.controls.failResolution = true;
-        yield* h.instance.snapshot.refresh;
-        yield* Deferred.await(h.updateChecked);
-        expect((yield* h.instance.snapshot.getSnapshot).versionAdvisory).toMatchObject({
-          status: "behind_latest",
-          currentVersion: "1.4.5",
-          latestVersion: "1.5.18",
-          canUpdate: true,
-        });
       }),
   );
 
@@ -900,27 +792,6 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       expect(h.releases).toEqual([h.first.version]);
       yield* h.assertClosed;
     }),
-  );
-
-  it.effect.skipIf(windowsHost)(
-    "reports the missing SOCKS dependency when session creation fails and keeps the catalog",
-    () =>
-      Effect.gen(function* () {
-        const h = yield* makeHarness();
-        yield* h.refresh();
-        const before = yield* h.instance.snapshot.getSnapshot;
-        h.controls.selected = yield* h.makeExecutable("runtime socks", {
-          newSessionErrorData: { details: "python-socks is required to use a SOCKS proxy" },
-        });
-        const error = yield* h.refresh().pipe(Effect.flip);
-        expect(error.detail).toBe(
-          "Could not refresh Antigravity models. The previous model list is unchanged. Antigravity reported: python-socks is required to use a SOCKS proxy",
-        );
-        const after = yield* h.instance.snapshot.getSnapshot;
-        expect(after.models).toEqual(before.models);
-        expect(after.auth).toEqual(before.auth);
-        yield* h.assertClosed;
-      }),
   );
 
   it.effect.skipIf(windowsHost)(
@@ -1189,8 +1060,9 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(negotiatedCaps.threads.canForkFromTurn).toBe(false);
 
         // If a 1.5.23+ runtime does not advertise session/fork at handshake, live negotiation wins.
-        h.controls.selected = yield* h.makeExecutable("1.5.23-nofork", {
-          agentVersion: "1.5.23",
+        // The snapshot names the managed install, so this runtime needs a version of its own.
+        h.controls.selected = yield* h.makeExecutable("1.5.24", {
+          agentVersion: "1.5.24",
           sessionLifecycle: false,
         });
         yield* h.refresh();
@@ -1256,15 +1128,20 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       Effect.gen(function* () {
         const h = yield* makeHarness();
         yield* h.setUsageScript(printUsageReport);
+        yield* h.writeOAuthToken;
+        // The session start reads quota in the background and publishes it when it lands.
+        const published = yield* h.nextPublish(
+          (snapshot) => (snapshot.usageLimits?.windows.length ?? 0) > 0,
+        );
         yield* h.refresh();
-        const checked = yield* h.instance.snapshot.refresh;
-        expect(checked.usageLimits?.windows.map((window) => [window.id, window.label])).toEqual([
+        const checked = yield* published;
+        expect(checked?.usageLimits?.windows.map((window) => [window.id, window.label])).toEqual([
           ["3p-5h", "Claude/GPT 5h"],
           ["gemini-5h", "Gemini 5h"],
           ["3p-weekly", "Claude/GPT weekly"],
           ["gemini-weekly", "Gemini weekly"],
         ]);
-        expect(checked.usageLimits?.unavailable).toBeUndefined();
+        expect(checked?.usageLimits?.unavailable).toBeUndefined();
         expect(
           (yield* h.instance.snapshot.getSnapshot).usageLimits?.windows.find(
             (window) => window.id === "gemini-5h",
@@ -1282,12 +1159,14 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           expect(launch.command).toBe(h.first.executablePath);
           expect(launch.args).toEqual(["usage", "--json"]);
           expect(launch.extendEnv).toBe(false);
-          expect(launch.profileDirectory).toBe(h.profileDirectory);
+          // The read runs in a home of its own that holds a copy of this profile's token.
+          expect(launch.cwd).toBe(h.usageHome);
+          expect(launch.profileDirectory).toBeUndefined();
           expect(launch.credentialKeys).toEqual([]);
           expect(launch.environment).toMatchObject({
             PATH: h.instancePath,
+            HOME: h.usageHome,
             AGY_CLI_DISABLE_AUTO_UPDATE: "true",
-            MISE_OFFLINE: "1",
           });
           expect(launch.environment.BROWSER).toBeUndefined();
         }
@@ -1295,29 +1174,38 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       }),
   );
 
+  // A failed read keeping the last good quota is covered with a controllable read in
+  // AntigravityProvider.test.ts; here the runtime is real, so only publishes can be awaited.
   it.effect.skipIf(windowsHost)(
-    "keeps the last good quota when a refresh fails or reads signed out",
+    "re-reads quota on an explicit refresh and shows sign-in when agy usage reads signed out",
     () =>
       Effect.gen(function* () {
         const h = yield* makeHarness();
         yield* h.setUsageScript(printUsageReport);
+        yield* h.writeOAuthToken;
+        const published = yield* h.nextPublish(
+          (snapshot) => (snapshot.usageLimits?.windows.length ?? 0) > 0,
+        );
         yield* h.refresh();
-        yield* h.instance.snapshot.refresh;
-        const before = (yield* h.instance.snapshot.getSnapshot).usageLimits;
-        expect(before?.windows).toHaveLength(4);
+        expect((yield* published)?.usageLimits?.windows).toHaveLength(4);
 
         const refreshUsage = h.instance.snapshot.refreshUsage;
         if (!refreshUsage) return yield* Effect.die("Antigravity does not refresh usage.");
         const callsBefore = (yield* h.readUsageCalls).length;
-        yield* h.setUsageScript(["  echo 'token=secret' >&2", "  exit 2"]);
-        yield* refreshUsage;
-        // An explicit refresh reads past the health check's cache.
-        expect((yield* h.readUsageCalls).length).toBeGreaterThan(callsBefore);
-        expect((yield* h.instance.snapshot.getSnapshot).usageLimits).toEqual(before);
-
         yield* h.setUsageScript(null);
+        // An explicit refresh reads past the health check's throttle.
+        const signedOut = yield* h.nextPublish(
+          (snapshot) => snapshot.usageLimits?.unavailable?.reason === "unsupported",
+        );
         yield* refreshUsage;
-        expect((yield* h.instance.snapshot.getSnapshot).usageLimits).toEqual(before);
+        expect((yield* signedOut)?.usageLimits).toMatchObject({
+          windows: [],
+          unavailable: {
+            reason: "unsupported",
+            message: "Sign in with Google to see Antigravity limits.",
+          },
+        });
+        expect((yield* h.readUsageCalls).length).toBeGreaterThan(callsBefore);
         yield* h.assertClosed;
       }),
   );

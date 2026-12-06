@@ -89,6 +89,7 @@ const makeHarness = Effect.fnUntraced(function* (
           // Outside the OS pid range: shared RPC teardown must not signal a test process.
           pid: ChildProcessSpawner.ProcessId(999_999_999),
           exitCode: Effect.never,
+          exitStatus: Effect.never,
           isRunning: Effect.succeed(true),
           kill: () => Effect.void,
           unref: Effect.succeed(Effect.void),

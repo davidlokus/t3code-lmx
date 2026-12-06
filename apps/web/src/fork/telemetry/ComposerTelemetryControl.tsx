@@ -133,7 +133,7 @@ function formatCurrency(amount: number, currency: string, locale: string): strin
 
 function formatTokenCount(tokens: number | null | undefined): string {
   if (tokens == null || !Number.isFinite(tokens) || tokens < 0) return "–";
-  return formatContextWindowTokens(tokens);
+  return formatContextWindowTokens(tokens, undefined);
 }
 
 function useLoadedChildThreadProjections(

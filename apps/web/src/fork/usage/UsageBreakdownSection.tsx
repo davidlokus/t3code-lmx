@@ -407,13 +407,13 @@ export function UsageBreakdownSection({
                         )}
                       </td>
                       <td className={cn("hidden py-2.5 pl-5 sm:table-cell", rowFigures)}>
-                        {share === null ? "-" : formatPercent(share)}
+                        {share === null ? "-" : formatPercent(share, undefined, locale)}
                       </td>
                       <td className={cn("py-2.5 pl-5", rowFigures)}>
                         {formatTokens(model.totalTokens)}
                       </td>
                       <td className={cn("hidden py-2.5 pl-5 md:table-cell", rowFigures)}>
-                        {hit === null ? "-" : formatPercent(hit)}
+                        {hit === null ? "-" : formatPercent(hit, undefined, locale)}
                       </td>
                       <td className={cn("hidden py-2.5 pr-2 pl-5 lg:table-cell", rowFigures)}>
                         {perMillion === null ? "-" : formatUsd(perMillion, locale)}
@@ -567,7 +567,7 @@ export function UsageBreakdownSection({
                             figureClass(loadingPartial),
                           )}
                         >
-                          {formatPercent(share)}
+                          {formatPercent(share, undefined, locale)}
                         </td>
                         <td className={cn("py-2.5 pl-5", figureClass(loadingPartial))}>
                           {formatTokens(project.totalTokens)}
@@ -721,7 +721,7 @@ export function UsageBreakdownSection({
                         </td>
                         <td className="py-2.5 pl-5">{formatTokens(session.totalTokens)}</td>
                         <td className="hidden py-2.5 pl-5 sm:table-cell">
-                          {hit === null ? "-" : formatPercent(hit)}
+                          {hit === null ? "-" : formatPercent(hit, undefined, locale)}
                         </td>
                         <td className="hidden py-2.5 pr-2 pl-5 text-xs lg:table-cell">
                           {formatDateTimeShort(

@@ -291,5 +291,5 @@ export function formatTelemetryPercent(value: number | null | undefined): string
 
 export function formatTelemetryTokens(tokens: number | null | undefined): string {
   if (tokens === null || tokens === undefined || !Number.isFinite(tokens) || tokens < 0) return "–";
-  return formatContextWindowTokens(tokens);
+  return formatContextWindowTokens(tokens, undefined);
 }
