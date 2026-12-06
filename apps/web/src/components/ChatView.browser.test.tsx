@@ -503,13 +503,17 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
   }
   // The thread keeps its latest structure, and the timeline may remember the one before it.
   // Pending work can hold an old structure briefly on a slow machine, so collect until it settles.
-  await vi.waitFor(async () => {
-    await cdp().send("HeapProfiler.collectGarbage");
-    const kept = shown
-      .slice(0, -2)
-      .flatMap((structure, round) => (structure.deref() ? [round] : []));
-    expect(kept).toEqual([]);
-  });
+  await vi.waitFor(
+    async () => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      const kept = shown
+        .slice(0, -2)
+        .flatMap((structure, round) => (structure.deref() ? [round] : []));
+      expect(kept).toEqual([]);
+    },
+    // fork: 2-core GitHub ubuntu-latest runners need >1s for CDP HeapProfiler.collectGarbage under parallel browser shards.
+    { timeout: 10_000, interval: 200 },
+  );
 });
 
 it("/side sends the draft's attachments and context, and keeps them when it does not start", async () => {
