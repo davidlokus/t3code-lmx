@@ -137,8 +137,69 @@ describe("omp model discovery", () => {
       expect(snapshot.models.map((model) => model.slug)).toEqual(["default", "openai/gpt-5"]);
       expect(snapshot.models[1]?.capabilities?.optionDescriptors).toMatchObject([
         { id: "thinking", options: [{ id: "off" }, { id: "auto" }, { id: "low" }, { id: "high" }] },
+        {
+          id: "serviceTier",
+          currentValue: "default",
+          options: [
+            { id: "default", label: "Standard", isDefault: true },
+            { id: "priority", label: "Fast" },
+            { id: "ultrafast", label: "Ultrafast" },
+          ],
+        },
       ]);
     }),
+  );
+
+  it.effect(
+    "defaults openai and openai-codex serviceTier from settings while leaving other providers without it",
+    () =>
+      Effect.gen(function* () {
+        const { spawner } = probeSpawner("19.4.3", {
+          models: [
+            {
+              id: "gpt-6.1-sol",
+              provider: "openai-codex",
+              name: "GPT-6.1 Sol",
+              reasoning: true,
+              thinking: ["low", "high"],
+            },
+            {
+              id: "claude-opus-4-6",
+              provider: "anthropic",
+              name: "Claude Opus 4.6",
+              reasoning: true,
+              thinking: ["low", "high"],
+            },
+          ],
+        });
+        const snapshot = yield* checkOmpProviderStatus(
+          { ...settings, serviceTier: "ultrafast" },
+          {},
+          probeCwd,
+        ).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Effect.provide(Path.layer),
+        );
+        const codex = snapshot.models.find((model) => model.slug === "openai-codex/gpt-6.1-sol");
+        const claude = snapshot.models.find((model) => model.slug === "anthropic/claude-opus-4-6");
+        expect(codex?.capabilities?.optionDescriptors).toMatchObject([
+          { id: "thinking" },
+          {
+            id: "serviceTier",
+            currentValue: "ultrafast",
+            options: [
+              { id: "default", label: "Standard" },
+              { id: "priority", label: "Fast" },
+              { id: "ultrafast", label: "Ultrafast", isDefault: true },
+            ],
+          },
+        ]);
+        expect(
+          claude?.capabilities?.optionDescriptors?.some(
+            (descriptor) => descriptor.id === "serviceTier",
+          ),
+        ).toBe(false);
+      }),
   );
 
   it.effect(

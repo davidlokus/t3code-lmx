@@ -6,7 +6,12 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { OmpSettings } from "../settings.ts";
-import { OMP_DIALECT, ompInventoryLaunchArgs, resolveOmpSettingsLaunchArgs } from "./dialect.ts";
+import {
+  OMP_DIALECT,
+  ompConfiguredServiceTier,
+  ompInventoryLaunchArgs,
+  resolveOmpSettingsLaunchArgs,
+} from "./dialect.ts";
 import { ompModelCapabilities } from "./modelCapabilities.ts";
 
 const { buildLaunch: buildOmpRpcLaunch, resolveLaunchArgs: resolveOmpLaunchArgs } = OMP_DIALECT;
@@ -358,5 +363,101 @@ describe("omp thinking catalog", () => {
     expect(
       ompModelCapabilities({ reasoning: true, thinking: null }, undefined).optionDescriptors,
     ).toEqual([]);
+  });
+
+  it("exposes Standard, Fast, and Ultrafast service tiers for openai and openai-codex models only", () => {
+    const codex = ompModelCapabilities(
+      { provider: "openai-codex", reasoning: true, thinking: ["low", "high"] },
+      undefined,
+    );
+    expect(codex.optionDescriptors).toEqual([
+      {
+        id: "thinking",
+        label: "Thinking",
+        type: "select",
+        options: [
+          { id: "off", label: "Off" },
+          { id: "auto", label: "Auto" },
+          { id: "low", label: "Low" },
+          { id: "high", label: "High" },
+        ],
+      },
+      {
+        id: "serviceTier",
+        label: "Service Tier",
+        type: "select",
+        options: [
+          { id: "default", label: "Standard", isDefault: true },
+          { id: "priority", label: "Fast" },
+          { id: "ultrafast", label: "Ultrafast" },
+        ],
+        currentValue: "default",
+      },
+    ]);
+
+    const nonReasoningOpenAi = ompModelCapabilities(
+      { provider: "openai", reasoning: false },
+      undefined,
+      "priority",
+    );
+    expect(nonReasoningOpenAi.optionDescriptors).toEqual([
+      {
+        id: "serviceTier",
+        label: "Service Tier",
+        type: "select",
+        options: [
+          { id: "default", label: "Standard" },
+          { id: "priority", label: "Fast", isDefault: true },
+          { id: "ultrafast", label: "Ultrafast" },
+        ],
+        currentValue: "priority",
+      },
+    ]);
+
+    const narrow = ompModelCapabilities(
+      { provider: "openai-codex", reasoning: false, serviceTiers: ["priority"] },
+      undefined,
+      "ultrafast",
+    );
+    expect(narrow.optionDescriptors).toEqual([
+      {
+        id: "serviceTier",
+        label: "Service Tier",
+        type: "select",
+        options: [
+          { id: "default", label: "Standard", isDefault: true },
+          { id: "priority", label: "Fast" },
+        ],
+        currentValue: "default",
+      },
+    ]);
+
+    expect(
+      ompModelCapabilities(
+        { provider: "openai-codex", reasoning: false, serviceTiers: [] },
+        undefined,
+      ).optionDescriptors,
+    ).toEqual([]);
+
+    expect(
+      ompModelCapabilities({ provider: "openai", reasoning: false }, undefined, "flex")
+        .optionDescriptors?.[0],
+    ).toMatchObject({ id: "serviceTier", currentValue: "default" });
+
+    for (const provider of ["anthropic", "google", "magpie", "openrouter"]) {
+      expect(
+        ompModelCapabilities({ provider, reasoning: false }, undefined, "priority")
+          .optionDescriptors,
+      ).toEqual([]);
+    }
+  });
+
+  it("extracts configured service tier from normalized omp launch arguments", () => {
+    expect(ompConfiguredServiceTier(["--no-lsp", "--service-tier", "priority"])).toBe("priority");
+    expect(ompConfiguredServiceTier(["--service-tier=ultrafast"])).toBe("ultrafast");
+    expect(ompConfiguredServiceTier(["--service-tier", "priority", "--service-tier", "flex"])).toBe(
+      "flex",
+    );
+    expect(ompConfiguredServiceTier(["--no-lsp"])).toBeUndefined();
   });
 });

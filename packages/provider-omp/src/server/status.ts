@@ -37,6 +37,7 @@ import { withOmpAgentDir } from "./adapter.ts";
 import {
   OMP_DIALECT,
   OMP_PROVIDER,
+  ompConfiguredServiceTier,
   ompInventoryLaunchArgs,
   resolveOmpSettingsLaunchArgs,
 } from "./dialect.ts";
@@ -73,6 +74,7 @@ const modelsFromSettings = (
 export function parseOmpModels(
   data: unknown,
   state: unknown,
+  configuredServiceTier?: string,
 ): ReadonlyArray<ServerProviderModel> | undefined {
   const models = recordField(data, "models");
   if (!Array.isArray(models)) return undefined;
@@ -101,6 +103,7 @@ export function parseOmpModels(
         isActive
           ? (recordString(state, "configuredThinkingLevel") ?? recordString(state, "thinkingLevel"))
           : undefined,
+        configuredServiceTier,
       ),
     });
   }
@@ -125,7 +128,11 @@ const readOmpModels = Effect.fn("OmpProviderStatus.readOmpModels")(function* (
     cwd,
   );
   return result.code === 0
-    ? parseOmpModels(Option.getOrUndefined(decodeCatalog(result.stdout)), undefined)
+    ? parseOmpModels(
+        Option.getOrUndefined(decodeCatalog(result.stdout)),
+        undefined,
+        ompConfiguredServiceTier(launchArgs),
+      )
     : undefined;
 });
 
