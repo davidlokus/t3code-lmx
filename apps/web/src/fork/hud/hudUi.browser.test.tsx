@@ -1,4 +1,3 @@
-import { secondTick } from "@t3tools/client-runtime/clock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/models";
@@ -134,7 +133,6 @@ function makeRichStructure(): EnvironmentThreadStructure {
             outputTokens: 600,
             reasoningOutputTokens: 120,
             autoCompactThreshold: 225_000,
-            promptCacheExpiresAt: new Date(secondTick.getSnapshot() + 180_000).toISOString(),
             updatedAt: "2026-11-23T11:58:10.000Z",
           },
           turnTokenUsage: {
@@ -172,81 +170,7 @@ function makeRichStructure(): EnvironmentThreadStructure {
           updatedAt: completedAt,
         },
       ],
-      messages: [
-        {
-          id: MessageId.make("msg-u1"),
-          threadId: THREAD_ID,
-          runId: RunId.make("run-1"),
-          nodeId: NodeId.make("node-1"),
-          role: "user",
-          text: "Build the right-side HUD dashboard".repeat(40),
-          attachments: [],
-          streaming: false,
-          createdBy: "user",
-          creationSource: "web",
-          createdAt: startedAt,
-          updatedAt: startedAt,
-        },
-        {
-          id: MessageId.make("msg-a1"),
-          threadId: THREAD_ID,
-          runId: RunId.make("run-1"),
-          nodeId: NodeId.make("node-2"),
-          role: "assistant",
-          text: "Implemented context lens and metrics".repeat(60),
-          attachments: [],
-          streaming: false,
-          createdBy: "agent",
-          creationSource: "provider",
-          createdAt: completedAt,
-          updatedAt: completedAt,
-        },
-      ],
       turnItems: [
-        {
-          id: TurnItemId.make("item-compact"),
-          threadId: THREAD_ID,
-          runId: RunId.make("run-1"),
-          nodeId: NodeId.make("node-c"),
-          providerThreadId: PROVIDER_THREAD_ID,
-          providerTurnId: ProviderTurnId.make("turn-1"),
-          nativeItemRef: null,
-          parentItemId: null,
-          ordinal: 1,
-          status: "completed",
-          title: null,
-          startedAt,
-          completedAt,
-          updatedAt: completedAt,
-          type: "compaction",
-          driver: PROVIDER_DRIVER,
-          summary: "Compacted earlier session",
-          beforeTokenCount: 240_000,
-          afterTokenCount: 80_000,
-        },
-        {
-          id: TurnItemId.make("item-u1"),
-          threadId: THREAD_ID,
-          runId: RunId.make("run-1"),
-          nodeId: NodeId.make("node-1"),
-          providerThreadId: PROVIDER_THREAD_ID,
-          providerTurnId: ProviderTurnId.make("turn-1"),
-          nativeItemRef: null,
-          parentItemId: null,
-          ordinal: 2,
-          status: "completed",
-          title: null,
-          startedAt,
-          completedAt: startedAt,
-          updatedAt: startedAt,
-          type: "user_message",
-          createdBy: "user",
-          creationSource: "web",
-          messageId: MessageId.make("msg-u1"),
-          inputIntent: "turn_start",
-          text: "Build the right-side HUD dashboard".repeat(40),
-          attachments: [],
-        },
         {
           id: TurnItemId.make("item-cmd-ok"),
           threadId: THREAD_ID,
@@ -519,7 +443,7 @@ function resetTestState() {
 }
 
 describe("T3 Lab right-side Thread HUD", () => {
-  it("renders B1–B7 cards, persists HUD display options, invokes /compact and subagent open, and gates System telemetry", async () => {
+  it("keeps Quota, Activity, and System, persists HUD options, and opens subagents", async () => {
     const beforePanel = useRightPanelStore.getState();
     using stack = new DisposableStack();
     stack.defer(() => {
@@ -545,7 +469,6 @@ describe("T3 Lab right-side Thread HUD", () => {
     });
     vi.mocked(useThreadDiscoveredPorts).mockReturnValue([makeDiscoveredPort()]);
 
-    const onCompact = vi.fn();
     const usage: ThreadDetailsUsageInput = {
       providerInstanceId: PROVIDER_ID,
       model: "claude-sonnet-4-6",
@@ -557,12 +480,7 @@ describe("T3 Lab right-side Thread HUD", () => {
     await using screen = await render(
       <div className="w-[280px]">
         <ThreadHudHeader environmentId={ENV_ID} threadId={THREAD_ID} usage={usage} />
-        <ThreadHudSections
-          environmentId={ENV_ID}
-          threadId={THREAD_ID}
-          usage={usage}
-          compactContext={{ onCompact, disabled: false, disabledReason: null }}
-        />
+        <ThreadHudSections environmentId={ENV_ID} threadId={THREAD_ID} usage={usage} />
       </div>,
     );
 
@@ -571,39 +489,8 @@ describe("T3 Lab right-side Thread HUD", () => {
       .element(screen.getByTestId("hud-header-identity"))
       .toHaveTextContent("Claude · claude-opus-4-6");
 
-    // B3 Context Lens: !200k+, warning tone, 4 buckets with ≈ and Compaction base, cache warm, /compact
-    await expect.element(screen.getByTestId("hud-context-over-200k")).toHaveTextContent("!200k+");
-    await expect
-      .element(screen.getByTestId("hud-context-percent"))
-      .toHaveAttribute("data-tone", "warning");
-    const systemBaseBucket = screen.getByTestId("hud-context-bucket-systemBase");
-    await expect.element(systemBaseBucket.getByText("Compaction base")).toBeVisible();
-    await expect.element(systemBaseBucket.getByText(/^≈ /)).toBeVisible();
-    await expect.element(screen.getByTestId("hud-autocompact-tick")).toBeInTheDocument();
-    await expect.element(screen.getByTestId("hud-cache-hit-rate")).toHaveTextContent("80%");
-    await expect
-      .element(screen.getByTestId("hud-prompt-cache-status"))
-      .toHaveAttribute("data-cache-state", "warm");
-
-    await userEvent.click(screen.getByTestId("hud-compact-button"));
-    expect(onCompact).toHaveBeenCalledTimes(1);
-
-    // B4 Session KPIs: real tok/s, honest TTFT –, equal Span shown, Subscription, model delta
-    const speedKpi = screen.getByTestId("hud-kpi-speed");
-    await expect.element(speedKpi.getByText("60.0 tok/s")).toBeVisible();
-    await expect.element(speedKpi.getByText("TTFT –")).toBeVisible();
-    await expect
-      .element(screen.getByTestId("hud-kpi-duration").getByText("Span 10s"))
-      .toBeVisible();
-    await expect
-      .element(screen.getByTestId("hud-kpi-billing").getByText("Subscription"))
-      .toBeVisible();
-    await expect
-      .element(screen.getByTestId("hud-kpi-model-delta").getByText("claude-opus-4-6"))
-      .toBeVisible();
-    await expect
-      .element(screen.getByTestId("hud-kpi-model").getByText("High · Plan · Full"))
-      .toBeVisible();
+    await expect.element(screen.getByTestId("hud-context-card")).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId("hud-session-card")).not.toBeInTheDocument();
 
     // B5 Quota: directly visible countdown without hovering
     await expect.element(screen.getByTestId("hud-quota-card")).toBeVisible();
@@ -671,22 +558,27 @@ describe("T3 Lab right-side Thread HUD", () => {
         .setThreadPanelOpen({ environmentId: ENV_ID, threadId: THREAD_ID }, "inline", true);
     });
     await userEvent.click(screen.getByTestId("hud-options-trigger"));
-    await userEvent.click(page.getByRole("menuitemcheckbox", { name: "Context lens" }));
     await expect
       .element(page.getByRole("menuitemcheckbox", { name: "Context lens" }))
-      .toHaveAttribute("aria-checked", "false");
-    await expect.element(screen.getByTestId("hud-context-card")).not.toBeInTheDocument();
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("menuitemcheckbox", { name: "Session KPIs" }))
+      .not.toBeInTheDocument();
+    const quotaOption = page.getByRole("menuitemcheckbox", { name: "Quota limits" });
+    await userEvent.click(quotaOption);
+    await expect.element(quotaOption).toHaveAttribute("aria-checked", "false");
+    await expect.element(screen.getByTestId("hud-quota-card")).not.toBeInTheDocument();
     const persisted = JSON.parse(window.localStorage.getItem(HUD_OPTIONS_STORAGE_KEY) ?? "{}");
-    expect(persisted.showContext).toBe(false);
+    expect(persisted.showQuota).toBe(false);
 
     await userEvent.click(page.getByTestId("hud-options-reset"));
-    await expect.element(screen.getByTestId("hud-context-card")).toBeVisible();
+    await expect.element(screen.getByTestId("hud-quota-card")).toBeVisible();
     await expect
       .element(screen.getByTestId("hud-system-toggle"))
       .toHaveAttribute("aria-expanded", "false");
   });
 
-  it("auto-hides unsupported Quota and empty Activity, never fabricates Session metrics, and exposes disabled compact tooltip", async () => {
+  it("leaves no HUD sections when quota is unsupported and there is no activity or System card", async () => {
     using stack = new DisposableStack();
     stack.defer(() => {
       useHudOptionsStore.getState().resetHudOptions();
@@ -694,97 +586,27 @@ describe("T3 Lab right-side Thread HUD", () => {
       useRightPanelStore.setState({ threadPanelVisibilityByThreadKey: {} });
     });
     resetTestState();
+    useHudOptionsStore.getState().setCardVisible("showSystem", false);
+    vi.mocked(useQuietThreadProjection).mockReturnValue(null);
 
-    const base = makeThreadProjectionFixture();
-    vi.mocked(useQuietThreadProjection).mockReturnValue({
-      environmentId: ENV_ID,
-      projection: {
-        ...base,
-        thread: {
-          ...base.thread,
-          id: THREAD_ID,
-          projectId: PROJECT_ID,
-          title: "Fresh thread",
-          providerInstanceId: PROVIDER_ID,
-          activeProviderThreadId: PROVIDER_THREAD_ID,
-          modelSelection: { instanceId: PROVIDER_ID, model: "replay-dev" },
-        },
-        providerTurns: [
-          {
-            id: ProviderTurnId.make("turn-cold"),
-            providerThreadId: PROVIDER_THREAD_ID,
-            nodeId: NodeId.make("node-cold"),
-            runAttemptId: null,
-            nativeTurnRef: null,
-            ordinal: 1,
-            status: "completed",
-            startedAt: utc("2026-11-23T11:00:00.000Z"),
-            completedAt: utc("2026-11-23T11:00:01.000Z"),
-            tokenUsage: {
-              usedTokens: 12_000,
-              maxTokens: 200_000,
-              inputTokens: 10_000,
-              cachedInputTokens: 5_000,
-              promptCacheExpiresAt: new Date(secondTick.getSnapshot() - 60_000).toISOString(),
-              updatedAt: "2026-11-23T11:00:01.000Z",
-            },
-          },
-        ],
-      },
-    });
-
-    // Provider reports unsupported usage limits (0 windows) -> HUD Quota auto-hides & Session is NOT "Subscription"
     const usage: ThreadDetailsUsageInput = {
       providerInstanceId: PROVIDER_ID,
-      model: "replay-dev",
+      model: "claude-sonnet-4-6",
       providers: [makeProviderWithLimits({ unsupported: true })],
       sources: EMPTY_SOURCES,
-      contextWindow: null,
+      contextWindow: makeContextWindow(),
     };
 
-    const disabledReason = "Wait for the current turn to finish before compacting.";
     await using screen = await render(
       <div className="w-[280px]">
-        <ThreadHudSections
-          environmentId={ENV_ID}
-          threadId={THREAD_ID}
-          usage={usage}
-          compactContext={{
-            onCompact: vi.fn(),
-            disabled: true,
-            disabledReason,
-          }}
-        />
+        <ThreadHudSections environmentId={ENV_ID} threadId={THREAD_ID} usage={usage} />
       </div>,
     );
 
-    // Quota & Activity auto-hide
-    await expect.element(screen.getByTestId("hud-quota-card")).not.toBeInTheDocument();
-    await expect.element(screen.getByTestId("hud-activity-card")).not.toBeInTheDocument();
-
-    // Context shows System base (no compaction), Cold cache status, and disabled Compact button with tooltip
-    await expect
-      .element(screen.getByTestId("hud-context-bucket-systemBase").getByText("System base"))
-      .toBeVisible();
-    await expect
-      .element(screen.getByTestId("hud-prompt-cache-status"))
-      .toHaveAttribute("data-cache-state", "cold");
-    const compactButton = screen.getByTestId("hud-compact-button");
-    await expect.element(compactButton).toBeDisabled();
-    await userEvent.hover(compactButton);
-    await expect.element(page.getByText(disabledReason)).toBeVisible();
-
-    // Session displays honest – placeholders (never 0 tok/s, $0.00, or false Subscription)
-    const emptySpeedText = screen.getByTestId("hud-kpi-speed").element().textContent ?? "";
-    expect(emptySpeedText).toContain("–");
-    expect(emptySpeedText).not.toContain("0 tok/s");
-    const emptyBillingText = screen.getByTestId("hud-kpi-billing").element().textContent ?? "";
-    expect(emptyBillingText).toContain("–");
-    expect(emptyBillingText).not.toContain("$0.00");
-    expect(emptyBillingText).not.toContain("Subscription");
+    await expect.element(screen.getByTestId("hud-sections")).not.toBeInTheDocument();
   });
 
-  it("unsubscribes System telemetry on narrow popover close, keeps popover open during HUD menu interaction, and reverses legacy Usage/Context cleanly", async () => {
+  it("keeps the narrow popover open during HUD menu interaction and deduplicates only Usage", async () => {
     const initialSettings = getClientSettings();
     using stack = new DisposableStack();
     const anchor = document.createElement("div");
@@ -888,27 +710,30 @@ describe("T3 Lab right-side Thread HUD", () => {
     // Popover starts closed -> even though inline pref defaults true, System telemetry MUST NOT subscribe
     expect(useResourceTelemetry).not.toHaveBeenCalled();
 
-    // Open narrow popover -> HUD mounts, System subscribes, legacy Context/Usage are deduplicated
+    // Native Context remains visible while the HUD handles Quota.
     await act(() => {
       useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", true);
     });
-    await expect.element(page.getByTestId("hud-context-card")).toBeVisible();
+    await expect.element(page.getByRole("region", { name: "Context window" })).toBeVisible();
     await expect.element(page.getByTestId("hud-quota-card")).toBeVisible();
     expect(useResourceTelemetry).toHaveBeenCalledWith(ENV_ID);
+    const usageRegion = page.getByRole("region", { name: "Usage limits" });
+    expect(usageRegion.elements()).toEqual([page.getByTestId("hud-quota-card").element()]);
+
+    // Interacting with the HUD Menu inside the Popover must not close the outer card.
+    await userEvent.click(page.getByTestId("hud-options-trigger"));
+    await userEvent.click(page.getByRole("menuitemcheckbox", { name: "Quota limits" }));
+    await expect.element(page.getByTestId("hud-header")).toBeVisible();
+    await expect.element(page.getByTestId("hud-quota-card")).not.toBeInTheDocument();
+    await expect.element(usageRegion).toBeVisible();
+    await expect.element(page.getByRole("region", { name: "Context window" })).toBeVisible();
+
+    await act(() => {
+      updateClientSettings({ threadDetailsItems: { usage: true, context: false } });
+    });
     await expect
       .element(page.getByRole("region", { name: "Context window" }))
       .not.toBeInTheDocument();
-
-    // Open 🎛 menu inside popover & disable Context lens + Quota limits -> popover stays open and legacy rows restore
-    await userEvent.click(page.getByTestId("hud-options-trigger"));
-    await userEvent.click(page.getByRole("menuitemcheckbox", { name: "Context lens" }));
-    await expect.element(page.getByTestId("hud-header")).toBeVisible();
-    await expect.element(page.getByTestId("hud-context-card")).not.toBeInTheDocument();
-    await expect.element(page.getByRole("region", { name: "Context window" })).toBeVisible();
-
-    await userEvent.click(page.getByRole("menuitemcheckbox", { name: "Quota limits" }));
-    await expect.element(page.getByTestId("hud-quota-card")).not.toBeInTheDocument();
-    await expect.element(page.getByRole("region", { name: "Usage limits" })).toBeVisible();
 
     // Close narrow popover -> System card unmounts and telemetry hook is no longer called
     vi.mocked(useResourceTelemetry).mockClear();
@@ -919,161 +744,30 @@ describe("T3 Lab right-side Thread HUD", () => {
     expect(useResourceTelemetry).not.toHaveBeenCalled();
   });
 
-  it("renders omp thinking effort, live running-turn speed, TTFT, reported cost, and localized built-in tools", async () => {
+  it("shows the built-in read tool's display name in Activity", async () => {
     resetTestState();
-    const base = makeThreadProjectionFixture();
-    const turnStartedAt = utc("2026-11-23T11:59:50.000Z");
-    const firstReasoningAt = utc("2026-11-23T11:59:51.600Z");
-    const ompModelSelection = {
-      instanceId: ProviderInstanceId.make("omp"),
-      model: "openai-codex/gpt-6.1-terra",
-      options: [{ id: "thinking", value: "high" }],
-    };
-    const ompStructure: EnvironmentThreadStructure = {
-      environmentId: ENV_ID,
+    const structure = makeRichStructure();
+    const item = structure.projection.turnItems.find((item) => item.type === "command_execution")!;
+    vi.mocked(useQuietThreadProjection).mockReturnValue({
+      ...structure,
       projection: {
-        ...base,
-        thread: {
-          ...base.thread,
-          id: THREAD_ID,
-          projectId: PROJECT_ID,
-          providerInstanceId: ompModelSelection.instanceId,
-          activeProviderThreadId: PROVIDER_THREAD_ID,
-          modelSelection: ompModelSelection,
-          interactionMode: "default",
-          runtimeMode: "full-access",
-        },
-        runs: [
-          {
-            id: RunId.make("run-omp"),
-            threadId: THREAD_ID,
-            ordinal: 1,
-            providerInstanceId: ompModelSelection.instanceId,
-            modelSelection: ompModelSelection,
-            providerThreadId: PROVIDER_THREAD_ID,
-            userMessageId: MessageId.make("msg-omp-u1"),
-            rootNodeId: NodeId.make("node-omp-1"),
-            activeAttemptId: null,
-            status: "running",
-            requestedAt: turnStartedAt,
-            startedAt: turnStartedAt,
-            workStartedAt: turnStartedAt,
-            completedAt: null,
-            checkpointId: null,
-            contextHandoffId: null,
-          },
-        ],
-        providerTurns: [
-          {
-            id: ProviderTurnId.make("turn-omp-1"),
-            providerThreadId: PROVIDER_THREAD_ID,
-            nodeId: NodeId.make("node-omp-1"),
-            runAttemptId: null,
-            nativeTurnRef: null,
-            ordinal: 1,
-            status: "running",
-            startedAt: turnStartedAt,
-            completedAt: null,
-            model: "openai-codex/gpt-6.1-terra",
-            tokenUsage: {
-              usedTokens: 28_738,
-              maxTokens: 1_000_000,
-              inputTokens: 28_528,
-              cachedInputTokens: 12_000,
-              outputTokens: 210,
-              reasoningOutputTokens: 9,
-              cost: { amount: 0.073945, currency: "USD" },
-              updatedAt: "2026-11-23T11:59:59.000Z",
-            },
-          },
-        ],
+        ...structure.projection,
         turnItems: [
           {
-            id: TurnItemId.make("item-omp-reason"),
-            threadId: THREAD_ID,
-            runId: RunId.make("run-omp"),
-            nodeId: NodeId.make("node-omp-r"),
-            providerThreadId: PROVIDER_THREAD_ID,
-            providerTurnId: ProviderTurnId.make("turn-omp-1"),
-            nativeItemRef: null,
-            parentItemId: null,
-            ordinal: 1,
-            status: "completed",
-            title: null,
-            startedAt: firstReasoningAt,
-            completedAt: firstReasoningAt,
-            type: "reasoning",
-            streaming: false,
-          },
-          {
-            id: TurnItemId.make("item-omp-read"),
-            threadId: THREAD_ID,
-            runId: RunId.make("run-omp"),
-            nodeId: NodeId.make("node-omp-t"),
-            providerThreadId: PROVIDER_THREAD_ID,
-            providerTurnId: ProviderTurnId.make("turn-omp-1"),
-            nativeItemRef: null,
-            parentItemId: null,
-            ordinal: 2,
-            status: "completed",
-            title: null,
-            startedAt: firstReasoningAt,
-            completedAt: firstReasoningAt,
-            updatedAt: firstReasoningAt,
+            ...item,
             type: "dynamic_tool",
             toolName: "read",
             input: { path: "README.md" },
-            output: "ok",
+            updatedAt: utc("2026-11-23T11:58:10.000Z"),
           },
         ],
-        subagents: [],
       },
-    };
-    vi.mocked(useQuietThreadProjection).mockReturnValue(ompStructure);
-
-    const usage: ThreadDetailsUsageInput = {
-      providerInstanceId: ompModelSelection.instanceId,
-      model: ompModelSelection.model,
-      providers: [],
-      sources: EMPTY_SOURCES,
-      contextWindow: {
-        usedTokens: 28_738,
-        maxTokens: 1_000_000,
-        remainingTokens: 971_262,
-        usedPercentage: 2.9,
-        remainingPercentage: 97.1,
-        totalProcessedTokens: null,
-        inputTokens: 28_528,
-        cachedInputTokens: 12_000,
-        outputTokens: 210,
-        reasoningOutputTokens: 9,
-        lastUsedTokens: null,
-        lastInputTokens: null,
-        lastCachedInputTokens: null,
-        lastOutputTokens: null,
-        lastReasoningOutputTokens: null,
-        toolUses: null,
-        durationMs: null,
-        compactsAutomatically: true,
-        autoCompactThreshold: null,
-        cost: { amount: 0.073945, currency: "USD" },
-        updatedAt: "2026-11-23T11:59:59.000Z",
-      },
-    };
+    });
 
     await using screen = await render(
-      <div className="w-[280px]">
-        <ThreadHudSections environmentId={ENV_ID} threadId={THREAD_ID} usage={usage} />
-      </div>,
+      <ThreadHudSections environmentId={ENV_ID} threadId={THREAD_ID} usage={undefined} />,
     );
 
-    const speedKpi = screen.getByTestId("hud-kpi-speed");
-    await expect.element(speedKpi.getByText(/tok\/s/)).toBeVisible();
-    await expect.element(speedKpi.getByText("TTFT 1.6s")).toBeVisible();
-    await expect.element(screen.getByTestId("hud-kpi-billing").getByText("$0.07")).toBeVisible();
-    await expect
-      .element(screen.getByTestId("hud-kpi-model").getByText("High · Full"))
-      .toBeVisible();
     await expect.element(screen.getByTestId("hud-tool-chip").getByText("Read")).toBeVisible();
   });
 

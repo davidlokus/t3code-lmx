@@ -1,4 +1,3 @@
-import { latestProviderTurnTokenUsage } from "@t3tools/client-runtime/state/context-window";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { forkIdentity } from "@t3tools/shared/forkIdentity";
 import { RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react";
@@ -23,9 +22,7 @@ import { cn } from "~/lib/utils";
 import { selectThreadPanelOpen, useRightPanelStore } from "~/rightPanelStore";
 import { useQuietThreadProjection, useQuietThreadShell, useThreadError } from "~/state/entities";
 import { HudActivityCard } from "./HudActivityCard";
-import { HudContextCard, type ThreadHudCompactContext } from "./HudContextCard";
 import { hasUsableHudQuotaLimits, HudQuotaCard } from "./HudQuotaCard";
-import { HudSessionCard } from "./HudSessionCard";
 import { HudSystemCard } from "./HudSystemCard";
 import {
   HudAutoSwarmLinksCard,
@@ -33,9 +30,7 @@ import {
 } from "~/fork/autoswarm/HudAutoSwarmLinksCard";
 import {
   deriveHudActivityMetrics,
-  deriveHudContextMetrics,
   deriveHudHeaderSummary,
-  deriveHudSessionMetrics,
   resolveOmpThreadHudLimits,
   type HudThreadStatusKind,
 } from "./hudMetrics.logic";
@@ -44,8 +39,6 @@ import {
   isDefaultHudUiOptions,
   useHudOptionsStore,
 } from "./hudOptionsStore";
-
-export type { ThreadHudCompactContext };
 
 const EMPTY_USAGE_SOURCES: ThreadDetailsUsageInput["sources"] = [];
 
@@ -112,8 +105,6 @@ function HudOptionSwitchRow(props: {
 function HudOptionsMenu() {
   const gt = useGT();
   const showComposerRing = useHudOptionsStore((state) => state.showComposerRing);
-  const showContext = useHudOptionsStore((state) => state.showContext);
-  const showSession = useHudOptionsStore((state) => state.showSession);
   const showQuota = useHudOptionsStore((state) => state.showQuota);
   const showActivity = useHudOptionsStore((state) => state.showActivity);
   const showSystem = useHudOptionsStore((state) => state.showSystem);
@@ -121,8 +112,6 @@ function HudOptionsMenu() {
   const resetHudOptions = useHudOptionsStore((state) => state.resetHudOptions);
   const isDefault = isDefaultHudUiOptions({
     showComposerRing,
-    showContext,
-    showSession,
     showQuota,
     showActivity,
     showSystem,
@@ -159,8 +148,6 @@ function HudOptionsMenu() {
             <T context="HUD options popover title">T3 Lab HUD</T>
           </MenuGroupLabel>
           <HudOptionSwitchRow optionKey="showComposerRing" label={gt`Composer telemetry ring`} />
-          <HudOptionSwitchRow optionKey="showContext" label={gt`Context lens`} />
-          <HudOptionSwitchRow optionKey="showSession" label={gt`Session KPIs`} />
           <HudOptionSwitchRow optionKey="showQuota" label={gt`Quota limits`} />
           <HudOptionSwitchRow optionKey="showActivity" label={gt`Activity`} />
           <HudOptionSwitchRow optionKey="showSystem" label={gt`System resources`} />
@@ -186,10 +173,8 @@ export function useHudLegacySuppression(
   usage: Partial<ThreadDetailsUsageInput> | undefined,
   threadRef: ScopedThreadRef | null = null,
 ): {
-  readonly suppressLegacyContext: boolean;
   readonly suppressLegacyUsage: boolean;
 } {
-  const showContext = useHudOptionsStore((state) => state.showContext);
   const showQuota = useHudOptionsStore((state) => state.showQuota);
   const threadStructure = useQuietThreadProjection(threadRef);
   const projection = threadStructure?.projection ?? null;
@@ -226,7 +211,6 @@ export function useHudLegacySuppression(
         : resolveThreadDetailsLimits(providerInstanceId, requestedModel, providers, sources, nowMs)
       : null;
   return {
-    suppressLegacyContext: showContext && usage?.contextWindow != null,
     suppressLegacyUsage: showQuota && hasUsableHudQuotaLimits(resolvedLimits),
   };
 }
@@ -336,12 +320,9 @@ export function ThreadHudSections(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly usage: Partial<ThreadDetailsUsageInput> | undefined;
-  readonly compactContext?: ThreadHudCompactContext | undefined;
   readonly panelOpen?: boolean | undefined;
 }) {
   const threadRef = { environmentId: props.environmentId, threadId: props.threadId };
-  const showContext = useHudOptionsStore((state) => state.showContext);
-  const showSession = useHudOptionsStore((state) => state.showSession);
   const showQuota = useHudOptionsStore((state) => state.showQuota);
   const showActivity = useHudOptionsStore((state) => state.showActivity);
   const showSystem = useHudOptionsStore((state) => state.showSystem);
@@ -364,14 +345,6 @@ export function ThreadHudSections(props: {
   const contextWindow = props.usage?.contextWindow ?? null;
   const requestedModel = props.usage?.model ?? projection?.thread.modelSelection.model ?? null;
 
-  const activeProviderThread =
-    projection?.providerThreads.find(
-      (providerThread) => providerThread.id === projection.thread.activeProviderThreadId,
-    ) ?? null;
-  const liveTokenUsage = projection
-    ? latestProviderTurnTokenUsage(projection.providerTurns, projection, activeProviderThread)
-    : null;
-
   const providerInstanceId = props.usage?.providerInstanceId ?? null;
   const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
   const servedModel =
@@ -388,7 +361,7 @@ export function ThreadHudSections(props: {
       : null;
 
   const resolvedLimits =
-    providers.length > 0 && (showQuota || showSession)
+    showQuota && providers.length > 0
       ? provider?.driver === "omp"
         ? resolveOmpThreadHudLimits({
             provider,
@@ -401,29 +374,6 @@ export function ThreadHudSections(props: {
         : resolveThreadDetailsLimits(providerInstanceId, requestedModel, providers, sources, nowMs)
       : null;
   const usableLimits = hasUsableHudQuotaLimits(resolvedLimits) ? resolvedLimits : null;
-
-  const contextMetrics = showContext
-    ? deriveHudContextMetrics({
-        contextWindow,
-        liveTokenUsage,
-        projection,
-        requestedModel,
-        nowMs,
-      })
-    : null;
-
-  const shouldShowSession =
-    showSession && (projection !== null || contextWindow !== null || requestedModel !== null);
-  const sessionMetrics = shouldShowSession
-    ? deriveHudSessionMetrics({
-        contextWindow,
-        projection,
-        requestedModel,
-        hasQuotaLimits: usableLimits !== null,
-        nowMs,
-      })
-    : null;
-
   const activityMetrics = showActivity
     ? deriveHudActivityMetrics({
         projection,
@@ -434,9 +384,7 @@ export function ThreadHudSections(props: {
   const hasAutoSwarmLinks = useHasHudAutoSwarmLinks(props.environmentId, projection);
 
   const hasAnyCard =
-    contextMetrics !== null ||
-    sessionMetrics !== null ||
-    (showQuota && usableLimits !== null) ||
+    usableLimits !== null ||
     (activityMetrics !== null && !activityMetrics.isEmpty) ||
     hasAutoSwarmLinks ||
     (showSystem && panelOpen);
@@ -449,15 +397,7 @@ export function ThreadHudSections(props: {
       data-testid="hud-sections"
       className="flex flex-col gap-2 border-t border-border/65 px-2 py-2.5"
     >
-      {contextMetrics !== null ? (
-        <HudContextCard metrics={contextMetrics} compactContext={props.compactContext} />
-      ) : null}
-
-      {sessionMetrics !== null ? <HudSessionCard metrics={sessionMetrics} /> : null}
-
-      {showQuota && usableLimits !== null ? (
-        <HudQuotaCard limits={usableLimits} now={nowMs} />
-      ) : null}
+      {usableLimits !== null ? <HudQuotaCard limits={usableLimits} now={nowMs} /> : null}
 
       {activityMetrics !== null && !activityMetrics.isEmpty ? (
         <HudActivityCard

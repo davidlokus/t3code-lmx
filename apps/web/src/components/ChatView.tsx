@@ -4491,12 +4491,6 @@ export default function ChatView(props: ChatViewProps) {
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
                   }}
-                  // fork: pass existing /compact handler to T3 Lab HUD Context card
-                  compactContext={{
-                    onCompact: onComposerCompactContextStable,
-                    disabled: compactDisabled,
-                    disabledReason: compactDisabledReason,
-                  }}
                   taskList={detailsTaskList}
                 />
 

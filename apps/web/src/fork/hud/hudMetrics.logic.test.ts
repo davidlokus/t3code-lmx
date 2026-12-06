@@ -33,9 +33,7 @@ import { makeThreadProjectionFixture } from "../../test-fixtures";
 import {
   deriveComposerContextBreakdown,
   deriveHudActivityMetrics,
-  deriveHudContextMetrics,
   deriveHudHeaderSummary,
-  deriveHudSessionMetrics,
   deriveHudSystemMetrics,
   derivePromptCacheCountdown,
   deriveSessionTelemetryMetrics,
@@ -177,26 +175,10 @@ function message(
   };
 }
 
-function context(overrides: Partial<Parameters<typeof deriveHudContextMetrics>[0]> = {}) {
-  return deriveHudContextMetrics({
-    contextWindow: null,
-    liveTokenUsage: null,
-    projection: null,
-    requestedModel: "selected",
-    nowMs: NOW,
-    ...overrides,
-  });
-}
-
-function session(overrides: Partial<Parameters<typeof deriveHudSessionMetrics>[0]> = {}) {
-  return deriveHudSessionMetrics({
-    contextWindow: null,
-    projection: null,
-    requestedModel: null,
-    hasQuotaLimits: false,
-    nowMs: NOW,
-    ...overrides,
-  });
+function sessionTelemetry(
+  overrides: Partial<Parameters<typeof deriveSessionTelemetryMetrics>[0]> = {},
+) {
+  return deriveSessionTelemetryMetrics({ nowMs: NOW, ...overrides });
 }
 
 function run(ordinal: number, fields: Partial<OrchestrationV2Run>): OrchestrationV2Run {
@@ -222,8 +204,6 @@ function run(ordinal: number, fields: Partial<OrchestrationV2Run>): Orchestratio
 
 const DEFAULT_OPTIONS = {
   showComposerRing: true,
-  showContext: true,
-  showSession: true,
   showQuota: true,
   showActivity: true,
   showSystem: true,
@@ -245,7 +225,7 @@ function stubStorage(localStorage: Pick<Storage, "getItem" | "setItem">): Dispos
 describe("HUD display preferences", () => {
   it("persists toggles and System expansion, loads them on reload, and resets to defaults", async () => {
     const key = "t3lab:hud-ui:v1";
-    const data = new Map([[key, '{"showContext":false,"showQuota":"invalid","ignored":true}']]);
+    const data = new Map([[key, '{"showContext":false,"showSession":false,"showQuota":false}']]);
     const storage = {
       getItem: (name: string) => data.get(name) ?? null,
       setItem: (name: string, value: string) => {
@@ -255,8 +235,9 @@ describe("HUD display preferences", () => {
     using _storage = stubStorage(storage);
     const { useHudOptionsStore: oldStore } = await import("./hudOptionsStore");
     const state = oldStore.getState();
-    expect(state).toMatchObject({ ...DEFAULT_OPTIONS, showContext: false });
-    state.toggleCard("showContext");
+    expect(readPersistedHudUiOptions(storage)).toEqual({ ...DEFAULT_OPTIONS, showQuota: false });
+    expect(state.showQuota).toBe(false);
+    state.toggleCard("showQuota");
     state.setCardVisible("showComposerRing", false);
     expect(isDefaultHudUiOptions(oldStore.getState())).toBe(false);
     state.setCardVisible("showActivity", false);
@@ -290,7 +271,6 @@ describe("HUD display preferences", () => {
       parseHudUiOptions({
         showQuota: false,
         showActivity: 0,
-        showSession: "false",
         systemExpanded: true,
         unknown: true,
       }),
@@ -377,18 +357,25 @@ describe("HUD header", () => {
   });
 });
 
-describe("HUD context lens", () => {
+describe("composer context estimates", () => {
   it("distinguishes an empty measured context from missing or invalid measurement", () => {
-    expect(context()).toBeNull();
-    expect(context({ liveTokenUsage: { usedTokens: -1, updatedAt: iso() } })).toBeNull();
-    expect(context({ liveTokenUsage: { usedTokens: 0, updatedAt: iso() } })).toMatchObject({
+    expect(deriveComposerContextBreakdown({})).toBeNull();
+    expect(
+      deriveComposerContextBreakdown({ liveTokenUsage: { usedTokens: -1, updatedAt: iso() } }),
+    ).toBeNull();
+    expect(
+      deriveComposerContextBreakdown({ liveTokenUsage: { usedTokens: 0, updatedAt: iso() } }),
+    ).toMatchObject({
       usedPercentage: null,
-      buckets: ["systemBase", "tools", "assistant", "user"].map((key) => ({
-        key,
-        tokens: 0,
-        percentOfContext: 0,
-        percentOfUsed: 0,
-      })),
+      usedTokens: 0,
+      buckets: [
+        { key: "messages", tokens: 0 },
+        { key: "systemBase", tokens: 0 },
+        { key: "tools", tokens: 0 },
+        { key: "mcpTools", tokens: 0 },
+        { key: "subagents", tokens: 0 },
+        { key: "remaining", tokens: null },
+      ],
     });
   });
 
@@ -402,12 +389,15 @@ describe("HUD context lens", () => {
     "uses actual utilization and threshold boundaries at %i tokens",
     (usedTokens, usageTone, over200k) => {
       const live = { usedTokens, maxTokens: 250_000, updatedAt: iso() };
-      expect(context({ liveTokenUsage: { ...live, autoCompactThreshold: 225_000 } })).toMatchObject(
-        { usageTone, over200k, autoCompactTickPercent: 90 },
-      );
       expect(
-        context({ liveTokenUsage: { ...live, autoCompactThreshold: live.maxTokens } })
-          ?.autoCompactTickPercent,
+        deriveComposerContextBreakdown({
+          liveTokenUsage: { ...live, autoCompactThreshold: 225_000 },
+        }),
+      ).toMatchObject({ usageTone, over200k, autoCompactTickPercent: 90 });
+      expect(
+        deriveComposerContextBreakdown({
+          liveTokenUsage: { ...live, autoCompactThreshold: live.maxTokens },
+        })?.autoCompactTickPercent,
       ).toBeNull();
     },
   );
@@ -449,7 +439,7 @@ describe("HUD context lens", () => {
       },
       { ...itemBase(13), type: "compaction", status: "running", driver: null },
     ];
-    const result = context({
+    const result = deriveComposerContextBreakdown({
       contextWindow: contextWindow(),
       projection: projection({
         turnItems,
@@ -460,41 +450,15 @@ describe("HUD context lens", () => {
         ],
       }),
     });
-    expect(result).toMatchObject({
-      hasCompaction: true,
-      isApproximate: true,
-      buckets: [
-        { key: "systemBase", tokens: 89 },
-        { key: "tools", tokens: 2, percentOfUsed: 2 },
-        { key: "assistant", tokens: 5 },
-        { key: "user", tokens: 4 },
-      ],
-    });
-    expect(result?.buckets[1]?.percentOfContext).toBeCloseTo(0.2);
-  });
-
-  it("caps compaction reserve and balances rounded buckets even on tiny budgets", () => {
-    const turnItems: ThreadStructureTurnItem[] = [
-      { ...itemBase(1), type: "compaction", driver: null, summary: "summary".repeat(200) },
-      { ...itemBase(2), type: "command_execution", input: "x".repeat(40) },
-      {
-        ...itemBase(3),
-        type: "proposed_plan",
-        planId: PlanId.make("plan"),
-        markdown: "x".repeat(40),
-        streaming: false,
-      },
-      userItem(4, "x".repeat(40)),
-    ];
-    const thread = projection({ turnItems });
-    const metrics = (usedTokens: number) =>
-      context({ contextWindow: contextWindow({ usedTokens }), projection: thread })!.buckets;
-    expect(metrics(13).map((bucket) => bucket.tokens)).toEqual([5, 2, 3, 3]);
-    for (let used = 0; used < 40; used++) {
-      const tokens = metrics(used).map((bucket) => bucket.tokens);
-      expect(tokens.every((count) => Number.isInteger(count) && count >= 0)).toBe(true);
-      expect(tokens.reduce((sum, count) => sum + count, 0)).toBe(used);
-    }
+    expect(result).toMatchObject({ hasCompaction: true, isApproximate: true });
+    expect(result?.buckets.map(({ key, tokens }) => [key, tokens])).toEqual([
+      ["messages", 9],
+      ["systemBase", 89],
+      ["tools", 2],
+      ["mcpTools", 0],
+      ["subagents", 0],
+      ["remaining", 900],
+    ]);
   });
 
   it("bounds large dynamic tool payloads and still counts file diffs and search results", () => {
@@ -528,27 +492,27 @@ describe("HUD context lens", () => {
         results: [{ title: "abcd", snippet: "abcd" }],
       },
     ];
-    const metrics = context({
+    const metrics = deriveComposerContextBreakdown({
       liveTokenUsage: { usedTokens: 10_000, updatedAt: iso() },
       projection: projection({ turnItems }),
     });
-    expect(metrics?.buckets[1]).toMatchObject({ key: "tools", tokens: 4_106 });
+    expect(metrics?.buckets.find((bucket) => bucket.key === "tools")?.tokens).toBe(4_106);
   });
 
   it("uses measured output when text is absent, except usage predating compaction", () => {
     const liveTokenUsage = { usedTokens: 100, outputTokens: 20, updatedAt: iso(-10_000) };
-    expect(context({ liveTokenUsage })?.buckets[2]?.tokens).toBe(20);
+    const messageTokens = (projection?: ThreadStructure) =>
+      deriveComposerContextBreakdown({ liveTokenUsage, projection })?.buckets[0]?.tokens;
+    expect(messageTokens()).toBe(20);
     const turnItems: ThreadStructureTurnItem[] = [
       { ...itemBase(1), type: "compaction", driver: null },
     ];
-    expect(
-      context({ liveTokenUsage, projection: projection({ turnItems }) })?.buckets[2]?.tokens,
-    ).toBe(0);
+    expect(messageTokens(projection({ turnItems }))).toBe(0);
   });
 });
 
-describe("HUD prompt cache", () => {
-  it("weights only delivered, single-model turns on the active provider after a model switch", () => {
+describe("composer prompt cache", () => {
+  it("uses the latest cache sample from a delivered, single-model turn on the active provider", () => {
     const providerTurns = [
       turn(1, { model: "old", turnTokenUsage: tokenUsage(10_000, 9_800) }),
       turn(2, { turnTokenUsage: tokenUsage(20_000, 20_000) }),
@@ -573,35 +537,14 @@ describe("HUD prompt cache", () => {
         providerThreadId: RETIRED_THREAD,
       }),
     ];
-    const result = context({
+    const result = sessionTelemetry({
       contextWindow: contextWindow(),
       projection: projection({ providerTurns }),
     });
-    expect(result).toMatchObject({
-      cacheModel: "new",
-      cacheSampleTurnCount: 2,
-      lastTurnCacheHitRate: 100,
-      cumulativeCacheHitRate: 77.5,
-      promptCacheExpiresAtMs: NOW + 299_000,
-      promptCacheRemainingMs: 299_000,
-    });
-  });
-
-  it("refuses to carry a model-less aggregate snapshot over a known switch", () => {
-    const providerTurns = [
-      turn(1, { model: "old", turnTokenUsage: tokenUsage(200, 199) }),
-      turn(2, { model: "new" }),
-    ];
-    const result = context({
-      contextWindow: contextWindow({ inputTokens: 200, cachedInputTokens: 199 }),
-      projection: projection({ providerTurns }),
-    });
-    expect(result).toMatchObject({
-      cacheModel: "new",
-      cacheSampleTurnCount: 0,
-      lastTurnCacheHitRate: null,
-      cumulativeCacheHitRate: null,
-      promptCacheState: "unknown",
+    expect(result.cache).toMatchObject({
+      lastTurnHitRate: 100,
+      expiresAtMs: NOW + 299_000,
+      remainingMs: 299_000,
     });
   });
 
@@ -625,7 +568,7 @@ describe("HUD prompt cache", () => {
       completedAt: null,
       status: "running",
     });
-    const result = context({
+    const result = sessionTelemetry({
       requestedModel: "new",
       contextWindow: contextWindow({
         usedTokens: 600,
@@ -636,13 +579,10 @@ describe("HUD prompt cache", () => {
       liveTokenUsage: oldTurn.tokenUsage,
       projection: projection({ providerTurns: [oldTurn, newTurn] }),
     });
-    expect(result).toMatchObject({
-      cacheModel: "new",
-      cacheSampleTurnCount: 0,
-      lastTurnCacheHitRate: null,
-      cumulativeCacheHitRate: null,
-      promptCacheExpiresAtMs: null,
-      promptCacheState: "unknown",
+    expect(result.cache).toMatchObject({
+      lastTurnHitRate: null,
+      expiresAtMs: null,
+      state: "unknown",
     });
   });
 
@@ -678,24 +618,21 @@ describe("HUD prompt cache", () => {
       completedAt: null,
       status: "running",
     });
-    const result = context({
+    const result = sessionTelemetry({
       requestedModel: "model-a",
       liveTokenUsage: bTurn.tokenUsage,
       projection: projection({ providerTurns: [firstATurn, bTurn, resumedATurn] }),
     });
-    expect(result).toMatchObject({
-      cacheModel: "model-a",
-      cacheSampleTurnCount: 1,
-      lastTurnCacheHitRate: 80,
-      cumulativeCacheHitRate: 80,
-      // Must derive from model-a's 11:50 completion (cold), NOT model-b's 12:04 expiry (warm)!
-      promptCacheExpiresAtMs: NOW - 590_000 + 300_000,
-      promptCacheState: "cold",
+    expect(result.cache).toMatchObject({
+      lastTurnHitRate: 80,
+      // Expiry belongs to model A's previous completion, not model B's TTL.
+      expiresAtMs: NOW - 590_000 + 300_000,
+      state: "cold",
     });
   });
 
-  it("preserves a measured zero cache hit and omits zero counters from the last-turn breakdown", () => {
-    const result = context({
+  it("preserves a measured zero cache hit without inventing an expiry", () => {
+    const result = sessionTelemetry({
       contextWindow: contextWindow({
         lastInputTokens: 100,
         lastCachedInputTokens: 0,
@@ -712,208 +649,25 @@ describe("HUD prompt cache", () => {
         updatedAt: iso(),
       },
     });
-    expect(result).toMatchObject({
-      lastTurnCacheHitRate: 0,
-      cumulativeCacheHitRate: 0,
-      cacheSampleTurnCount: 1,
-      promptCacheExpiresAtMs: null,
-      promptCacheState: "unknown",
-      lastTurnBreakdown: [
-        { key: "input", tokens: 100 },
-        { key: "output", tokens: 12 },
-        { key: "reasoning", tokens: 4 },
-      ],
+    expect(result.cache).toMatchObject({
+      lastTurnHitRate: 0,
+      hitRate: 0,
+      expiresAtMs: null,
+      state: "unknown",
     });
   });
 
   it("honors explicit expiry, then a measured TTL, and becomes cold at the exact boundary", () => {
     const live = { usedTokens: 100, promptCacheTtlMs: 3_000, updatedAt: iso(-1_000) };
-    expect(context({ liveTokenUsage: { ...live, promptCacheExpiresAt: iso(1) } })).toMatchObject({
-      promptCacheExpiresAtMs: NOW + 1,
-      promptCacheState: "warm",
-      promptCacheRemainingMs: 1,
-    });
     expect(
-      context({ liveTokenUsage: { ...live, promptCacheExpiresAt: "invalid" } })
-        ?.promptCacheExpiresAtMs,
+      sessionTelemetry({ liveTokenUsage: { ...live, promptCacheExpiresAt: iso(1) } }).cache,
+    ).toMatchObject({ expiresAtMs: NOW + 1, state: "warm", remainingMs: 1 });
+    expect(
+      sessionTelemetry({ liveTokenUsage: { ...live, promptCacheExpiresAt: "invalid" } }).cache
+        .expiresAtMs,
     ).toBe(NOW + 2_000);
     expect(derivePromptCacheCountdown(NOW, NOW)).toEqual({ state: "cold", remainingMs: 0 });
     expect(derivePromptCacheCountdown(null, NOW)).toEqual({ state: "unknown", remainingMs: null });
-  });
-});
-
-describe("HUD session KPIs", () => {
-  it("does not fabricate speed, TTFT, duration, or cost when no telemetry exists", () => {
-    expect(session()).toMatchObject({
-      tokensPerSecond: null,
-      ttftMs: null,
-      activeDurationMs: null,
-      wallClockSpanMs: null,
-      cost: null,
-      billingMode: "unknown",
-    });
-  });
-
-  it("only accepts measured throughput with at least 100 ms and positive output", () => {
-    expect(
-      session({ contextWindow: contextWindow({ durationMs: 99, lastOutputTokens: 10 }) })
-        .tokensPerSecond,
-    ).toBeNull();
-    expect(
-      session({ contextWindow: contextWindow({ durationMs: 100, lastOutputTokens: 0 }) })
-        .tokensPerSecond,
-    ).toBeNull();
-    expect(
-      session({ contextWindow: contextWindow({ durationMs: 100, lastOutputTokens: 3 }) }),
-    ).toMatchObject({
-      tokensPerSecond: 30,
-      ttftMs: null,
-      activeDurationMs: 100,
-      wallClockSpanMs: null,
-    });
-  });
-
-  it("uses the latest valid completed turn and separates active run time from the session span", () => {
-    const providerTurns = [
-      turn(1, { model: "served", turnTokenUsage: tokenUsage(100, 0, 60) }),
-      turn(2, { model: "served", startedAt: at(-1_050), turnTokenUsage: tokenUsage(100, 0, 100) }),
-      turn(3, { model: "served", promptDropped: true, turnTokenUsage: tokenUsage(100, 0, 500) }),
-      turn(4, {
-        model: "served",
-        status: "running",
-        completedAt: null,
-        turnTokenUsage: tokenUsage(100, 0, 500),
-      }),
-      turn(5, {
-        model: "other-provider",
-        providerThreadId: RETIRED_THREAD,
-        startedAt: at(-2_500),
-        completedAt: at(-2_000),
-        turnTokenUsage: tokenUsage(100, 0, 200),
-      }),
-    ];
-    const runs = [
-      run(1, { workStartedAt: at(-50_000) }),
-      run(2, { status: "waiting", startedAt: at(-8_000), completedAt: null }),
-      run(3, { status: "queued", startedAt: null, completedAt: null }),
-    ];
-    const result = session({
-      requestedModel: "requested",
-      projection: projection({
-        providerTurns,
-        runs,
-        thread: {
-          ...BASE.thread,
-          activeProviderThreadId: ACTIVE_THREAD,
-          modelSelection: {
-            ...BASE.thread.modelSelection,
-            options: [
-              { id: "thinking", value: true },
-              { id: "effort", value: "high" },
-            ],
-          },
-        },
-      }),
-    });
-    expect(result).toMatchObject({
-      tokensPerSecond: 30,
-      ttftMs: null,
-      activeDurationMs: 18_000,
-      wallClockSpanMs: 50_000,
-      turnCount: 4,
-      modelDelta: { from: "requested", to: "served" },
-      thinkingEffort: "high",
-      interactionMode: "default",
-      runtimeMode: "full-access",
-    });
-  });
-
-  it("uses real zero cost but labels missing or invalid cost with observed quota as subscription", () => {
-    const cost = { amount: 0, currency: "USD" };
-    expect(session({ contextWindow: contextWindow({ cost }), hasQuotaLimits: true })).toMatchObject(
-      { cost, billingMode: "cost" },
-    );
-    for (const invalid of [
-      { amount: NaN, currency: "USD" },
-      { amount: -1, currency: "USD" },
-      { amount: 1, currency: " " },
-    ]) {
-      expect(
-        session({ contextWindow: contextWindow({ cost: invalid }), hasQuotaLimits: true }),
-      ).toMatchObject({ cost: null, billingMode: "subscription" });
-    }
-  });
-
-  it("reads string thinking effort (omp/pi), live running turn speed, and positive TTFT", () => {
-    const runningTurn = turn(1, {
-      status: "running",
-      startedAt: at(-10_000),
-      completedAt: null,
-      tokenUsage: {
-        usedTokens: 24_016,
-        maxTokens: 1_000_000,
-        inputTokens: 22_354,
-        cachedInputTokens: 19_328,
-        outputTokens: 1_660,
-        updatedAt: iso(-1_000),
-      },
-    });
-    const result = session({
-      projection: projection({
-        providerTurns: [runningTurn],
-        turnItems: [
-          {
-            ...userItem(1, "inspect repo"),
-            providerTurnId: runningTurn.id,
-            startedAt: at(-10_000),
-          },
-          {
-            ...itemBase(2),
-            type: "reasoning" as const,
-            streaming: false,
-            providerTurnId: runningTurn.id,
-            startedAt: at(-8_400),
-          },
-          {
-            ...itemBase(3),
-            type: "assistant_message" as const,
-            messageId: MessageId.make("message-3"),
-            streaming: true,
-            providerTurnId: runningTurn.id,
-            startedAt: at(-7_000),
-          },
-        ],
-        thread: {
-          ...BASE.thread,
-          activeProviderThreadId: ACTIVE_THREAD,
-          modelSelection: {
-            ...BASE.thread.modelSelection,
-            options: [{ id: "thinking", value: "high" }],
-          },
-        },
-      }),
-    });
-    expect(result).toMatchObject({
-      thinkingEffort: "high",
-      liveTurnOutputTokens: 1_660,
-      liveTurnStartedAtMs: NOW - 10_000,
-      tokensPerSecond: 166,
-      ttftMs: 1_600,
-    });
-
-    // Explicit thinking: "off" suppresses the effort tag instead of showing "off".
-    const thinkingOff = session({
-      projection: projection({
-        thread: {
-          ...BASE.thread,
-          modelSelection: {
-            ...BASE.thread.modelSelection,
-            options: [{ id: "thinking", value: "off" }],
-          },
-        },
-      }),
-    });
-    expect(thinkingOff.thinkingEffort).toBeNull();
   });
 });
 

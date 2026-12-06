@@ -27,7 +27,6 @@ import { useComposerMenuState } from "~/components/chat/useComposerMenuState";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import type { ThreadHudCompactContext } from "~/fork/hud/HudContextCard";
 import {
   deriveComposerContextBreakdown,
   deriveSessionTelemetryMetrics,
@@ -52,7 +51,7 @@ import { serverEnvironment } from "~/state/server";
 import { environmentThreadDetails } from "~/state/threads";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
-import { ComposerContextCard } from "./ComposerContextCard";
+import { ComposerContextCard, type ThreadHudCompactContext } from "./ComposerContextCard";
 import { ComposerQuotaControl } from "./ComposerQuotaControl";
 import { ComposerSessionStatsCard } from "./ComposerSessionStatsCard";
 import { ComposerSpeedControl } from "./ComposerSpeedControl";

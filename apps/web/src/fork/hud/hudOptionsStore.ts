@@ -2,18 +2,10 @@ import { create, type StoreApi, type UseBoundStore } from "zustand";
 
 export const HUD_OPTIONS_STORAGE_KEY = "t3lab:hud-ui:v1";
 
-export type HudCardVisibilityKey =
-  | "showComposerRing"
-  | "showContext"
-  | "showSession"
-  | "showQuota"
-  | "showActivity"
-  | "showSystem";
+export type HudCardVisibilityKey = "showComposerRing" | "showQuota" | "showActivity" | "showSystem";
 
 export interface HudUiOptions {
   readonly showComposerRing: boolean;
-  readonly showContext: boolean;
-  readonly showSession: boolean;
   readonly showQuota: boolean;
   readonly showActivity: boolean;
   readonly showSystem: boolean;
@@ -30,8 +22,6 @@ export interface HudOptionsStoreState extends HudUiOptions {
 
 const DEFAULT_HUD_UI_OPTIONS: HudUiOptions = {
   showComposerRing: true,
-  showContext: true,
-  showSession: true,
   showQuota: true,
   showActivity: true,
   showSystem: true,
@@ -51,8 +41,6 @@ export function parseHudUiOptions(raw: unknown): HudUiOptions {
   if (!isOptionsObject(raw)) return DEFAULT_HUD_UI_OPTIONS;
   return {
     showComposerRing: readBooleanOption(raw, "showComposerRing"),
-    showContext: readBooleanOption(raw, "showContext"),
-    showSession: readBooleanOption(raw, "showSession"),
     showQuota: readBooleanOption(raw, "showQuota"),
     showActivity: readBooleanOption(raw, "showActivity"),
     showSystem: readBooleanOption(raw, "showSystem"),
@@ -91,8 +79,6 @@ export function isDefaultHudUiOptions(
   return (
     (options.showComposerRing ?? DEFAULT_HUD_UI_OPTIONS.showComposerRing) ===
       DEFAULT_HUD_UI_OPTIONS.showComposerRing &&
-    options.showContext === DEFAULT_HUD_UI_OPTIONS.showContext &&
-    options.showSession === DEFAULT_HUD_UI_OPTIONS.showSession &&
     options.showQuota === DEFAULT_HUD_UI_OPTIONS.showQuota &&
     options.showActivity === DEFAULT_HUD_UI_OPTIONS.showActivity &&
     options.showSystem === DEFAULT_HUD_UI_OPTIONS.showSystem &&
