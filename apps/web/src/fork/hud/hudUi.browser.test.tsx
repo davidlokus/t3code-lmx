@@ -525,6 +525,27 @@ describe("T3 Lab right-side Thread HUD", () => {
       .toHaveAttribute("data-tool-status", "partial_failure");
     await expect.element(screen.getByTestId("hud-tool-failure-badge")).toHaveTextContent("!1");
 
+    // B6b Activity Trace mode: switches to multi-agent swimlane view and opens native subagent on click
+    await userEvent.click(screen.getByTestId("hud-activity-view-trace"));
+    await expect.element(screen.getByTestId("swimlane-trace-view")).toBeVisible();
+    await expect.element(screen.getByTestId("swimlane-lane-main")).toBeVisible();
+    await expect
+      .element(screen.getByTestId(`swimlane-lane-subagent:${nativeAgent.id}`))
+      .toBeVisible();
+    useRightPanelStore.setState({ byThreadKey: {} });
+    await userEvent.click(screen.getByTestId(`swimlane-block-subagent-span-${nativeAgent.id}`));
+    expect(
+      selectActiveRightPanelSurface(
+        useRightPanelStore.getState().byThreadKey,
+        scopeThreadRef(ENV_ID, THREAD_ID),
+      ),
+    ).toMatchObject({
+      id: `subagent:${nativeAgent.id}`,
+      kind: "subagent",
+    });
+    await userEvent.click(screen.getByTestId("hud-activity-view-list"));
+    await expect.element(screen.getByTestId("hud-tools-list")).toBeVisible();
+
     // B7 System: default collapsed with real T3 telemetry, expands to show categories, ports, Σ tokens
     expect(useResourceTelemetry).toHaveBeenCalledWith(ENV_ID);
     const systemToggle = screen.getByTestId("hud-system-toggle");

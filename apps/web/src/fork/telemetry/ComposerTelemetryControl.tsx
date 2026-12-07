@@ -8,6 +8,7 @@ import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import type {
   AntigravitySessionTelemetryResult,
   EnvironmentId,
+  OrchestrationV2ProviderTurn,
   OrchestrationV2RemoteTaskChild,
   OrchestrationV2SubagentUsage,
   ProviderInstanceId,
@@ -15,6 +16,7 @@ import type {
   ServerSettings,
   ThreadId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { BotIcon, ChevronRightIcon, EyeOffIcon } from "lucide-react";
@@ -584,9 +586,35 @@ function SubagentSummarySection(props: {
   );
 }
 
+function latestDeliveredTurn(
+  projection: ThreadStructure | null | undefined,
+): OrchestrationV2ProviderTurn | null {
+  const activeThreadId = projection?.thread.activeProviderThreadId ?? null;
+  let latest: OrchestrationV2ProviderTurn | null = null;
+  for (const turn of projection?.providerTurns ?? []) {
+    if (turn.promptDropped) continue;
+    if (activeThreadId !== null && turn.providerThreadId !== activeThreadId) continue;
+    if (latest === null) {
+      latest = turn;
+      continue;
+    }
+    if (turn.providerThreadId === latest.providerThreadId) {
+      if (turn.ordinal >= latest.ordinal) latest = turn;
+      continue;
+    }
+    const turnAt = turn.startedAt ?? turn.completedAt;
+    const latestAt = latest.startedAt ?? latest.completedAt;
+    const turnMs = turnAt === null ? -Infinity : DateTime.toEpochMillis(turnAt);
+    const latestMs = latestAt === null ? -Infinity : DateTime.toEpochMillis(latestAt);
+    if (turnMs >= latestMs) latest = turn;
+  }
+  return latest;
+}
+
 function ComposerTelemetryPopoverContent(props: {
   readonly threadRef: ScopedThreadRef;
   readonly projection: ThreadStructure | null;
+  readonly latestTurn: OrchestrationV2ProviderTurn | null;
   readonly requestedModel: string | null | undefined;
   readonly contextWindow: ContextWindowSnapshot | null;
   readonly richTelemetry: AntigravitySessionTelemetryResult | null;
@@ -707,6 +735,7 @@ function ComposerTelemetryPopoverContent(props: {
               richTelemetry={props.richTelemetry}
               fallbackSession={props.session}
               requestedModel={props.requestedModel}
+              latestTurn={props.latestTurn}
               locale={locale}
               pricingSettings={props.pricingSettings}
               subagentSummarySlot={
@@ -844,6 +873,7 @@ function ComposerTelemetryControlInner(props: ComposerTelemetryControlProps) {
     richTelemetry !== null && (richTelemetry.stats?.totalTokens ?? 0) > 0
       ? (richTelemetry.stats?.totalTokens ?? null)
       : null;
+  const latestTurn = latestDeliveredTurn(projection);
 
   const contextControl =
     showContextTrigger && props.threadRef !== null ? (
@@ -881,7 +911,7 @@ function ComposerTelemetryControlInner(props: ComposerTelemetryControlProps) {
           side="top"
           align="end"
           sideOffset={8}
-          width="md"
+          width="lg"
           padding="none"
           {...composerFloatingLayerProps}
         >
@@ -889,6 +919,7 @@ function ComposerTelemetryControlInner(props: ComposerTelemetryControlProps) {
             <ComposerTelemetryPopoverContent
               threadRef={props.threadRef}
               projection={projection}
+              latestTurn={latestTurn}
               requestedModel={props.requestedModel}
               contextWindow={props.contextWindow}
               richTelemetry={richTelemetry}
@@ -909,6 +940,7 @@ function ComposerTelemetryControlInner(props: ComposerTelemetryControlProps) {
         richTelemetry={richTelemetry}
         fallbackSession={session}
         requestedModel={props.requestedModel}
+        latestTurn={latestTurn}
         pricingSettings={environmentId === null ? undefined : (serverSettings ?? undefined)}
         subagentSummarySlot={
           <SubagentSummarySection

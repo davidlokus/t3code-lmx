@@ -1,4 +1,5 @@
 import { secondTick } from "@t3tools/client-runtime/clock";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { T, useGT, useMessages } from "gt-react";
@@ -15,15 +16,43 @@ import {
   resolveComposerSessionStats,
   type ComposerFallbackSession,
 } from "./composerSessionStats.logic";
+import {
+  ModelTurnTelemetryCard,
+  type TurnTelemetryKpi,
+  type TurnTelemetrySegment,
+} from "./ModelTurnTelemetryCard";
 import { ThroughputSparkline } from "./ThroughputSparkline";
+import {
+  formatTurnLatency,
+  formatTurnOutputTokens,
+  formatTurnSpeedCompact,
+  resolveTurnTelemetrySummary,
+  type TurnTelemetryPhaseKind,
+} from "./turnTelemetrySummary.logic";
 
 export interface ComposerSessionStatsCardProps {
   readonly richTelemetry: AntigravitySessionTelemetryResult | null;
   readonly fallbackSession: ComposerFallbackSession;
   readonly requestedModel: string | null | undefined;
+  readonly latestTurn?: OrchestrationV2ProviderTurn | null | undefined;
   readonly locale: string;
   readonly pricingSettings?: Parameters<typeof resolveComposerSessionStats>[0]["pricingSettings"];
   readonly subagentSummarySlot?: ReactNode;
+}
+
+function turnPhaseLabel(phase: TurnTelemetryPhaseKind, gt: ReturnType<typeof useGT>): string {
+  switch (phase) {
+    case "running":
+      return gt({ context: "turn telemetry phase badge" })`Running`;
+    case "final_answer":
+      return gt({ context: "turn telemetry phase badge" })`Final answer`;
+    case "failed":
+      return gt({ context: "turn telemetry phase badge" })`Failed`;
+    case "latest_turn":
+      return gt({ context: "turn telemetry phase badge" })`Latest turn`;
+    case "session":
+      return gt({ context: "turn telemetry phase badge" })`Session`;
+  }
 }
 
 const DISCLOSURE_CLASS =
@@ -220,6 +249,119 @@ export function ComposerSessionStatsCard(props: ComposerSessionStatsCardProps) {
     ttftLines.push(gt`P90 ${{ duration: duration(stats.timing.ttftP90Ms) }}`);
   }
   const showCacheStatus = stats.cache.expiresAtMs !== null || stats.cache.state === "cold";
+  const turnSummary = resolveTurnTelemetrySummary({
+    richTelemetry: props.richTelemetry,
+    stats,
+    requestedModel: props.requestedModel,
+    latestTurn: props.latestTurn,
+    pricingSettings: props.pricingSettings,
+  });
+  const turnKpis: ReadonlyArray<TurnTelemetryKpi> =
+    turnSummary === null
+      ? []
+      : turnSummary.mode === "performance"
+        ? [
+            {
+              id: "ttft",
+              label: gt({ context: "turn telemetry KPI label" })`First token`,
+              value: formatTurnLatency(turnSummary.ttftMs),
+            },
+            {
+              id: "speed",
+              label: gt({ context: "turn telemetry KPI label" })`Speed`,
+              value: formatTurnSpeedCompact(turnSummary.speedTps),
+            },
+            {
+              id: "output",
+              label: gt({ context: "turn telemetry KPI label" })`Output`,
+              value: turnSummary.hasReportedTokens
+                ? formatTurnOutputTokens(turnSummary.outputTokens, locale)
+                : "–",
+            },
+            {
+              id: "cost",
+              label: turnSummary.cost?.isReference
+                ? gt({ context: "turn telemetry KPI label" })`Est. cost`
+                : gt({ context: "turn telemetry KPI label" })`Cost`,
+              value:
+                turnSummary.cost === null
+                  ? "–"
+                  : formatTelemetryCurrency(
+                      turnSummary.cost.amount,
+                      turnSummary.cost.currency,
+                      locale,
+                    ),
+            },
+          ]
+        : [
+            {
+              id: "duration",
+              label: gt({ context: "turn telemetry KPI label" })`Duration`,
+              value: formatTurnLatency(turnSummary.durationMs),
+            },
+            {
+              id: "input",
+              label: gt({ context: "turn telemetry total input KPI label" })`Total input`,
+              value: turnSummary.hasReportedTokens
+                ? formatTelemetryTokens(
+                    turnSummary.uncachedInputTokens +
+                      turnSummary.cacheWriteTokens +
+                      turnSummary.cachedTokens,
+                  )
+                : "–",
+            },
+            {
+              id: "output",
+              label: gt({ context: "turn telemetry KPI label" })`Output`,
+              value: turnSummary.hasReportedTokens
+                ? formatTurnOutputTokens(turnSummary.outputTokens, locale)
+                : "–",
+            },
+            {
+              id: "cost",
+              label: turnSummary.cost?.isReference
+                ? gt({ context: "turn telemetry KPI label" })`Est. cost`
+                : gt({ context: "turn telemetry KPI label" })`Cost`,
+              value:
+                turnSummary.cost === null
+                  ? "–"
+                  : formatTelemetryCurrency(
+                      turnSummary.cost.amount,
+                      turnSummary.cost.currency,
+                      locale,
+                    ),
+            },
+          ];
+  const turnSegments: ReadonlyArray<TurnTelemetrySegment> =
+    turnSummary === null
+      ? []
+      : [
+          {
+            kind: "input",
+            label: gt({ context: "uncached input token count" })`Input`,
+            formattedTokens: formatTelemetryTokens(
+              turnSummary.uncachedInputTokens + turnSummary.cacheWriteTokens,
+            ),
+            percent: turnSummary.inputPercent,
+            ...(turnSummary.cacheWriteTokens > 0
+              ? {
+                  tooltip: gt`Includes ${{ tokens: formatTelemetryTokens(turnSummary.cacheWriteTokens) }} cache write tokens`,
+                }
+              : {}),
+          },
+          {
+            kind: "cached",
+            label: gt({ context: "cached input token count" })`Cached`,
+            formattedTokens: formatTelemetryTokens(turnSummary.cachedTokens),
+            percent: turnSummary.cachedPercent,
+          },
+          {
+            kind: "output",
+            label: gt({ context: "output token count" })`Output`,
+            formattedTokens: formatTelemetryTokens(turnSummary.outputTokens),
+            percent: turnSummary.outputPercent,
+          },
+        ];
 
   return (
     <div
@@ -227,6 +369,25 @@ export function ComposerSessionStatsCard(props: ComposerSessionStatsCardProps) {
       data-source={stats.source}
       className="flex flex-col gap-2.5 px-3 py-2.5"
     >
+      {turnSummary !== null ? (
+        <ModelTurnTelemetryCard
+          modelName={
+            turnSummary.modelName || gt({ context: "active model fallback label" })`Active model`
+          }
+          phaseLabel={turnPhaseLabel(turnSummary.phase, gt)}
+          mode={turnSummary.mode}
+          kpis={turnKpis}
+          segments={turnSegments}
+          cacheHitLabel={
+            turnSummary.cacheHitPercent !== null
+              ? gt({ context: "turn cache hit badge" })`${{
+                  percent: formatTelemetryPercent(turnSummary.cacheHitPercent),
+                }} cached`
+              : null
+          }
+        />
+      ) : null}
+
       <span className="text-xs font-medium text-muted-foreground">
         <T context="composer telemetry card title">Session statistics</T>
       </span>

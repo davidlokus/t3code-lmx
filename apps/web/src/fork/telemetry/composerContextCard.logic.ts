@@ -57,9 +57,28 @@ export interface ComposerContextCardModel {
   readonly compactions: number;
   readonly over200k: boolean;
   readonly autoCompactTickPercent: number | null;
+  readonly autoCompactThresholdTokens: number | null;
   readonly rows: ReadonlyArray<ComposerContextRow>;
   readonly stepCache: ComposerStepCacheSplit | null;
   readonly models: ReadonlyArray<AntigravityModelContextEntry>;
+}
+
+export const CONTEXT_WAFFLE_COLUMNS = 20;
+export const CONTEXT_WAFFLE_ROWS = 8;
+
+export interface ContextWaffleCellData {
+  readonly index: number;
+  readonly key: string;
+  readonly tone: ComposerContextCategoryKind;
+  readonly pastThreshold: boolean;
+  readonly isFirstOfBucket: boolean;
+}
+
+export interface ContextWaffleGridData {
+  readonly columns: number;
+  readonly rows: number;
+  readonly cells: ReadonlyArray<ContextWaffleCellData>;
+  readonly thresholdRowPercent: number | null;
 }
 
 // Antigravity reports categories by display label; keys from other sources use snake case.
@@ -200,6 +219,7 @@ function resolveRichContext(context: AntigravityContextTelemetry): ComposerConte
     compactions: Math.max(0, Math.trunc(nonNegative(context.compactions))),
     over200k: usedTokens >= 200_000,
     autoCompactTickPercent: null,
+    autoCompactThresholdTokens: null,
     rows,
     stepCache: context.compactedPending
       ? null
@@ -253,6 +273,13 @@ function resolveFallbackContext(
     compactions: 0,
     over200k: breakdown.over200k,
     autoCompactTickPercent: breakdown.autoCompactTickPercent,
+    autoCompactThresholdTokens:
+      breakdown.autoCompactTickPercent === null
+        ? null
+        : (finiteOrNull(breakdown.autoCompactThreshold) ??
+          (breakdown.maxTokens !== null
+            ? Math.round((breakdown.maxTokens * breakdown.autoCompactTickPercent) / 100)
+            : null)),
     rows,
     stepCache:
       split === null
@@ -292,4 +319,184 @@ export function formatTelemetryPercent(value: number | null | undefined): string
 export function formatTelemetryTokens(tokens: number | null | undefined): string {
   if (tokens === null || tokens === undefined || !Number.isFinite(tokens) || tokens < 0) return "–";
   return formatContextWindowTokens(tokens, undefined);
+}
+
+function resolveThresholdRow(
+  tickPercent: number | null,
+  usedPercent: number | null,
+  rows: number,
+): number | null {
+  if (tickPercent === null || !Number.isFinite(tickPercent) || tickPercent <= 0 || rows <= 1) {
+    return null;
+  }
+  if (tickPercent >= 100) return null;
+  const rawRow = (tickPercent / 100) * rows;
+  let snapped = Math.round(rawRow);
+  // Keep the gutter line consistent with whether usage has actually crossed auto-compaction.
+  if (usedPercent !== null && Number.isFinite(usedPercent)) {
+    const usedRow = (usedPercent / 100) * rows;
+    if (usedPercent < tickPercent && snapped < usedRow) {
+      snapped = Math.ceil(rawRow);
+    } else if (usedPercent >= tickPercent && snapped > Math.ceil(usedRow)) {
+      snapped = Math.floor(rawRow);
+    }
+  }
+  return Math.max(1, Math.min(rows - 1, snapped));
+}
+
+interface WeightedBucket {
+  readonly key: string;
+  readonly tone: ComposerContextCategoryKind;
+  readonly weight: number;
+  readonly isFree: boolean;
+  count: number;
+  remainder: number;
+}
+
+export function buildContextWaffleGrid(
+  model: Pick<
+    ComposerContextCardModel,
+    "rows" | "maxTokens" | "usedPercent" | "autoCompactTickPercent"
+  >,
+  columns = CONTEXT_WAFFLE_COLUMNS,
+  rows = CONTEXT_WAFFLE_ROWS,
+): ContextWaffleGridData {
+  const safeColumns = Number.isFinite(columns)
+    ? Math.max(1, Math.trunc(columns))
+    : CONTEXT_WAFFLE_COLUMNS;
+  const safeRows = Number.isFinite(rows) ? Math.max(1, Math.trunc(rows)) : CONTEXT_WAFFLE_ROWS;
+  const totalCells = safeColumns * safeRows;
+
+  const activeRows = model.rows.filter(
+    (row) => row.kind !== "free" && ((row.tokens ?? 0) > 0 || (row.percent ?? 0) > 0),
+  );
+  const freeRow = model.rows.find((row) => row.kind === "free");
+
+  const rawWeight = (row: ComposerContextRow): number => {
+    if (row.percent !== null && Number.isFinite(row.percent) && row.percent > 0) return row.percent;
+    if (row.tokens !== null && Number.isFinite(row.tokens) && row.tokens > 0) return row.tokens;
+    return 0;
+  };
+
+  const usesPercentScale =
+    activeRows.every((row) => row.percent !== null && Number.isFinite(row.percent)) &&
+    (freeRow === undefined || (freeRow.percent !== null && Number.isFinite(freeRow.percent)));
+
+  const buckets: WeightedBucket[] = activeRows.map((row) => ({
+    key: row.key,
+    tone: row.kind,
+    weight: rawWeight(row),
+    isFree: false,
+    count: 0,
+    remainder: 0,
+  }));
+
+  const activeSum = buckets.reduce((sum, bucket) => sum + bucket.weight, 0);
+  const explicitFreeWeight = freeRow ? rawWeight(freeRow) : 0;
+  const inferredFreeWeight =
+    freeRow === undefined && model.maxTokens !== null && usesPercentScale && activeSum < 100
+      ? Math.max(0, 100 - activeSum)
+      : 0;
+  const freeWeight = explicitFreeWeight > 0 ? explicitFreeWeight : inferredFreeWeight;
+  if (freeWeight > 0 || buckets.length === 0) {
+    buckets.push({
+      key: freeRow?.key ?? "free",
+      tone: "free",
+      weight: buckets.length === 0 ? 1 : freeWeight,
+      isFree: true,
+      count: 0,
+      remainder: 0,
+    });
+  }
+
+  const totalWeight = buckets.reduce((sum, bucket) => sum + bucket.weight, 0);
+  if (totalWeight <= 0) {
+    return {
+      columns: safeColumns,
+      rows: safeRows,
+      cells: Array.from({ length: totalCells }, (_, index) => ({
+        index,
+        key: freeRow?.key ?? "free",
+        tone: "free",
+        pastThreshold: false,
+        isFirstOfBucket: index === 0,
+      })),
+      thresholdRowPercent: null,
+    };
+  }
+
+  let allocated = 0;
+  for (const bucket of buckets) {
+    const exact = (bucket.weight / totalWeight) * totalCells;
+    bucket.count = Math.floor(exact);
+    bucket.remainder = exact - bucket.count;
+    allocated += bucket.count;
+  }
+
+  // Reserve 1 visible cell for tiny non-zero active buckets before distributing remainders.
+  for (const bucket of buckets) {
+    if (!bucket.isFree && bucket.weight > 0 && bucket.count === 0) {
+      if (allocated < totalCells) {
+        bucket.count = 1;
+        bucket.remainder = 0;
+        allocated++;
+      } else {
+        const donor = buckets
+          .filter((candidate) => candidate.count > (candidate.isFree ? 0 : 1))
+          .sort(
+            (left, right) => Number(right.isFree) - Number(left.isFree) || right.count - left.count,
+          )[0];
+        if (donor) {
+          donor.count--;
+          bucket.count = 1;
+          bucket.remainder = 0;
+        }
+      }
+    }
+  }
+
+  let remaining = totalCells - allocated;
+  if (remaining > 0) {
+    const byRemainder = buckets
+      .map((bucket, order) => ({ bucket, order }))
+      .sort(
+        (left, right) => right.bucket.remainder - left.bucket.remainder || left.order - right.order,
+      );
+    let cursor = 0;
+    while (remaining > 0 && byRemainder.length > 0) {
+      byRemainder[cursor % byRemainder.length]!.bucket.count++;
+      remaining--;
+      cursor++;
+    }
+  }
+
+  const thresholdRow = resolveThresholdRow(
+    model.autoCompactTickPercent,
+    model.usedPercent,
+    safeRows,
+  );
+  const thresholdRowPercent = thresholdRow === null ? null : (thresholdRow / safeRows) * 100;
+
+  const cells: ContextWaffleCellData[] = [];
+  for (const bucket of buckets) {
+    for (let offset = 0; offset < bucket.count; offset++) {
+      const index = cells.length;
+      if (index >= totalCells) break;
+      const rowIndex = Math.floor(index / safeColumns);
+      cells.push({
+        index,
+        key: bucket.key,
+        tone: bucket.tone,
+        pastThreshold: thresholdRow !== null && rowIndex >= thresholdRow,
+        isFirstOfBucket: offset === 0,
+      });
+    }
+  }
+
+  return {
+    columns: safeColumns,
+    rows: safeRows,
+    cells,
+    thresholdRowPercent,
+  };
 }

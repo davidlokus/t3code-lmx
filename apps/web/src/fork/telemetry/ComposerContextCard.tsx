@@ -1,4 +1,4 @@
-import { ChevronDownIcon, ChevronRightIcon, Minimize2Icon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, InfoIcon, Minimize2Icon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { T, useGT } from "gt-react";
 
@@ -11,15 +11,16 @@ import type {
   AntigravityModelContextEntry,
 } from "./antigravityTelemetryTypes";
 import {
+  buildContextWaffleGrid,
   formatTelemetryPercent,
   formatTelemetryTokens,
   modelContextTone,
   resolveComposerContextCard,
-  type ComposerContextCategoryKind,
   type ComposerContextFallbackBreakdown,
   type ComposerContextRow,
   type ComposerStepCacheSplit,
 } from "./composerContextCard.logic";
+import { ContextWaffleGrid, WAFFLE_TONE_CLASS } from "./ContextWaffleGrid";
 
 export interface ThreadHudCompactContext {
   readonly onCompact: () => void;
@@ -35,23 +36,6 @@ export interface ComposerContextCardProps {
   readonly headerAction?: ReactNode;
   readonly onClose?: () => void;
 }
-
-const SEGMENT_CLASS: Record<ComposerContextCategoryKind, string> = {
-  messages: "bg-info",
-  systemPrompt: "bg-warning",
-  systemBase: "bg-warning",
-  compactionBase: "bg-warning",
-  tools: "bg-success",
-  skills: "bg-muted-foreground/55",
-  subagents: "bg-primary",
-  rules: "bg-muted-foreground/40",
-  mcpTools: "bg-update",
-  plugins: "bg-muted-foreground/50",
-  memories: "bg-muted-foreground/45",
-  custom: "bg-muted-foreground/35",
-  unspecified: "bg-muted-foreground/30",
-  free: "bg-muted inset-ring inset-ring-border",
-};
 
 const MODEL_BAR_CLASS = {
   normal: "bg-primary",
@@ -262,7 +246,7 @@ function CompactButton(props: {
     >
       <Minimize2Icon aria-hidden />
       <span>
-        <T context="context compaction action">Compact</T>
+        <T context="context compaction action">Compact now</T>
       </span>
     </Button>
   );
@@ -283,6 +267,7 @@ export function ComposerContextCard(props: ComposerContextCardProps) {
     richContext: props.richContext,
     fallbackBreakdown: props.fallbackBreakdown,
   });
+  const waffle = model === null ? null : buildContextWaffleGrid(model);
 
   const categoryLabel = (row: ComposerContextRow): string => {
     switch (row.kind) {
@@ -399,41 +384,17 @@ export function ComposerContextCard(props: ComposerContextCardProps) {
               </span>
             </div>
 
-            <div
-              data-testid="composer-context-bar"
-              role={model.usedPercent === null ? "img" : "meter"}
-              aria-label={gt`Context usage`}
-              aria-valuenow={model.usedPercent ?? undefined}
-              aria-valuemin={model.usedPercent === null ? undefined : 0}
-              aria-valuemax={model.usedPercent === null ? undefined : 100}
-              className="relative flex h-[7px] w-full gap-px overflow-hidden rounded-full bg-muted"
-            >
-              {model.rows.map((row) =>
-                row.segmentPercent > 0 ? (
-                  <span
-                    key={row.key}
-                    data-testid={`composer-context-segment-${row.key}`}
-                    data-state={linkedState(row.key)}
-                    {...linkHover(row.key)}
-                    className={cn(
-                      "h-full shrink-0 transition-opacity duration-150",
-                      SEGMENT_CLASS[row.kind],
-                      linkedState(row.key) === "dimmed" ? "opacity-35" : "opacity-100",
-                    )}
-                    style={{ width: `${row.segmentPercent}%` }}
-                  />
-                ) : null,
-              )}
-              {model.autoCompactTickPercent !== null ? (
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-foreground/80"
-                  style={{
-                    left: `clamp(1px, ${model.autoCompactTickPercent}%, calc(100% - 1px))`,
-                  }}
-                />
-              ) : null}
-            </div>
+            {waffle !== null ? (
+              <ContextWaffleGrid
+                columns={waffle.columns}
+                rows={waffle.rows}
+                cells={waffle.cells}
+                usedPercent={model.usedPercent}
+                thresholdRowPercent={waffle.thresholdRowPercent}
+                hoveredKey={hoveredKey}
+                onHoverKeyChange={setHoveredKey}
+              />
+            ) : null}
           </div>
 
           <div className="-mx-1.5 flex flex-col gap-px" data-testid="composer-context-rows">
@@ -450,7 +411,7 @@ export function ComposerContextCard(props: ComposerContextCardProps) {
                 <>
                   <span
                     aria-hidden
-                    className={cn("size-2.5 shrink-0 rounded-xs", SEGMENT_CLASS[row.kind])}
+                    className={cn("size-2.5 shrink-0 rounded-xs", WAFFLE_TONE_CLASS[row.kind])}
                   />
                   <span className="flex min-w-0 flex-1 items-center gap-1">
                     <span className="truncate text-foreground/80">{categoryLabel(row)}</span>
@@ -559,9 +520,30 @@ export function ComposerContextCard(props: ComposerContextCardProps) {
         </div>
       ) : null}
 
-      {props.compactContext ? (
-        <div className="flex justify-end border-t border-border/60 pt-2">
-          <CompactButton compactContext={props.compactContext} onClose={props.onClose} />
+      {(model !== null && model.autoCompactTickPercent !== null) || props.compactContext ? (
+        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+          {model !== null && model.autoCompactTickPercent !== null ? (
+            <span
+              data-testid="composer-context-compaction-hint"
+              className="flex min-w-0 items-center gap-1.5 text-3xs text-muted-foreground tabular-nums"
+            >
+              <InfoIcon aria-hidden className="size-3.5 shrink-0 text-warning-foreground" />
+              <span className="truncate">
+                {model.autoCompactThresholdTokens !== null
+                  ? gt({ context: "auto compaction threshold hint" })`Compaction starts at ~${{
+                      tokens: formatTelemetryTokens(model.autoCompactThresholdTokens),
+                    }}`
+                  : gt({ context: "auto compaction threshold hint" })`Compaction starts at ~${{
+                      percent: formatTelemetryPercent(model.autoCompactTickPercent),
+                    }}`}
+              </span>
+            </span>
+          ) : null}
+          {props.compactContext ? (
+            <div className="ms-auto shrink-0">
+              <CompactButton compactContext={props.compactContext} onClose={props.onClose} />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
