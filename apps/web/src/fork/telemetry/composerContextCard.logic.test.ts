@@ -6,6 +6,9 @@ import type {
   AntigravityModelContextEntry,
 } from "./antigravityTelemetryTypes";
 import {
+  buildContextWaffleGrid,
+  CONTEXT_WAFFLE_COLUMNS,
+  CONTEXT_WAFFLE_ROWS,
   formatTelemetryPercent,
   formatTelemetryTokens,
   modelContextTone,
@@ -316,5 +319,75 @@ describe("context card formatting", () => {
     expect(modelContextTone(79.9)).toBe("normal");
     expect(modelContextTone(80)).toBe("warning");
     expect(modelContextTone(95)).toBe("error");
+  });
+});
+
+describe("buildContextWaffleGrid", () => {
+  it("allocates exactly 160 cells with minimum 1 visible cell for tiny active buckets", () => {
+    const model = resolveComposerContextCard({
+      richContext: richContext(),
+      fallbackBreakdown: null,
+    })!;
+    const grid = buildContextWaffleGrid(model);
+
+    expect(grid.columns).toBe(CONTEXT_WAFFLE_COLUMNS);
+    expect(grid.rows).toBe(CONTEXT_WAFFLE_ROWS);
+    expect(grid.cells).toHaveLength(160);
+    expect(grid.thresholdRowPercent).toBeNull();
+    // Subagents is 0.02% (~0.032 cells) and must still keep 1 visible cell.
+    expect(grid.cells.filter((cell) => cell.tone === "subagents")).toHaveLength(1);
+    expect(grid.cells.filter((cell) => cell.tone === "messages").length).toBeGreaterThan(50);
+    expect(grid.cells.filter((cell) => cell.tone === "free").length).toBeGreaterThan(80);
+    expect(grid.cells.filter((cell) => cell.isFirstOfBucket)).toHaveLength(9);
+  });
+
+  it("places the threshold line cleanly on a row boundary consistent with compaction state", () => {
+    const below = resolveComposerContextCard({
+      richContext: null,
+      fallbackBreakdown: fallbackBreakdown({
+        usedTokens: 156_000,
+        usedPercentage: 78,
+        autoCompactThreshold: 160_000,
+        autoCompactTickPercent: 80,
+      }),
+    })!;
+    expect(below.autoCompactThresholdTokens).toBe(160_000);
+    const belowGrid = buildContextWaffleGrid(below);
+    // 78% usage is still below 80% threshold, so the gutter line must stay at or below row 7 (87.5%)
+    // rather than snapping down to row 6 (75%) and falsely showing usage past compaction.
+    expect(belowGrid.thresholdRowPercent).toBe(87.5);
+    expect(belowGrid.cells.filter((cell) => cell.pastThreshold)).toHaveLength(20);
+
+    const safe = resolveComposerContextCard({
+      richContext: null,
+      fallbackBreakdown: fallbackBreakdown({
+        usedTokens: 120_000,
+        usedPercentage: 60,
+        autoCompactThreshold: 160_000,
+        autoCompactTickPercent: 80,
+      }),
+    })!;
+    const safeGrid = buildContextWaffleGrid(safe);
+    expect(safeGrid.thresholdRowPercent).toBe(75);
+    expect(safeGrid.cells.filter((cell) => cell.pastThreshold)).toHaveLength(40);
+  });
+
+  it("handles missing maxTokens without fabricating free cells", () => {
+    const base = fallbackBreakdown();
+    const model = resolveComposerContextCard({
+      richContext: null,
+      fallbackBreakdown: {
+        ...base,
+        maxTokens: null,
+        usedPercentage: null,
+        buckets: base.buckets.map((bucket) =>
+          bucket.key === "remaining" ? { ...bucket, tokens: null } : bucket,
+        ),
+      },
+    })!;
+    const grid = buildContextWaffleGrid(model);
+    expect(grid.cells).toHaveLength(160);
+    expect(grid.cells.some((cell) => cell.tone === "free")).toBe(false);
+    expect(grid.thresholdRowPercent).toBeNull();
   });
 });

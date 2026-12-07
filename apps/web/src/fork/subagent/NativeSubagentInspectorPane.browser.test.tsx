@@ -198,7 +198,7 @@ function ompSubagent(
   };
 }
 
-it("adds Result and Process tabs, the omp transcript, and steer and cancel controls", async () => {
+it("adds Result, Steps, and Raw tabs, semantic step outcomes, raw payload, and steer/cancel controls", async () => {
   await page.viewport(1400, 900);
   const thread = threadWithHistory("omp-subagent-inspector", 1);
   const ref = scopeThreadRef(ENVIRONMENT_ID, thread.id);
@@ -218,13 +218,20 @@ it("adds Result and Process tabs, the omp transcript, and steer and cancel contr
       nextByte: 128,
       reset: false,
       messages: [
-        { role: "user", text: "Trace the runtime boundaries." },
+        { role: "user", text: "Trace the runtime boundaries.", timestamp: 1_000 },
         {
           role: "assistant",
           text: "Reading the adapters.",
           thinking: "Consider the projection layer.",
+          timestamp: 2_200,
         },
-        { role: "toolResult", text: "ENOENT", toolName: "read", isError: true },
+        {
+          role: "toolResult",
+          text: "Query timed out after 2.3s",
+          toolName: "read",
+          isError: true,
+          timestamp: 4_500,
+        },
         { role: "system", text: "   " },
       ],
     });
@@ -262,29 +269,39 @@ it("adds Result and Process tabs, the omp transcript, and steer and cancel contr
 
   const inspector = screen.getByRole("article", { name: "RuntimeView (scout)" });
   await expect.element(inspector.getByRole("tab", { name: "Result" })).toBeVisible();
-  await expect.element(inspector.getByRole("tab", { name: "Process" })).toBeVisible();
+  await expect.element(inspector.getByRole("tab", { name: "Steps" })).toBeVisible();
+  await expect.element(inspector.getByRole("tab", { name: "Raw" })).toBeVisible();
   await expect
     .element(inspector.getByRole("tab", { name: "Result" }))
     .toHaveAttribute("aria-selected", "true");
 
-  await inspector.getByRole("tab", { name: "Process" }).click();
-  const processPanel = inspector.getByRole("tabpanel");
-  await expect.element(processPanel.getByText("Reading the adapters.")).toBeVisible();
-  await expect.element(processPanel.getByText("Trace the runtime boundaries.")).toBeVisible();
-  await expect.element(processPanel.getByText("Tool result")).toBeVisible();
-  await expect.element(processPanel.getByText("read")).toBeVisible();
-  await expect.element(processPanel.getByText("Error")).toBeVisible();
+  await inspector.getByRole("tab", { name: "Steps" }).click();
+  const stepsPanel = inspector.getByRole("tabpanel");
+  await expect.element(stepsPanel.getByText("Reading the adapters.")).toBeVisible();
+  await expect.element(stepsPanel.getByText("Trace the runtime boundaries.")).toBeVisible();
+  await expect.element(stepsPanel.getByText("Tool result")).toBeVisible();
+  await expect.element(stepsPanel.getByText("read")).toBeVisible();
+  await expect.element(stepsPanel.getByText("Error")).toBeVisible();
+  await expect.element(stepsPanel.getByText("Timed out after 2.3s")).toBeVisible();
   // The blank system turn is dropped rather than rendered as an empty bubble.
-  await expect.element(processPanel.getByText("System")).not.toBeInTheDocument();
+  await expect.element(stepsPanel.getByText("System")).not.toBeInTheDocument();
   expect(transcriptCalls[0]).toMatchObject({
     threadId: thread.id,
     subagentId: "omp-native-1",
   });
 
-  const thinking = processPanel.getByRole("button", { name: "Thinking" });
+  const thinking = stepsPanel.getByRole("button", { name: "Thinking" });
   await expect.element(thinking).toHaveAttribute("aria-expanded", "false");
   await thinking.click();
-  await expect.element(processPanel.getByText("Consider the projection layer.")).toBeVisible();
+  await expect.element(stepsPanel.getByText("Consider the projection layer.")).toBeVisible();
+
+  await inspector.getByRole("tab", { name: "Raw" }).click();
+  await expect
+    .element(inspector.getByTestId("subagent-raw-json"))
+    .toMatchTextContent(/"omp-scout"/u);
+  await expect
+    .element(inspector.getByTestId("subagent-raw-json"))
+    .toMatchTextContent(/"role": "system"/u);
 
   await inspector.getByRole("tab", { name: "Result" }).click();
   await expect
@@ -312,7 +329,7 @@ it("adds Result and Process tabs, the omp transcript, and steer and cancel contr
   expect(capabilityCalls.length).toBeGreaterThan(0);
 });
 
-it("leaves a non-omp subagent without tabs, transcript requests, or write controls", async () => {
+it("leaves a non-omp subagent with read-only Result/Raw tabs and zero omp RPCs or write controls", async () => {
   await page.viewport(1400, 900);
   const thread = threadWithHistory("codex-subagent-isolation", 1);
   const ref = scopeThreadRef(ENVIRONMENT_ID, thread.id);
@@ -364,7 +381,13 @@ it("leaves a non-omp subagent without tabs, transcript requests, or write contro
   await expect
     .element(inspector.getByText("Waiting for the subagent to return a result."))
     .toBeVisible();
-  await expect.element(inspector.getByRole("tab")).not.toBeInTheDocument();
+  await expect.element(inspector.getByRole("tab", { name: "Result" })).toBeVisible();
+  await expect.element(inspector.getByRole("tab", { name: "Raw" })).toBeVisible();
+  await expect.element(inspector.getByRole("tab", { name: "Steps" })).not.toBeInTheDocument();
+  await inspector.getByRole("tab", { name: "Raw" }).click();
+  await expect
+    .element(inspector.getByTestId("subagent-raw-json"))
+    .toMatchTextContent(/"codex-scout"/u);
   await expect
     .element(inspector.getByRole("textbox", { name: "Steer this subagent" }))
     .not.toBeInTheDocument();

@@ -8,8 +8,9 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react";
 import {
+  AlertCircleIcon,
   BotIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -31,19 +32,23 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
 import type { SubagentSurface } from "~/rightPanelStore";
 import { useProject } from "~/state/entities";
+import { useEnvironmentProviders } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useEnvironmentScope } from "~/state/session";
 import { environmentThreadDetails } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
-import {
-  subagentProcessEntries,
-  type OmpSubagentProcessEntry,
-  type OmpSubagentRole,
-} from "~/fork/timeline/ompLiveUi.logic";
+import { formatHudCompactDuration } from "~/fork/hud/hudMetrics.logic";
+import type { OmpSubagentRole } from "~/fork/timeline/ompLiveUi.logic";
 import { formatSubagentUsageMetrics } from "~/fork/timeline/ompPayloads";
 import { ReasoningTraceRail } from "~/fork/timeline/ReasoningTimelineView";
 import { SubagentMetricsStrip } from "~/fork/timeline/SubagentMetricsStrip";
+import {
+  buildSubagentRawDiagnostics,
+  deriveSubagentStepRows,
+  type SubagentStepOutcome,
+  type SubagentStepRow,
+} from "./subagentInspector.logic";
 
 const STATUS = {
   pending: { label: msg({ context: "subagent status" })`Queued`, variant: "info" },
@@ -114,36 +119,160 @@ const ROLE = {
   system: { label: msg({ context: "subagent process message role" })`System` },
 } as const satisfies Record<OmpSubagentRole, object>;
 
-type InspectorTab = "result" | "process";
+type InspectorTab = "result" | "steps" | "raw";
 
-function ProcessMessage({ entry }: { readonly entry: OmpSubagentProcessEntry }) {
+function formatStepCount(
+  unit: Extract<SubagentStepOutcome, { readonly kind: "count" }>["unit"],
+  count: number,
+  gt: ReturnType<typeof useGT>,
+): string {
+  switch (unit) {
+    case "rows":
+      return gt`${plural({ count }, { one: part`${{ count }} row`, other: part`${{ count }} rows` })}`;
+    case "lines":
+      return gt`${plural({ count }, { one: part`${{ count }} line`, other: part`${{ count }} lines` })}`;
+    case "files":
+      return gt`${plural({ count }, { one: part`${{ count }} file`, other: part`${{ count }} files` })}`;
+    case "commits":
+      return gt`${plural({ count }, { one: part`${{ count }} commit`, other: part`${{ count }} commits` })}`;
+    case "matches":
+      return gt`${plural({ count }, { one: part`${{ count }} match`, other: part`${{ count }} matches` })}`;
+  }
+}
+
+function StepOutcomeSummary({ outcome }: { readonly outcome: SubagentStepOutcome | null }) {
+  const gt = useGT();
+  const m = useMessages();
+  if (outcome === null) return null;
+
+  if (outcome.kind === "timeout") {
+    const duration =
+      outcome.durationText ??
+      (outcome.durationMs !== null ? formatHudCompactDuration(outcome.durationMs, m) : null);
+    return (
+      <span
+        data-testid="subagent-step-outcome"
+        data-outcome-kind="timeout"
+        className="ms-auto shrink-0 text-right text-2xs font-medium text-error-foreground tabular-nums"
+      >
+        {duration !== null ? gt`Timed out after ${{ duration }}` : gt`Timed out`}
+      </span>
+    );
+  }
+
+  if (outcome.kind === "error") {
+    const duration =
+      outcome.durationMs !== null ? formatHudCompactDuration(outcome.durationMs, m) : null;
+    const summary =
+      outcome.code !== null
+        ? duration !== null
+          ? `${duration} · ${outcome.code}`
+          : outcome.code
+        : duration;
+    return summary !== null ? (
+      <span
+        data-testid="subagent-step-outcome"
+        data-outcome-kind="error"
+        className="ms-auto shrink-0 text-right text-2xs font-medium text-error-foreground tabular-nums"
+      >
+        {summary}
+      </span>
+    ) : null;
+  }
+
+  if (outcome.kind === "count") {
+    const countLabel = formatStepCount(outcome.unit, outcome.count, gt);
+    const duration =
+      outcome.durationMs !== null ? formatHudCompactDuration(outcome.durationMs, m) : null;
+    return (
+      <span
+        data-testid="subagent-step-outcome"
+        data-outcome-kind="count"
+        className="ms-auto shrink-0 text-right text-2xs text-muted-foreground tabular-nums"
+      >
+        {duration !== null ? `${duration} · ${countLabel}` : countLabel}
+      </span>
+    );
+  }
+
+  return (
+    <span
+      data-testid="subagent-step-outcome"
+      data-outcome-kind="duration"
+      className="ms-auto shrink-0 text-right text-2xs text-muted-foreground tabular-nums"
+    >
+      {formatHudCompactDuration(outcome.durationMs, m)}
+    </span>
+  );
+}
+
+function StepMessage({ entry }: { readonly entry: SubagentStepRow }) {
   const m = useMessages();
   const gt = useGT();
-  const [open, setOpen] = useState(false);
+  const [thinkingOpen, setThinkingOpen] = useState(false);
+  const [bodyChoice, setBodyChoice] = useState<{
+    readonly isLong: boolean;
+    readonly expanded: boolean;
+  } | null>(null);
+  const bodyExpanded =
+    bodyChoice?.isLong === entry.isLongOutput ? bodyChoice.expanded : !entry.isLongOutput;
   return (
-    <li className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border/70 bg-muted/25 px-3 py-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <Badge size="sm" variant={entry.tone}>
-          {m(ROLE[entry.role].label)}
-        </Badge>
-        {entry.toolName ? (
-          <Badge size="sm" variant="secondary">
-            <span className="max-w-40 truncate font-mono">{entry.toolName}</span>
+    <li
+      data-testid="subagent-step-row"
+      data-error={entry.isError ? "true" : undefined}
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5 rounded-lg border px-3 py-2",
+        entry.isError ? "border-error/35 bg-error-surface/40" : "border-border/70 bg-muted/25",
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <Badge size="sm" variant={entry.tone}>
+            {m(ROLE[entry.role].label)}
           </Badge>
-        ) : null}
-        {entry.isError ? (
-          <Badge size="sm" variant="error">
-            {gt`Error`}
-          </Badge>
+          {entry.toolName ? (
+            <Badge size="sm" variant="secondary">
+              <span className="max-w-40 truncate font-mono">{entry.toolName}</span>
+            </Badge>
+          ) : null}
+          {entry.isError ? (
+            <Badge size="sm" variant="error">
+              {gt`Error`}
+            </Badge>
+          ) : null}
+        </div>
+        <StepOutcomeSummary outcome={entry.outcome} />
+        {entry.isLongOutput && entry.text ? (
+          <button
+            type="button"
+            aria-expanded={bodyExpanded}
+            aria-label={bodyExpanded ? gt`Collapse output` : gt`Expand output`}
+            onClick={() => setBodyChoice({ isLong: entry.isLongOutput, expanded: !bodyExpanded })}
+            className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("size-3.5 transition-transform", bodyExpanded && "rotate-180")}
+            />
+          </button>
         ) : null}
       </div>
       {entry.text ? (
-        <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/85">
-          {entry.text}
-        </p>
+        entry.isLongOutput && !bodyExpanded ? (
+          <p className="truncate font-mono text-xs text-muted-foreground">{entry.preview}</p>
+        ) : (
+          <p
+            className={cn(
+              "leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/85",
+              entry.role === "toolResult" ? "font-mono text-xs" : "text-sm",
+            )}
+          >
+            {entry.text}
+          </p>
+        )
       ) : null}
       {entry.thinking ? (
-        <Collapsible open={open} onOpenChange={setOpen}>
+        <Collapsible open={thinkingOpen} onOpenChange={setThinkingOpen}>
           <CollapsibleTrigger
             render={
               <button
@@ -169,7 +298,7 @@ function ProcessMessage({ entry }: { readonly entry: OmpSubagentProcessEntry }) 
   );
 }
 
-function OmpSubagentProcess({
+function OmpSubagentSteps({
   environmentId,
   threadId,
   subagentId,
@@ -184,12 +313,12 @@ function OmpSubagentProcess({
     serverEnvironment.ompSubagentMessages({ environmentId, input: { threadId, subagentId } }),
     m,
   );
-  const entries = subagentProcessEntries(data?.messages ?? []);
+  const rows = deriveSubagentStepRows(data?.messages ?? []);
   return (
     <section className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 items-center justify-between gap-2">
         <h3 className="text-xs font-semibold text-foreground">
-          <T context="subagent inspector section">Process</T>
+          <T context="subagent inspector section">Steps</T>
         </h3>
         <Button size="xs" variant="ghost-muted" onClick={refresh} disabled={isPending}>
           <RefreshCwIcon aria-hidden />
@@ -200,21 +329,151 @@ function OmpSubagentProcess({
         <p className="rounded-lg border border-dashed border-border/70 px-3 py-4 text-sm text-muted-foreground">
           <T>Could not load the subagent transcript.</T>
         </p>
-      ) : entries.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border/70 px-3 py-4 text-sm text-muted-foreground">
           {isPending ? (
             <T>Loading the subagent transcript…</T>
           ) : (
-            <T>This subagent has not reported any process messages yet.</T>
+            <T>This subagent has not reported any steps yet.</T>
           )}
         </p>
       ) : (
         <ul className="flex min-w-0 flex-col gap-2">
-          {entries.map((entry) => (
-            <ProcessMessage key={entry.key} entry={entry} />
+          {rows.map((entry) => (
+            <StepMessage key={entry.key} entry={entry} />
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+function SubagentRawPanel({
+  parentRef,
+  agent,
+  showOmpTranscript,
+  ompSubagentId,
+}: {
+  readonly parentRef: ScopedThreadRef;
+  readonly agent: OrchestrationV2Subagent;
+  readonly showOmpTranscript: boolean;
+  readonly ompSubagentId: string | null;
+}) {
+  const gt = useGT();
+  const locale = useLocale();
+  const m = useMessages();
+  const detailAtom = environmentThreadDetails.threadAtom(parentRef);
+  const relatedTurnItems = useAtomValue(detailAtom, (thread) =>
+    thread?.projection.turnItems.filter(
+      (item) =>
+        item.nodeId === agent.id || (item.type === "subagent" && item.subagentId === agent.id),
+    ),
+  );
+  const parentInstanceId = useAtomValue(
+    detailAtom,
+    (thread) => thread?.projection.thread.modelSelection.instanceId ?? null,
+  );
+  const providers = useEnvironmentProviders().get(parentRef.environmentId);
+  const parentDriver =
+    parentInstanceId === null
+      ? undefined
+      : providers?.find((entry) => entry.instanceId === parentInstanceId)?.driver;
+  const isAntigravityParentThread =
+    parentDriver !== undefined ? parentDriver === "antigravity" : agent.driver === "antigravity";
+  const transcriptQuery = useEnvironmentQuery(
+    showOmpTranscript && ompSubagentId !== null
+      ? serverEnvironment.ompSubagentMessages({
+          environmentId: parentRef.environmentId,
+          input: { threadId: parentRef.threadId, subagentId: ompSubagentId },
+        })
+      : null,
+    m,
+  );
+  const antigravityQuery = useEnvironmentQuery(
+    isAntigravityParentThread
+      ? serverEnvironment.antigravitySessionTelemetry({
+          environmentId: parentRef.environmentId,
+          input: { threadId: parentRef.threadId },
+        })
+      : null,
+    m,
+  );
+  const diagnostics = buildSubagentRawDiagnostics({
+    agent,
+    rawMessages: showOmpTranscript ? transcriptQuery.data?.messages : undefined,
+    relatedTurnItems,
+    recentRequests: antigravityQuery.data?.available
+      ? antigravityQuery.data.recentRequests
+      : undefined,
+  });
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    onError: () => toastManager.add({ type: "error", title: gt`Could not copy` }),
+  });
+
+  return (
+    <section className="flex min-w-0 flex-col gap-2.5" data-testid="subagent-raw-panel">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold text-foreground">
+          <T context="subagent inspector section">Raw payload</T>
+        </h3>
+        <div className="flex shrink-0 items-center gap-1">
+          {showOmpTranscript ? (
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              onClick={transcriptQuery.refresh}
+              disabled={transcriptQuery.isPending}
+            >
+              <RefreshCwIcon aria-hidden />
+              <span>{gt`Refresh`}</span>
+            </Button>
+          ) : null}
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            data-testid="subagent-raw-copy"
+            onClick={() => copyToClipboard(diagnostics.json)}
+          >
+            {isCopied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+            <span aria-live="polite">{isCopied ? gt`Copied` : gt`Copy JSON`}</span>
+          </Button>
+        </div>
+      </div>
+
+      {diagnostics.retryErrors.length > 0 ? (
+        <div
+          data-testid="subagent-raw-retry-errors"
+          className="flex flex-col gap-1 rounded-lg border border-error/35 bg-error-surface px-3 py-2 text-xs text-error-foreground"
+        >
+          <div className="flex items-center gap-1.5 font-semibold">
+            <AlertCircleIcon aria-hidden className="size-3.5 shrink-0" />
+            <span>
+              <T context="subagent raw retry errors heading">Session request & retry errors</T>
+            </span>
+          </div>
+          <ul className="flex flex-col gap-1 font-mono text-2xs">
+            {diagnostics.retryErrors.map((entry) => (
+              <li key={entry} className="wrap-anywhere">
+                {entry}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <pre
+        data-testid="subagent-raw-json"
+        className="max-h-[60vh] overflow-auto rounded-lg border border-border/70 bg-code p-3 font-mono text-2xs leading-relaxed text-foreground/90"
+      >
+        {diagnostics.json}
+      </pre>
+      {diagnostics.truncated ? (
+        <p className="text-3xs text-muted-foreground tabular-nums">
+          {gt`Payload preview truncated for readability (${{
+            chars: new Intl.NumberFormat(locale).format(diagnostics.totalChars),
+          }} characters total).`}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -394,7 +653,11 @@ export function NativeSubagentInspectorPane({
     readonly agentId: string;
     readonly tab: InspectorTab;
   } | null>(null);
-  const tab: InspectorTab = showProcess && tabChoice?.agentId === tabKey ? tabChoice.tab : "result";
+  const availableTabs: ReadonlyArray<InspectorTab> = showProcess
+    ? (["result", "steps", "raw"] as const)
+    : (["result", "raw"] as const);
+  const requestedTab = tabChoice?.agentId === tabKey ? tabChoice.tab : "result";
+  const tab: InspectorTab = availableTabs.includes(requestedTab) ? requestedTab : "result";
 
   return (
     <article className="flex h-full min-h-0 min-w-0 flex-col bg-background" aria-label={title}>
@@ -477,47 +740,71 @@ export function NativeSubagentInspectorPane({
                     </p>
                   </section>
                 )}
-                {showProcess ? (
-                  <div
-                    role="tablist"
-                    aria-label={gt`Subagent views`}
-                    className="flex min-w-0 items-center gap-1 border-b border-border/70"
-                  >
-                    {(["result", "process"] as const).map((value) => (
+                <div
+                  role="tablist"
+                  aria-label={gt`Subagent views`}
+                  className="inline-flex w-fit max-w-full items-center gap-0.5 rounded-lg bg-muted/65 p-0.5"
+                >
+                  {availableTabs.map((value, tabIndex) => {
+                    const selected = tab === value;
+                    return (
                       <button
                         key={value}
                         type="button"
                         role="tab"
                         id={`subagent-tab-${value}`}
-                        aria-controls={`subagent-panel-${value}`}
-                        aria-selected={tab === value}
+                        tabIndex={selected ? 0 : -1}
+                        aria-controls={selected ? `subagent-panel-${value}` : undefined}
+                        aria-selected={selected}
                         onClick={() => setTabChoice({ agentId: tabKey, tab: value })}
+                        onKeyDown={(event) => {
+                          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+                          event.preventDefault();
+                          const delta = event.key === "ArrowRight" ? 1 : -1;
+                          const nextTab =
+                            availableTabs[
+                              (tabIndex + delta + availableTabs.length) % availableTabs.length
+                            ]!;
+                          setTabChoice({ agentId: tabKey, tab: nextTab });
+                          document.getElementById(`subagent-tab-${nextTab}`)?.focus();
+                        }}
                         className={cn(
-                          "-mb-px border-b-2 px-2 pb-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                          tab === value
-                            ? "border-foreground text-foreground"
-                            : "border-transparent text-muted-foreground hover:text-foreground",
+                          "cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                          selected
+                            ? "bg-background text-foreground shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground",
                         )}
                       >
                         {value === "result" ? (
                           <T context="subagent inspector tab">Result</T>
+                        ) : value === "steps" ? (
+                          <T context="subagent inspector tab">Steps</T>
                         ) : (
-                          <T context="subagent inspector tab">Process</T>
+                          <T context="subagent inspector tab">Raw</T>
                         )}
                       </button>
-                    ))}
-                  </div>
-                ) : null}
-                {tab === "process" && subagentId !== null ? (
+                    );
+                  })}
+                </div>
+                {tab === "steps" && subagentId !== null ? (
                   <div
                     role="tabpanel"
-                    id="subagent-panel-process"
-                    aria-labelledby="subagent-tab-process"
+                    id="subagent-panel-steps"
+                    aria-labelledby="subagent-tab-steps"
                   >
-                    <OmpSubagentProcess
+                    <OmpSubagentSteps
                       environmentId={parentRef.environmentId}
                       threadId={parentRef.threadId}
                       subagentId={subagentId}
+                    />
+                  </div>
+                ) : tab === "raw" ? (
+                  <div role="tabpanel" id="subagent-panel-raw" aria-labelledby="subagent-tab-raw">
+                    <SubagentRawPanel
+                      parentRef={parentRef}
+                      agent={agent}
+                      showOmpTranscript={showProcess}
+                      ompSubagentId={subagentId}
                     />
                   </div>
                 ) : (

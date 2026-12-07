@@ -1,3 +1,4 @@
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { useGT, useLocale } from "gt-react";
 
@@ -26,6 +27,7 @@ export interface ComposerSpeedControlProps {
   readonly richTelemetry: AntigravitySessionTelemetryResult | null;
   readonly fallbackSession: ComposerFallbackSession;
   readonly requestedModel: string | null | undefined;
+  readonly latestTurn?: OrchestrationV2ProviderTurn | null | undefined;
   readonly pricingSettings?: ComposerSessionStatsCardProps["pricingSettings"];
   readonly subagentSummarySlot?: ReactNode;
   readonly size?: ComposerControlSize;
@@ -129,7 +131,7 @@ export function ComposerSpeedControl(props: ComposerSpeedControlProps) {
         align="end"
         sideOffset={8}
         padding="none"
-        className="w-[296px]"
+        className="w-[356px] max-w-[calc(100vw-2rem)]"
         {...composerFloatingLayerProps}
       >
         {open ? (
@@ -141,6 +143,7 @@ export function ComposerSpeedControl(props: ComposerSpeedControlProps) {
               richTelemetry={props.richTelemetry}
               fallbackSession={props.fallbackSession}
               requestedModel={props.requestedModel}
+              latestTurn={props.latestTurn}
               locale={locale}
               pricingSettings={props.pricingSettings}
               subagentSummarySlot={props.subagentSummarySlot}

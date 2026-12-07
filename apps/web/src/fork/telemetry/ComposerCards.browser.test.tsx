@@ -213,6 +213,15 @@ describe("ComposerContextCard", () => {
       .element(screen.getByTestId("composer-context-bar"))
       .toHaveAttribute("aria-valuenow", "42.6");
     await expect
+      .element(screen.getByTestId("composer-context-bar"))
+      .toHaveAttribute("data-waffle-grid", "true");
+    expect(
+      screen.getByTestId("composer-context-bar").element().querySelectorAll("[data-waffle-cell]"),
+    ).toHaveLength(160);
+    await expect
+      .element(screen.getByTestId("composer-context-threshold-line"))
+      .not.toBeInTheDocument();
+    await expect
       .element(screen.getByTestId("composer-context-estimated-note"))
       .not.toBeInTheDocument();
 
@@ -332,6 +341,22 @@ describe("ComposerContextCard", () => {
     await userEvent.click(screen.getByTestId("composer-context-compact"));
     expect(onCompact).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
+
+    await screen.rerender(
+      <ComposerContextCard
+        richContext={null}
+        fallbackBreakdown={{
+          ...fallbackBreakdown(),
+          autoCompactThreshold: 160_000,
+          autoCompactTickPercent: 80,
+        }}
+        compactContext={{ onCompact, disabled: false, disabledReason: null }}
+      />,
+    );
+    await expect.element(screen.getByTestId("composer-context-threshold-line")).toBeInTheDocument();
+    await expect
+      .element(screen.getByTestId("composer-context-compaction-hint"))
+      .toMatchTextContent(/Compaction starts at ~160k/u);
   });
 
   it("shows the empty state when no context is reported", async () => {
@@ -355,6 +380,24 @@ describe("ComposerSessionStatsCard", () => {
         locale="en-US"
       />,
     );
+
+    await expect
+      .element(screen.getByTestId("model-turn-telemetry-card"))
+      .toHaveAttribute("data-mode", "performance");
+    await expect
+      .element(screen.getByTestId("model-turn-kpi-ttft"))
+      .toMatchTextContent(/First token.*9\.4s/u);
+    await expect
+      .element(screen.getByTestId("model-turn-kpi-speed"))
+      .toMatchTextContent(/Speed.*80 tok\/s/u);
+    await userEvent.hover(screen.getByTestId("model-turn-segment-cached"));
+    await expect
+      .element(screen.getByTestId("model-turn-legend-cached"))
+      .toHaveAttribute("data-state", "active");
+    await expect
+      .element(screen.getByTestId("model-turn-legend-input"))
+      .toHaveAttribute("data-state", "dimmed");
+    await userEvent.unhover(screen.getByTestId("model-turn-segment-cached"));
 
     await expect
       .element(screen.getByTestId("composer-session-stat-turns"))

@@ -361,6 +361,9 @@ import {
   ThreadPanelHeaderControl,
   WorkspaceTitlebarControls,
 } from "./chat/PanelLayoutControls";
+// fork: full-canvas Agent Trace Observatory page & header toggle
+import { AgentTraceObservatoryHost } from "~/fork/observability/AgentTraceObservatoryPage";
+import { TraceObservatoryHeaderToggle } from "~/fork/observability/TraceObservatoryHeaderToggle";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
 import { NoActiveThreadState } from "./NoActiveThreadState";
@@ -3751,7 +3754,13 @@ export default function ChatView(props: ChatViewProps) {
       }}
     />
   ) : null;
+  // fork: full-canvas Agent Trace Observatory availability for the active server thread
+  const traceObservatoryAvailable =
+    !embedded && !isDraftHeroState && activeThreadRef !== null && activeThreadKey !== null;
   const panelToggleControlProps = {
+    leadingControl: traceObservatoryAvailable ? (
+      <TraceObservatoryHeaderToggle threadKey={activeThreadKey} />
+    ) : undefined,
     terminalAvailable: activeProject !== null,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
@@ -3852,7 +3861,7 @@ export default function ChatView(props: ChatViewProps) {
             {isElectron && rightPanelControlsAtRoot ? (
               <span
                 aria-hidden
-                className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
+                className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-36 [-webkit-app-region:no-drag]"
               />
             ) : null}
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
@@ -4594,6 +4603,28 @@ export default function ChatView(props: ChatViewProps) {
         >
           {rightPanelContent}
         </ChatRightPanel>
+      ) : null}
+
+      {traceObservatoryAvailable ? (
+        <AgentTraceObservatoryHost
+          threadKey={activeThreadKey}
+          threadRef={activeThreadRef}
+          environmentId={activeThreadRef.environmentId}
+          threadId={activeThreadRef.threadId}
+          threadTitle={activeThread.title}
+          providerInstanceId={activeProviderInstanceId}
+          requestedModel={activeThread.modelSelection?.model}
+          contextWindow={activeContextWindow}
+          compactContext={
+            compactThreadUnavailable
+              ? undefined
+              : {
+                  onCompact: onCompactContext,
+                  disabled: compactDisabled,
+                  disabledReason: compactDisabledReason,
+                }
+          }
+        />
       ) : null}
 
       <RevertConfirmHost

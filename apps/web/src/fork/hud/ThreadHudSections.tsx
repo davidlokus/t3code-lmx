@@ -404,6 +404,7 @@ export function ThreadHudSections(props: {
           metrics={activityMetrics}
           environmentId={props.environmentId}
           threadId={props.threadId}
+          projection={projection}
         />
       ) : null}
 
