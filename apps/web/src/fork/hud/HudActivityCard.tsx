@@ -1,13 +1,16 @@
 import { secondTick } from "@t3tools/client-runtime/clock";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import type { EnvironmentId, OrchestrationV2RemoteTaskChild, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { BotIcon, ChevronRightIcon, WrenchIcon } from "lucide-react";
+import { BotIcon, ChevronRightIcon, Maximize2Icon, WrenchIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { buildClusteredLaneBlocks } from "~/fork/observability/agentTraceObservatory.logic";
+import { useTraceObservatoryStore } from "~/fork/observability/traceObservatoryStore";
 import { formatTelemetryTokens } from "~/fork/telemetry/composerContextCard.logic";
 import { formatTelemetryCurrency } from "~/fork/telemetry/composerSessionStats.logic";
 import { useSideThreadTrigger } from "~/hooks/useSideThreadTrigger";
@@ -350,37 +353,81 @@ function HudActivityTraceBody(props: {
     label: turnChoiceLabel(choice, gt),
   }));
   const totalGapMs = trace.gaps.reduce((sum, gap) => sum + gap.durationMs, 0);
+  const threadKey = scopedThreadKey(panelRef);
+  const expandLabel = gt({ context: "HUD trace expand canvas tooltip" })`Open full trace canvas`;
 
   return (
     <>
       <SwimlaneTraceView
+        variant="compact"
+        headerAction={
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  data-testid="hud-trace-open-observatory"
+                  aria-label={expandLabel}
+                  onClick={() => useTraceObservatoryStore.getState().open(threadKey)}
+                  className="inline-flex size-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                />
+              }
+            >
+              <Maximize2Icon aria-hidden className="size-3" />
+            </TooltipTrigger>
+            <TooltipPopup side="top">{expandLabel}</TooltipPopup>
+          </Tooltip>
+        }
         lanes={trace.lanes.map((lane) => ({
           id: lane.id,
           label: lane.label,
           sublabel: lane.sublabel,
           isMain: lane.isMain,
           accent: lane.accent,
-          blocks: lane.blocks.map((block) => ({
-            id: block.id,
-            laneId: block.laneId,
-            kind: block.kind,
-            label: block.toolKey !== null ? toolDisplayName(block.toolKey, gt) : block.label,
-            fullTitle:
-              block.toolKey !== null ? toolDisplayName(block.toolKey, gt) : block.fullTitle,
-            summary: block.summary,
-            leftPercent: block.leftPercent,
-            widthPercent: block.widthPercent,
-            durationLabel:
-              block.durationMs > 0 ? formatHudCompactDuration(block.durationMs, m) : null,
-            tokensLabel:
-              block.tokens !== null
-                ? gt`${{ tokens: formatTelemetryTokens(block.tokens) }} tokens`
-                : null,
-            costLabel:
-              block.costUsd !== null ? formatTelemetryCurrency(block.costUsd, "USD", locale) : null,
-            isActive: block.isActive,
-            target: block.target,
-          })),
+          blocks: buildClusteredLaneBlocks(lane.blocks, { variant: "compact" }).map((block) => {
+            const clusterCount = block.clusterCount ?? 1;
+            const baseTitle =
+              block.toolKey !== null ? toolDisplayName(block.toolKey, gt) : block.fullTitle;
+            const baseLabel =
+              block.toolKey !== null ? toolDisplayName(block.toolKey, gt) : block.label;
+            const clusterBase =
+              block.toolKey !== null
+                ? toolDisplayName(block.toolKey, gt)
+                : block.kind === "thinking"
+                  ? gt({ context: "swimlane legend" })`Thinking`
+                  : block.kind === "waiting"
+                    ? gt({ context: "swimlane legend" })`Waiting`
+                    : gt({ context: "swimlane cluster label" })`Tools`;
+            const clusterSummary =
+              clusterCount > 1 && block.clusterToolCounts && block.clusterToolCounts.length > 0
+                ? block.clusterToolCounts
+                    .slice(0, 4)
+                    .map((entry) => `${toolDisplayName(entry.key, gt)} ×${entry.count}`)
+                    .join(", ")
+                : block.summary;
+            return {
+              id: block.id,
+              laneId: block.laneId,
+              kind: block.kind,
+              label: clusterCount > 1 ? `${clusterBase} ×${clusterCount}` : baseLabel,
+              fullTitle: clusterCount > 1 ? `${clusterBase} ×${clusterCount}` : baseTitle,
+              summary: clusterSummary,
+              leftPercent: block.leftPercent,
+              widthPercent: block.widthPercent,
+              durationLabel:
+                block.durationMs > 0 ? formatHudCompactDuration(block.durationMs, m) : null,
+              tokensLabel:
+                block.tokens !== null
+                  ? gt`${{ tokens: formatTelemetryTokens(block.tokens) }} tokens`
+                  : null,
+              costLabel:
+                block.costUsd !== null
+                  ? formatTelemetryCurrency(block.costUsd, "USD", locale)
+                  : null,
+              isActive: block.isActive,
+              target: block.target,
+            };
+          }),
         }))}
         connectors={trace.connectors}
         gaps={trace.gaps.map((gap) => ({

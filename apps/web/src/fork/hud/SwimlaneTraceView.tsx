@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import {
   AlertCircleIcon,
@@ -36,6 +36,8 @@ export interface TraceBlock {
   readonly costLabel: string | null;
   readonly isActive: boolean;
   readonly target: TraceBlockTarget;
+  readonly clusterCount?: number;
+  readonly clusterMemberIds?: ReadonlyArray<string>;
 }
 
 export interface TraceLane {
@@ -84,12 +86,18 @@ export interface SwimlaneTraceViewProps {
   readonly selectedTurnId: string;
   readonly onSelectTurn: (turnId: string) => void;
   readonly onActivateBlock: (block: TraceBlock) => void;
+  readonly variant?: "compact" | "expanded";
+  readonly zoom?: 1 | 2 | 4;
+  readonly onZoomChange?: (zoom: 1 | 2 | 4) => void;
+  readonly selectedBlockId?: string | null;
+  readonly selectedLaneId?: string | null;
+  readonly onSelectLane?: (laneId: string | null) => void;
+  readonly headerAction?: ReactNode;
   readonly className?: string;
 }
 
-const LANE_HEIGHT = 22;
-const LANE_GAP = 6;
-const LANE_STEP = 28;
+const COMPACT_METRICS = { laneHeight: 22, laneGap: 6, laneStep: 28 } as const;
+const EXPANDED_METRICS = { laneHeight: 30, laneGap: 10, laneStep: 40 } as const;
 
 const ACCENT_BLOCK_CLASS: Record<TraceLaneAccent, string> = {
   neutral: "bg-secondary border-border text-foreground",
@@ -158,23 +166,21 @@ export function SwimlaneTraceView(props: SwimlaneTraceViewProps) {
   const hatchId = `swimlane-hatch-${reactId}`;
   const legendHatchId = `swimlane-legend-hatch-${reactId}`;
 
+  const variant = props.variant ?? "compact";
+  const isExpanded = variant === "expanded";
+  const zoom = isExpanded ? (props.zoom ?? 1) : 1;
+  const metrics = isExpanded ? EXPANDED_METRICS : COMPACT_METRICS;
   const hasFailedBlock = props.lanes.some((lane) =>
     lane.blocks.some((block) => block.kind === "failed"),
   );
   const isEmpty = props.lanes.every((lane) => lane.blocks.length === 0);
-  const plotHeight = Math.max(LANE_HEIGHT, props.lanes.length * LANE_STEP - LANE_GAP);
-  const showLaneLabels = props.lanes.length > 1;
-  const widestLaneBlockCount = props.lanes.reduce(
-    (widest, lane) => Math.max(widest, lane.blocks.length),
-    0,
+  const plotHeight = Math.max(
+    metrics.laneHeight,
+    props.lanes.length * metrics.laneStep - metrics.laneGap,
   );
-  const trackMinWidthClass =
-    widestLaneBlockCount > 10 || props.gaps.length > 2
-      ? "min-w-70"
-      : showLaneLabels
-        ? "min-w-40"
-        : "min-w-0";
+  const showLaneLabels = props.lanes.length > 1 || isExpanded;
   const gapLabel = props.gapSummaryLabel ?? props.gaps[0]?.label ?? "";
+  const trackStyle = zoom > 1 ? { minWidth: `${zoom * 100}%` } : undefined;
 
   return (
     <div
@@ -204,61 +210,91 @@ export function SwimlaneTraceView(props: SwimlaneTraceViewProps) {
           </div>
         ) : null}
 
-        <div
-          data-testid="swimlane-legend"
-          className="ms-auto flex flex-wrap items-center gap-x-2.5 gap-y-1 text-3xs text-muted-foreground"
-        >
-          <span className="flex items-center gap-1">
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-xs border border-border/80 bg-foreground/15"
-            />
-            <T context="swimlane legend">Thinking</T>
-          </span>
-          <span className="flex items-center gap-1">
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-xs border border-info/55 bg-info/20 dark:border-info dark:bg-info/85"
-            />
-            <T context="swimlane legend">Tool call</T>
-          </span>
-          <span className="flex items-center gap-1">
-            <svg
-              aria-hidden="true"
-              className="size-2 rounded-xs border border-border/65 text-muted-foreground"
-            >
-              <defs>
-                <pattern
-                  id={legendHatchId}
-                  width="3"
-                  height="3"
-                  patternUnits="userSpaceOnUse"
-                  patternTransform="rotate(45)"
-                >
-                  <line
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="3"
-                    stroke="currentColor"
-                    strokeWidth="0.8"
-                    strokeOpacity="0.5"
-                  />
-                </pattern>
-              </defs>
-              <rect width="100%" height="100%" fill={`url(#${legendHatchId})`} />
-            </svg>
-            <T context="swimlane legend">Waiting</T>
-          </span>
-          {hasFailedBlock ? (
+        <div className="ms-auto flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <div
+            data-testid="swimlane-legend"
+            className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-3xs text-muted-foreground"
+          >
             <span className="flex items-center gap-1">
               <span
                 aria-hidden="true"
-                className="size-2 rounded-xs border border-error/55 bg-error-surface"
+                className="size-2 rounded-xs border border-border/80 bg-foreground/15"
               />
-              <T context="swimlane legend">Failed</T>
+              <T context="swimlane legend">Thinking</T>
             </span>
+            <span className="flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="size-2 rounded-xs border border-info/55 bg-info/20 dark:border-info dark:bg-info/85"
+              />
+              <T context="swimlane legend">Tool call</T>
+            </span>
+            <span className="flex items-center gap-1">
+              <svg
+                aria-hidden="true"
+                className="size-2 rounded-xs border border-border/65 text-muted-foreground"
+              >
+                <defs>
+                  <pattern
+                    id={legendHatchId}
+                    width="3"
+                    height="3"
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(45)"
+                  >
+                    <line
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="3"
+                      stroke="currentColor"
+                      strokeWidth="0.8"
+                      strokeOpacity="0.5"
+                    />
+                  </pattern>
+                </defs>
+                <rect width="100%" height="100%" fill={`url(#${legendHatchId})`} />
+              </svg>
+              <T context="swimlane legend">Waiting</T>
+            </span>
+            {hasFailedBlock ? (
+              <span className="flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className="size-2 rounded-xs border border-error/55 bg-error-surface"
+                />
+                <T context="swimlane legend">Failed</T>
+              </span>
+            ) : null}
+          </div>
+
+          {isExpanded && props.onZoomChange ? (
+            <div
+              role="group"
+              aria-label={gt`Timeline zoom`}
+              data-testid="swimlane-zoom-controls"
+              className="inline-flex items-center rounded-md border border-border/70 bg-muted/40 p-0.5 text-3xs"
+            >
+              {([1, 2, 4] as const).map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  aria-pressed={zoom === level}
+                  onClick={() => props.onZoomChange?.(level)}
+                  className={cn(
+                    "cursor-pointer rounded-xs px-1.5 py-0.5 font-medium tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    zoom === level
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {level === 1 ? <T context="swimlane zoom fit">Fit</T> : `${level}x`}
+                </button>
+              ))}
+            </div>
           ) : null}
+
+          {props.headerAction ?? null}
         </div>
       </div>
 
@@ -270,33 +306,99 @@ export function SwimlaneTraceView(props: SwimlaneTraceViewProps) {
           <T context="swimlane trace empty state">No timed steps recorded for this turn yet.</T>
         </div>
       ) : (
-        <div className="overflow-x-auto pb-0.5">
-          <div className="flex min-w-full w-fit flex-col gap-1">
+        <div className={cn("min-w-0", zoom > 1 ? "overflow-x-auto pb-1" : "overflow-hidden")}>
+          <div className="flex min-w-full flex-col gap-1.5" style={trackStyle}>
             <div className="flex items-stretch">
               {showLaneLabels ? (
-                <div className="sticky left-0 z-20 flex w-16 shrink-0 flex-col gap-1.5 border-r border-border/50 bg-card pr-1.5">
-                  {props.lanes.map((lane) => (
-                    <div
-                      key={lane.id}
-                      data-lane-sublabel={lane.sublabel ?? undefined}
-                      className="flex h-5.5 items-center gap-1 truncate text-3xs"
-                    >
-                      {lane.isMain ? null : (
-                        <span
-                          aria-hidden="true"
+                <div
+                  className={cn(
+                    "sticky left-0 z-20 flex shrink-0 flex-col border-r border-border/50 bg-card pr-2",
+                    isExpanded ? "w-44 gap-2.5" : "w-16 gap-1.5 pr-1.5",
+                  )}
+                >
+                  {props.lanes.map((lane) => {
+                    const isSelectedLane = props.selectedLaneId === lane.id;
+                    const rowClass = cn(
+                      "flex items-center gap-1.5 truncate rounded-md text-left",
+                      isExpanded ? "h-7.5 px-1.5 text-xs" : "h-5.5 text-3xs",
+                      isSelectedLane && "bg-accent/70 text-foreground",
+                    );
+                    const inner = (
+                      <>
+                        {lane.isMain ? (
+                          isExpanded ? (
+                            <span
+                              aria-hidden="true"
+                              className="size-2 shrink-0 rounded-full bg-foreground/60"
+                            />
+                          ) : null
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "shrink-0 rounded-full",
+                              isExpanded ? "size-2" : "size-1.5",
+                              ACCENT_DOT_CLASS[lane.accent],
+                            )}
+                          />
+                        )}
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span
+                            className={cn(
+                              "min-w-0 truncate",
+                              isSelectedLane
+                                ? "font-medium text-foreground"
+                                : isExpanded
+                                  ? "font-medium text-foreground/85"
+                                  : "text-muted-foreground",
+                            )}
+                          >
+                            {lane.label}
+                          </span>
+                          {isExpanded && lane.sublabel ? (
+                            <span className="min-w-0 truncate text-3xs text-muted-foreground">
+                              {lane.sublabel}
+                            </span>
+                          ) : null}
+                        </span>
+                      </>
+                    );
+                    if (isExpanded && props.onSelectLane) {
+                      return (
+                        <button
+                          key={lane.id}
+                          type="button"
+                          data-lane-sublabel={lane.sublabel ?? undefined}
+                          aria-pressed={isSelectedLane}
+                          onClick={() => props.onSelectLane?.(isSelectedLane ? null : lane.id)}
                           className={cn(
-                            "size-1.5 shrink-0 rounded-full",
-                            ACCENT_DOT_CLASS[lane.accent],
+                            rowClass,
+                            "cursor-pointer outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                           )}
-                        />
-                      )}
-                      <span className="min-w-0 truncate text-muted-foreground">{lane.label}</span>
-                    </div>
-                  ))}
+                        >
+                          {inner}
+                        </button>
+                      );
+                    }
+                    return (
+                      <div
+                        key={lane.id}
+                        data-lane-sublabel={lane.sublabel ?? undefined}
+                        className={rowClass}
+                      >
+                        {inner}
+                      </div>
+                    );
+                  })}
                 </div>
               ) : null}
 
-              <div className={cn("relative flex flex-1 flex-col gap-1.5", trackMinWidthClass)}>
+              <div
+                className={cn(
+                  "relative flex min-w-0 flex-1 flex-col",
+                  isExpanded ? "gap-2.5 pl-1" : "gap-1.5",
+                )}
+              >
                 <svg
                   aria-hidden="true"
                   data-testid="swimlane-connectors-svg"
@@ -352,8 +454,8 @@ export function SwimlaneTraceView(props: SwimlaneTraceViewProps) {
                       connector.kind === "fork" ? connector.fromLaneIndex : connector.toLaneIndex;
                     const childIndex =
                       connector.kind === "fork" ? connector.toLaneIndex : connector.fromLaneIndex;
-                    const parentY = parentIndex * LANE_STEP + LANE_HEIGHT / 2;
-                    const childY = childIndex * LANE_STEP + LANE_HEIGHT / 2;
+                    const parentY = parentIndex * metrics.laneStep + metrics.laneHeight / 2;
+                    const childY = childIndex * metrics.laneStep + metrics.laneHeight / 2;
                     return (
                       <g key={connector.id}>
                         <line
@@ -389,11 +491,14 @@ export function SwimlaneTraceView(props: SwimlaneTraceViewProps) {
                   <div
                     key={lane.id}
                     data-testid={`swimlane-lane-${lane.id}`}
-                    className="relative h-5.5 w-full"
+                    className={cn("relative w-full", isExpanded ? "h-7.5" : "h-5.5")}
                   >
                     {lane.blocks.map((block) => {
-                      const isInteractive = block.target.kind !== "none";
-                      const showLabel = block.widthPercent >= 18 && block.kind !== "waiting";
+                      const isInteractive = block.target.kind !== "none" || isExpanded;
+                      const isSelected = props.selectedBlockId === block.id;
+                      const showLabel =
+                        block.kind !== "waiting" &&
+                        (isExpanded ? block.widthPercent >= 6.5 : block.widthPercent >= 18);
                       const ariaLabel =
                         block.durationLabel === null
                           ? gt({ context: "swimlane block accessible name" })`Step ${{
@@ -403,14 +508,17 @@ export function SwimlaneTraceView(props: SwimlaneTraceViewProps) {
                               title: block.fullTitle,
                             }}, ${{ duration: block.durationLabel }}`;
                       const surfaceClass = cn(
-                        "absolute inset-y-0 flex items-center gap-1 overflow-hidden rounded-sm border text-4xs leading-none font-medium outline-none transition-opacity duration-150 hover:z-20 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                        showLabel ? "px-1.5" : "justify-center px-0",
+                        "absolute inset-y-0 flex items-center gap-1 overflow-hidden border leading-none font-medium outline-none transition-opacity duration-150 hover:z-20 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        isExpanded ? "rounded-md text-2xs" : "rounded-sm text-4xs",
+                        showLabel ? (isExpanded ? "px-2" : "px-1.5") : "justify-center px-0",
                         blockSurfaceClass(block.kind, lane.accent),
                         hoveredBlockId === block.id && "z-20 ring-1 ring-foreground/60",
+                        isSelected && "z-30 ring-2 ring-foreground",
                       );
+                      const minPx = isExpanded ? 3 : 2;
                       const positionStyle = {
-                        left: `min(${block.leftPercent}%, calc(100% - 5px))`,
-                        width: `max(5px, ${block.widthPercent}%)`,
+                        left: `min(${block.leftPercent}%, calc(100% - ${minPx}px))`,
+                        width: `max(${minPx}px, ${block.widthPercent}%)`,
                       };
                       const content = (
                         <>
@@ -525,11 +633,14 @@ export function SwimlaneTraceView(props: SwimlaneTraceViewProps) {
               <div className="flex">
                 {showLaneLabels ? (
                   <div
-                    className="sticky left-0 z-20 w-16 shrink-0 bg-card pr-1.5"
+                    className={cn(
+                      "sticky left-0 z-20 shrink-0 bg-card",
+                      isExpanded ? "w-44 pr-2" : "w-16 pr-1.5",
+                    )}
                     aria-hidden="true"
                   />
                 ) : null}
-                <div className={cn("relative h-3.5 flex-1", trackMinWidthClass)}>
+                <div className={cn("relative h-4 min-w-0 flex-1", isExpanded && "pl-1")}>
                   {props.ticks.map((tick, tickIndex) => {
                     const isFirst = tickIndex === 0 && props.ticks.length > 1;
                     const isLast = tickIndex === props.ticks.length - 1 && props.ticks.length > 1;

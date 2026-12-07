@@ -46,6 +46,9 @@ export interface SwimlaneRawBlock {
   readonly costUsd: number | null;
   readonly isActive: boolean;
   readonly target: SwimlaneBlockTarget;
+  readonly clusterCount?: number;
+  readonly clusterMemberIds?: ReadonlyArray<string>;
+  readonly clusterToolCounts?: ReadonlyArray<{ readonly key: string; readonly count: number }>;
 }
 
 export interface SwimlaneRawLane {
@@ -799,7 +802,7 @@ export function deriveSwimlaneTrace(input: {
     const kind: SwimlaneBlockKind =
       agent.status === "failed"
         ? "failed"
-        : agent.status === "waiting" || agent.status === "pending" || agent.status === "idle"
+        : agent.status === "waiting" || agent.status === "pending"
           ? "waiting"
           : "subagent";
     const summary = clampSummary((isActive ? agent.progress : null) ?? agent.prompt);
@@ -959,4 +962,137 @@ export function deriveSwimlaneTrace(input: {
     overflowSubagentCount,
     hasTimedData: lanes.some((lane) => lane.blocks.length > 0),
   };
+}
+
+function canClusterKind(kind: SwimlaneBlockKind): boolean {
+  return kind === "tool" || kind === "thinking" || kind === "waiting" || kind === "subagent";
+}
+
+function addNullable(left: number | null, right: number | null): number | null {
+  if (left === null && right === null) return null;
+  return (left ?? 0) + (right ?? 0);
+}
+
+/**
+ * Collapses dense adjacent same-kind blocks within a lane so high-step sessions stay crisp
+ * and non-overlapping at any viewport width. Failed and final response blocks are never merged.
+ */
+export function clusterSwimlaneLaneBlocks(
+  blocks: ReadonlyArray<SwimlaneRawBlock>,
+  options: {
+    readonly minSlotPercent: number;
+    readonly gapPercent?: number;
+  },
+): ReadonlyArray<SwimlaneRawBlock> {
+  if (blocks.length <= 1) return blocks;
+  const minSlot = Math.max(0.25, options.minSlotPercent);
+  const gap = Math.max(0, options.gapPercent ?? Math.min(0.6, minSlot * 0.2));
+
+  type MutableCluster = {
+    first: SwimlaneRawBlock;
+    members: Array<SwimlaneRawBlock>;
+    leftPercent: number;
+    rightPercent: number;
+    endMs: number;
+    durationMs: number;
+    tokens: number | null;
+    costUsd: number | null;
+    isActive: boolean;
+    toolCounts: Map<string, number>;
+  };
+
+  const clusters: Array<MutableCluster> = [];
+  const registerTool = (counts: Map<string, number>, block: SwimlaneRawBlock) => {
+    const key = block.toolKey ?? block.label;
+    counts.set(key, (counts.get(key) ?? 0) + (block.clusterCount ?? 1));
+  };
+
+  for (const block of blocks) {
+    const right = Math.min(100, block.leftPercent + block.widthPercent);
+    const prev = clusters.at(-1);
+    const shouldMerge =
+      prev !== undefined &&
+      prev.first.kind === block.kind &&
+      canClusterKind(block.kind) &&
+      block.leftPercent <
+        prev.leftPercent + Math.max(prev.rightPercent - prev.leftPercent, minSlot) + gap;
+
+    if (shouldMerge && prev) {
+      prev.members.push(block);
+      prev.rightPercent = Math.max(prev.rightPercent, right);
+      prev.endMs = Math.max(prev.endMs, block.endMs);
+      prev.durationMs += block.durationMs;
+      prev.tokens = addNullable(prev.tokens, block.tokens);
+      prev.costUsd = addNullable(prev.costUsd, block.costUsd);
+      prev.isActive = prev.isActive || block.isActive;
+      registerTool(prev.toolCounts, block);
+    } else {
+      const toolCounts = new Map<string, number>();
+      registerTool(toolCounts, block);
+      clusters.push({
+        first: block,
+        members: [block],
+        leftPercent: block.leftPercent,
+        rightPercent: right,
+        endMs: block.endMs,
+        durationMs: block.durationMs,
+        tokens: block.tokens,
+        costUsd: block.costUsd,
+        isActive: block.isActive,
+        toolCounts,
+      });
+    }
+  }
+
+  const materialized: Array<SwimlaneRawBlock> = clusters.map((cluster) => {
+    const widthPercent = Math.min(
+      100 - cluster.leftPercent,
+      Math.max(minSlot * 0.65, cluster.rightPercent - cluster.leftPercent),
+    );
+    if (cluster.members.length === 1) {
+      return {
+        ...cluster.first,
+        widthPercent,
+      };
+    }
+    const sortedTools = [...cluster.toolCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([key, count]) => ({ key, count }));
+    const uniformToolKey = cluster.members.every(
+      (member) => member.toolKey !== null && member.toolKey === cluster.first.toolKey,
+    )
+      ? cluster.first.toolKey
+      : null;
+    const count = cluster.members.reduce((sum, member) => sum + (member.clusterCount ?? 1), 0);
+    return {
+      ...cluster.first,
+      id: `cluster:${cluster.first.id}:${count}`,
+      toolKey: uniformToolKey,
+      endMs: cluster.endMs,
+      durationMs: cluster.durationMs,
+      tokens: cluster.tokens,
+      costUsd: cluster.costUsd,
+      isActive: cluster.isActive,
+      leftPercent: cluster.leftPercent,
+      widthPercent,
+      clusterCount: count,
+      clusterMemberIds: cluster.members.map((member) => member.id),
+      clusterToolCounts: sortedTools,
+    };
+  });
+
+  // Final non-overlapping right-edge pass so neighboring blocks never stack over each other.
+  return materialized.map((block, index) => {
+    const next = materialized[index + 1];
+    if (!next) {
+      const clampedWidth = Math.max(0.4, Math.min(block.widthPercent, 100 - block.leftPercent));
+      return clampedWidth === block.widthPercent ? block : { ...block, widthPercent: clampedWidth };
+    }
+    const maxWidth = Math.max(0.4, next.leftPercent - block.leftPercent - gap);
+    if (block.widthPercent <= maxWidth) return block;
+    return {
+      ...block,
+      widthPercent: maxWidth,
+    };
+  });
 }

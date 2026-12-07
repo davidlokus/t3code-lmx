@@ -13,7 +13,11 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadProjectionFixture } from "../../test-fixtures";
-import { deriveSwimlaneTrace } from "./swimlaneTrace.logic";
+import {
+  clusterSwimlaneLaneBlocks,
+  deriveSwimlaneTrace,
+  type SwimlaneRawBlock,
+} from "./swimlaneTrace.logic";
 
 const THREAD_ID = ThreadId.make("thread-trace-1");
 const PROVIDER_ID = ProviderInstanceId.make("claudeAgent");
@@ -341,5 +345,100 @@ describe("deriveSwimlaneTrace", () => {
     expect(subLane.blocks.every((block) => block.target.kind === "subagent")).toBe(true);
     expect(subLane.blocks[0]?.tokens).toBe(4_500);
     expect(subLane.blocks[1]?.costUsd).toBe(0.02);
+  });
+
+  it("renders settled idle resumable subagents with subagent accent instead of waiting hatch", () => {
+    const turn1 = ProviderTurnId.make("turn-idle-sub");
+    const run1 = RunId.make("run-idle-sub");
+    const subId = NodeId.make("sub-idle-1");
+    const t0 = utc("2026-12-07T10:00:00.000Z");
+    const t20 = utc("2026-12-07T10:00:20.000Z");
+    const base = makeThreadProjectionFixture();
+
+    const trace = deriveSwimlaneTrace({
+      nowMs: DateTime.toEpochMillis(t20),
+      selectedTurnId: "latest",
+      projection: {
+        ...base,
+        providerTurns: [
+          {
+            id: turn1,
+            providerThreadId: PT_ID,
+            nodeId: NodeId.make("root-idle-1"),
+            runAttemptId: null,
+            nativeTurnRef: null,
+            ordinal: 1,
+            status: "completed",
+            startedAt: t0,
+            completedAt: t20,
+            model: "gemini-4-neon",
+          },
+        ],
+        subagents: [
+          {
+            id: subId,
+            threadId: THREAD_ID,
+            runId: run1,
+            parentNodeId: NodeId.make("root-idle-1"),
+            origin: "provider_native",
+            createdBy: "agent",
+            driver: DRIVER,
+            providerInstanceId: PROVIDER_ID,
+            providerThreadId: PT_ID,
+            childThreadId: null,
+            nativeTaskRef: null,
+            prompt: "Research Douyin trends",
+            title: "Douyin Researcher",
+            model: "gemini-4-neon",
+            status: "idle",
+            result: "Done",
+            usage: { totalTokens: 8_000, costUsd: 0.04, durationMs: 20_000 },
+            startedAt: t0,
+            completedAt: t20,
+            updatedAt: t20,
+          },
+        ],
+        turnItems: [],
+      },
+    });
+
+    const subLane = trace.lanes.find((lane) => lane.subagentId === subId)!;
+    expect(subLane.blocks).toHaveLength(1);
+    expect(subLane.blocks[0]?.kind).toBe("subagent");
+  });
+
+  it("clusters dense same-kind tool bursts without overlapping and preserves failed blocks", () => {
+    const denseBlocks: Array<SwimlaneRawBlock> = Array.from({ length: 60 }, (_, index) => ({
+      id: `tool-${index}`,
+      laneId: "main",
+      kind: index === 30 ? "failed" : "tool",
+      toolKey: index === 30 ? "command_execution" : index % 2 === 0 ? "read" : "grep",
+      label: index === 30 ? "Failed" : "Tool",
+      fullTitle: index === 30 ? "Shell" : "Read",
+      summary: null,
+      startMs: index * 1000,
+      endMs: index * 1000 + 800,
+      leftPercent: (index / 60) * 96,
+      widthPercent: 1.5,
+      durationMs: 800,
+      tokens: 100,
+      costUsd: 0.001,
+      isActive: false,
+      target: { kind: "timeline_row", id: `tool-${index}` },
+    }));
+
+    const clustered = clusterSwimlaneLaneBlocks(denseBlocks, { minSlotPercent: 4.4 });
+    expect(clustered.length).toBeLessThan(denseBlocks.length);
+    const failedBlocks = clustered.filter((block) => block.kind === "failed");
+    expect(failedBlocks).toHaveLength(1);
+    expect(failedBlocks[0]?.id).toBe("tool-30");
+
+    for (let index = 0; index < clustered.length - 1; index += 1) {
+      const current = clustered[index]!;
+      const next = clustered[index + 1]!;
+      expect(current.leftPercent + current.widthPercent).toBeLessThanOrEqual(
+        next.leftPercent + 0.01,
+      );
+    }
   });
 });
