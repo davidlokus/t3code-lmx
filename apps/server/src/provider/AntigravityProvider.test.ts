@@ -1042,7 +1042,7 @@ it.layer(layerTest)("Antigravity account quota", (it) => {
         );
         const refreshUsage = harness.provider.snapshot.refreshUsage;
         if (!refreshUsage) return yield* Effect.die("Antigravity does not refresh usage.");
-        yield* refreshUsage;
+        yield* refreshUsage({ fresh: true });
         yield* Deferred.await(failedReadApplied);
         expect(yield* Ref.get(reads)).toBe(2);
         expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toEqual(limits);

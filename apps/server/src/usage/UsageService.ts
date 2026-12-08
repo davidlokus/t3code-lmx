@@ -2487,7 +2487,6 @@ function computeUsageSummaryRevision(input: UsageSummaryInput, buckets: unknown)
         input.modelFilter ?? null,
         input.projectFilter?.projectKey ?? null,
         input.providers ?? null,
-        input.localHistoryProviders ?? null,
         buckets,
       ]),
     )

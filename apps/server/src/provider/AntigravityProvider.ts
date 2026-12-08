@@ -501,14 +501,6 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     haveSettingsChanged: () => false,
     initialSnapshot: () => getSnapshot,
     checkProvider: checkProvider(),
-    // fork: an explicit usage refresh reads past the health-check throttle.
-    ...(options.probeUsage
-      ? {
-          invalidateUsageCache: Effect.sync(() => {
-            lastUsageReadAt = undefined;
-          }),
-        }
-      : {}),
     enrichSnapshot: ({ publishSnapshot }) =>
       Stream.merge(
         SubscriptionRef.changes(metadata),
