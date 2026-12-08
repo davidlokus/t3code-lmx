@@ -219,6 +219,8 @@ const UsageSummaryQuery = Schema.Struct({
   modelFilter: Schema.optional(UsageModelFilter),
   projectFilter: Schema.optional(UsageProjectFilter),
   providers: Schema.optional(Schema.Array(UsageProviderKind)),
+  /** Revision from a previous summary; when matched, the server omits `buckets` and sets `notModified`. */
+  ifRevision: Schema.optional(TrimmedNonEmptyString),
 });
 
 export const UsageSummaryInput = UsageSummaryQuery.mapFields((fields) => ({
@@ -279,6 +281,10 @@ export const UsageSummary = Schema.Struct({
   projectFilter: Schema.optional(UsageProjectFilter),
   /** Absent from servers that read every provider without asking. */
   accessRequests: Schema.optional(ForwardCompatibleArray(UsageAccessRequest)),
+  /** Content digest of this summary's bucket payload for conditional `ifRevision` re-reads. */
+  revision: Schema.optional(TrimmedNonEmptyString),
+  /** True when `ifRevision` matched `revision`; `buckets` is empty and the caller reuses cached buckets. */
+  notModified: Schema.optional(Schema.Literal(true)),
 });
 export type UsageSummary = typeof UsageSummary.Type;
 

@@ -68,8 +68,9 @@ export function matchesModelFilters(
   const source = resolveModelSourceGroup(model);
   if (filters.sourceFilter !== null && source.key !== filters.sourceFilter) return false;
   if (!filters.query) return true;
+  const normalizedQuery = filters.query.normalize("NFC").toLowerCase();
   return [model.name, model.slug, model.subProvider ?? "", source.rawLabel ?? ""].some((field) =>
-    field.toLowerCase().includes(filters.query),
+    field.normalize("NFC").toLowerCase().includes(normalizedQuery),
   );
 }
 

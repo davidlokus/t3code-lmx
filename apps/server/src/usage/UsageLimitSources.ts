@@ -34,7 +34,6 @@ import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -242,6 +241,35 @@ function keepLastGoodReadings(
     });
     return { ...reading, snapshot: { ...source, accounts } };
   });
+}
+
+function samePlainValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
+    return false;
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
+      return false;
+    }
+    for (let index = 0; index < left.length; index += 1) {
+      if (!samePlainValue(left[index], right[index])) return false;
+    }
+    return true;
+  }
+  const before = left as Record<string, unknown>;
+  const after = right as Record<string, unknown>;
+  for (const key of Object.keys(before)) {
+    if (!samePlainValue(before[key], Object.hasOwn(after, key) ? after[key] : undefined)) {
+      return false;
+    }
+  }
+  for (const key of Object.keys(after)) {
+    if (!Object.hasOwn(before, key) && after[key] !== undefined) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function missingManagementKey(config: UsageLimitSourceConfig): string {
@@ -703,7 +731,7 @@ export const make = Effect.gen(function* () {
     snapshots: readonly UsageLimitSourceSnapshot[],
     retained: readonly SourceReading[],
   ): readonly UsageLimitSourceSnapshot[] | undefined => {
-    const changed = !Equal.equals(state.snapshots, snapshots);
+    const changed = !samePlainValue(state.snapshots, snapshots);
     state = { readings: retained, snapshots };
     return changed ? snapshots : undefined;
   };
@@ -983,14 +1011,30 @@ export const make = Effect.gen(function* () {
     return result;
   }, refreshLock.withPermits(1));
 
-  yield* settingsService.streamChanges.pipe(
-    Stream.map((settings) => ({
-      usageLimitSources: settings.usageLimitSources,
-      secretProviders: settings.secretProviders,
-      claudeSwapEnabled: settings.usageLocalHistorySources.claudeSwap,
-      ompInstances: enabledOmpInstances(settings.providerInstances),
-    })),
+  const toUsageSourceSettings = (settings: ServerSettings): UsageSourceSettings => ({
+    usageLimitSources: settings.usageLimitSources,
+    secretProviders: settings.secretProviders,
+    claudeSwapEnabled: settings.usageLocalHistorySources.claudeSwap,
+    ompInstances: enabledOmpInstances(settings.providerInstances),
+  });
+  const emptyWatchedSettings: UsageSourceSettings = {
+    usageLimitSources: {},
+    secretProviders: {},
+    claudeSwapEnabled: false,
+    ompInstances: [],
+  };
+  const settingsChanges = yield* settingsService.subscribeChanges;
+  yield* Stream.concat(
+    Stream.fromEffect(
+      settingsService.getSettings.pipe(
+        Effect.map(toUsageSourceSettings),
+        Effect.orElseSucceed(() => emptyWatchedSettings),
+      ),
+    ),
+    settingsChanges.pipe(Stream.map(toUsageSourceSettings)),
+  ).pipe(
     Stream.changesWith(sameUsageSourcesAndReferencedProviders),
+    Stream.drop(1),
     Stream.runForEach(() => refresh),
     Effect.forkScoped,
   );
@@ -1027,7 +1071,7 @@ export const make = Effect.gen(function* () {
           const subscription = yield* PubSub.subscribe(changes);
           const { snapshots: snapshot } = yield* Effect.sync(() => state);
           return Stream.concat(Stream.make(snapshot), Stream.fromSubscription(subscription)).pipe(
-            Stream.changes,
+            Stream.changesWith((previous, next) => samePlainValue(previous, next)),
           );
         }),
       );
