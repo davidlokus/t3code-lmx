@@ -94,6 +94,7 @@ function makeEnvPresentation(config: ServerConfig): EnvironmentPresentation {
   return {
     environmentId: config.environment.environmentId,
     label: config.environment.label,
+    pinned: false,
     displayUrl: "http://localhost:12345",
     relayManaged: false,
     entry: {

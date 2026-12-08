@@ -414,6 +414,7 @@ function wireUsageMocks(options?: {
   const envStatus = (summary: UsageSummary): EnvironmentUsageStatus => ({
     environmentId: ENV_ID,
     label: "Workstation",
+    pinned: false,
     isPending: false,
     canReadDiagnostics: true,
     accessRequests: [],
@@ -814,6 +815,7 @@ describe("UsageDashboard", () => {
     const shownEnvironment: EnvironmentUsageStatus = {
       environmentId: ENV_ID,
       label: "Workstation",
+      pinned: false,
       isPending: false,
       canReadDiagnostics: true,
       accessRequests: [],
@@ -866,6 +868,7 @@ describe("UsageDashboard", () => {
         {
           environmentId: ENV_ID,
           label: "Workstation",
+          pinned: false,
           isPending: false,
           canReadDiagnostics: true,
           accessRequests: [],
@@ -878,6 +881,7 @@ describe("UsageDashboard", () => {
         {
           environmentId: ENV_ID,
           label: "Workstation",
+          pinned: false,
           isPending: false,
           canReadDiagnostics: true,
           accessRequests: [],
@@ -944,6 +948,7 @@ describe("UsageDashboard", () => {
     const offlineEnv: EnvironmentUsageStatus = {
       environmentId: ENV_ID,
       label: "Workstation",
+      pinned: false,
       isPending: false,
       canReadDiagnostics: true,
       accessRequests: [],
@@ -1079,6 +1084,7 @@ describe("UsageDashboard", () => {
           ? {
               environmentId: ENV_ID,
               label: "Primary Host",
+              pinned: false,
               isPending: true,
               canReadDiagnostics: true,
               accessRequests: [],
@@ -1091,6 +1097,7 @@ describe("UsageDashboard", () => {
           : {
               environmentId: ENV_ID,
               label: "Primary Host",
+              pinned: false,
               isPending: false,
               canReadDiagnostics: true,
               accessRequests: [],
@@ -1104,6 +1111,7 @@ describe("UsageDashboard", () => {
         const legacyPeerEnv: EnvironmentUsageStatus = {
           environmentId: LEGACY_ENV_ID,
           label: "Old Peer",
+          pinned: false,
           isPending: false,
           canReadDiagnostics: true,
           accessRequests: [],
@@ -1189,6 +1197,7 @@ describe("UsageDashboard", () => {
     const pendingAccessEnv: EnvironmentUsageStatus = {
       environmentId: ENV_ID,
       label: "Workstation",
+      pinned: false,
       isPending: false,
       canReadDiagnostics: true,
       accessRequests: [

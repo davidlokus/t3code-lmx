@@ -209,6 +209,7 @@ function makeEnv(
   return {
     environmentId: EnvironmentId.make(environmentId),
     label,
+    pinned: false,
     isPending: false,
     canReadDiagnostics: true,
     accessRequests: [],

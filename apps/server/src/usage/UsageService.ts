@@ -1,3 +1,5 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure usage summary builder.
+import * as NodeCrypto from "node:crypto";
 import {
   defaultInstanceIdForDriver,
   providerInstanceConfigEnabledFlag,
@@ -1747,6 +1749,7 @@ export const make = Effect.gen(function* () {
                 ...saved,
                 sources: markedSources,
                 scanDurationMs: Math.max(0, finishedAtMs - startedAtMs),
+                revision: saved.revision ?? computeUsageSummaryRevision(input, saved.buckets),
               },
               fromMemory: true,
             };
@@ -2329,6 +2332,7 @@ export const make = Effect.gen(function* () {
     const pendingAccessRequests = yield* accessRequests(settings).pipe(
       Effect.provideContext(readerContext),
     );
+    const revision = computeUsageSummaryRevision(input, aggregated.buckets);
 
     const summary = {
       contractVersion: USAGE_CONTRACT_VERSION,
@@ -2345,6 +2349,7 @@ export const make = Effect.gen(function* () {
       ...(input.modelFilter === undefined ? {} : { modelFilter: input.modelFilter }),
       ...(input.projectFilter === undefined ? {} : { projectFilter: input.projectFilter }),
       accessRequests: pendingAccessRequests,
+      revision,
     } satisfies UsageSummary;
 
     const isSettledSummary =
@@ -2416,6 +2421,7 @@ export const make = Effect.gen(function* () {
     const {
       modelFilter: requestedFilter,
       providers: requestedProviders,
+      ifRevision,
       ...unfiltered
     } = requested;
     const modelFilter = canonicalModelFilter(requestedFilter);
@@ -2451,10 +2457,41 @@ export const make = Effect.gen(function* () {
         return created;
       }),
     );
-    return yield* Deferred.await(deferred);
+    const summary = yield* Deferred.await(deferred);
+    if (
+      ifRevision !== undefined &&
+      summary.revision !== undefined &&
+      ifRevision === summary.revision
+    ) {
+      return { ...summary, buckets: [], notModified: true } satisfies UsageSummary;
+    }
+    return summary;
   });
 
   return { readSummary, refreshRates, awaitPersisted } as const;
 });
+
+const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
+function computeUsageSummaryRevision(input: UsageSummaryInput, buckets: unknown): string {
+  return NodeCrypto.createHash("sha256")
+    .update(
+      encodeRevisionPayload([
+        USAGE_CONTRACT_VERSION,
+        input.timeZone,
+        input.sinceDay,
+        input.untilDay,
+        input.resolution ?? "day",
+        input.sinceTime ?? null,
+        input.untilTime ?? null,
+        input.modelFilter ?? null,
+        input.projectFilter?.projectKey ?? null,
+        input.providers ?? null,
+        input.localHistoryProviders ?? null,
+        buckets,
+      ]),
+    )
+    .digest("base64url");
+}
 
 export const layer = Layer.effect(UsageService, make);

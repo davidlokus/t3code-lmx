@@ -142,6 +142,7 @@ function installUsageMock(
   const allStatuses: EnvironmentUsageStatus[] = envSpecs.map((spec) => ({
     environmentId: spec.id,
     label: spec.label,
+    pinned: false,
     isConnected: true,
     canReadDiagnostics: true,
     accessRequests: [],
