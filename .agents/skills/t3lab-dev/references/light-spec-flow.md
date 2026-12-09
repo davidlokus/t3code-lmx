@@ -17,6 +17,6 @@ Two-artifact OpenSpec planning (`proposal.md` → `tasks.md`) for scoped Fork ch
 
 ## Implementation & closeout phase
 
-5. When the user approves implementation, run `apply.before` (`auto`) from [fork-gates.md](fork-gates.md) and execute via `openspec-apply-change` against `<kebab-name>`.
-6. Run `apply.completed` (`auto`) from [fork-gates.md](fork-gates.md) and report `Verified`, `Broken by hand`, and `Not tried`.
-7. Archive the finished change (`openspec archive "<kebab-name>" --skip-specs --yes`, or keep via `openspec-archive-change`) and run `archive.before` (`suggest`) / `archive.completed` (`auto`) hooks from [fork-gates.md](fork-gates.md).
+5. When the user approves implementation, execute via `openspec-apply-change` against `<kebab-name>` (which delivers `change.apply.before` and `change.apply.completed` natively from `openspec/config.yaml` per [fork-gates.md](fork-gates.md)).
+6. Ensure `change.apply.completed` (`auto`) finishes with the three-part audit evidence (`Verified`, `Broken by hand`, and `Not tried`).
+7. Archive the finished change via `openspec-archive-change` (which delivers `change.archive.before` (`suggest`) and `change.archive.completed` (`auto`) natively; if using raw `openspec archive "<kebab-name>" --skip-specs --yes`, run both hooks from [fork-gates.md](fork-gates.md) explicitly).

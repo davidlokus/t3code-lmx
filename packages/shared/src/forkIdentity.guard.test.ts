@@ -454,6 +454,28 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
         /^skillsScope:\s*project\s*$/m,
         "openspec/config.yaml must keep OpenSpec skills in the repo via top-level skillsScope: project",
       );
+      assert.match(
+        openspecConfig,
+        /^lifecycle:\s*$/m,
+        "openspec/config.yaml must declare native OpenSpec lifecycle actions",
+      );
+      for (const hook of [
+        "change.apply.before",
+        "change.apply.completed",
+        "change.archive.before",
+        "change.archive.completed",
+      ]) {
+        assert.match(
+          openspecConfig,
+          new RegExp(`^\\s*-\\s*on:\\s*${hook.replaceAll(".", "\\.")}\\s*$`, "m"),
+          `openspec/config.yaml must wire a native lifecycle trigger for ${hook}`,
+        );
+      }
+      assert.notMatch(
+        openspecConfig,
+        /^\s*-\s*"\[(?:auto|suggest)\s*\//m,
+        "openspec/config.yaml must not regress to simulated [auto|suggest / ...] operation guidance hooks",
+      );
 
       const schemaDir = "openspec/schemas/t3lab-light";
       const templates = Array.from(

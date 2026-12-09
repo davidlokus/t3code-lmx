@@ -27,7 +27,7 @@ Route work by complexity so simple changes stay fast while cross-cutting Fork wo
 
 ## 2. Lifecycle hooks (apply to all tiers)
 
-Before coding, after verification, and during archive/closeout, read [references/fork-gates.md](references/fork-gates.md) and apply the configured `auto` / `suggest` hooks (`apply.before`, `apply.completed`, `archive.before`, `archive.completed`).
+Before coding, after verification, and during archive/closeout, read [references/fork-gates.md](references/fork-gates.md) and apply the configured `auto` / `suggest` hooks (`change.apply.before`, `change.apply.completed`, `change.archive.before`, `change.archive.completed`, natively attached via `openspec/config.yaml` for L1/L2).
 
 ## 3. Cross-agent handoff & Wave orchestration (`agy × omp` via `hc`)
 
