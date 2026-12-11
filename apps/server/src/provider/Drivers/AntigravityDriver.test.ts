@@ -1485,6 +1485,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         const h = yield* makeHarness({
           usageVersion: "1.5.23",
           usageAccess: Effect.succeed(true),
+          signedIn: true,
         });
         yield* h.setUsageScript(printUsageReport);
         yield* h.writeOAuthToken;
@@ -1543,6 +1544,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         const h = yield* makeHarness({
           usageVersion: "1.5.23",
           usageAccess: Effect.succeed(true),
+          signedIn: true,
         });
         yield* h.setUsageScript(printUsageReport);
         yield* h.writeOAuthToken;

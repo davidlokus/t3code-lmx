@@ -167,7 +167,8 @@ it("widens the header icon buttons' touch targets without covering each other", 
   const newThread = page.getByRole("button", { name: "New thread" }).element();
   const hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest("button");
   const box = newThread.getBoundingClientRect();
-  expect(hit(box.left + box.width / 2, box.bottom + 8)).toBe(newThread);
+  // fork: SidebarSectionToolbar sits 6px below SidebarThreadHeader, so probe the upper widened touch margin.
+  expect(hit(box.left + box.width / 2, box.top - 8)).toBe(newThread);
   const edge = projects.getBoundingClientRect();
   expect(hit(edge.right - 2, edge.top + edge.height / 2)).toBe(projects);
 });

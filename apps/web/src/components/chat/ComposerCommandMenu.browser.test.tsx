@@ -18,9 +18,17 @@ const items: ComposerCommandItem[] = Array.from({ length: 30 }, (_, index) => ({
   description: `${LONG} ${index}`,
 }));
 
-function Menu(props: { activeItemId: string | null; loading?: boolean }) {
+function Menu(props: {
+  activeItemId: string | null;
+  loading?: boolean;
+  focusedComposer?: boolean;
+}) {
   return (
     <div className="w-80">
+      {props.focusedComposer ? (
+        // fork: mirror ChatComposer owning aria-controls focus so description tooltips stay open on mount
+        <input aria-label="Composer" aria-controls="suggestions" autoFocus />
+      ) : null}
       <ComposerCommandMenu
         listId="suggestions"
         items={props.loading ? [] : items}
@@ -41,7 +49,7 @@ const tooltipText = () =>
 const viewport = () => document.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
 
 it("closes the highlighted row's description tooltip when the menu scrolls", async () => {
-  await using _screen = await render(<Menu activeItemId="command:0" />);
+  await using _screen = await render(<Menu activeItemId="command:0" focusedComposer />);
   await vi.waitFor(() => expect(tooltipText()).toBe(`${LONG} 0`));
 
   viewport().scrollTop = 40;
@@ -49,23 +57,23 @@ it("closes the highlighted row's description tooltip when the menu scrolls", asy
 });
 
 it("keeps the tooltip open when highlighting scrolls a row into view", async () => {
-  await using screen = await render(<Menu activeItemId="command:0" />);
+  await using screen = await render(<Menu activeItemId="command:0" focusedComposer />);
   await vi.waitFor(() => expect(tooltipText()).toBe(`${LONG} 0`));
 
   const onScroll = vi.fn();
   viewport().addEventListener("scroll", onScroll);
-  await screen.rerender(<Menu activeItemId="command:25" />);
+  await screen.rerender(<Menu activeItemId="command:25" focusedComposer />);
   await vi.waitFor(() => expect(onScroll).toHaveBeenCalled());
   expect(tooltipText()).toBe(`${LONG} 25`);
 });
 
 it("closes the highlighted row's description tooltip when a modal dialog opens over the menu", async () => {
-  await using screen = await render(<Menu activeItemId="command:0" />);
+  await using screen = await render(<Menu activeItemId="command:0" focusedComposer />);
   await vi.waitFor(() => expect(tooltipText()).toBe(`${LONG} 0`));
 
   await screen.rerender(
     <>
-      <Menu activeItemId="command:0" />
+      <Menu activeItemId="command:0" focusedComposer />
       <Dialog open>
         <DialogPopup>
           <DialogTitle>Usage</DialogTitle>
