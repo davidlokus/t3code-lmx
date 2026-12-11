@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Magpie's gateway log is external and read-only.
+// oxlint-disable effecttsgo/node-builtin-import -- Magpie's gateway log is external and read-only.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

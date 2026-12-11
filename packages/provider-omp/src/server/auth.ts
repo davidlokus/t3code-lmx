@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Strip terminal controls from login diagnostics.
 import * as NodeUtil from "node:util";
 import {
   ProviderSetupError,

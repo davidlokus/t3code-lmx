@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - claude-swap metadata and cached quota are external read-only files.
+// oxlint-disable effecttsgo/node-builtin-import -- claude-swap metadata and cached quota are external read-only files.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

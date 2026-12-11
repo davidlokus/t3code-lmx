@@ -26,7 +26,10 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
 import { materializeFixtureInput } from "../src/orchestration-v2/testkit/fixtures/shared.ts";
-import { runOrchestratorV2ProviderReplayScenario } from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts";
+import {
+  enabledInstanceSettings,
+  runOrchestratorV2ProviderReplayScenario,
+} from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts";
 import {
   checkpointWorkspace,
   makeCheckpointWorkspace,
@@ -270,8 +273,6 @@ const record = Effect.gen(function* () {
     driver: variant.driver,
     modelSelection: variant.modelSelection,
   }).pipe(Effect.provide(IdAllocator.layer));
-  const continuationOptions =
-    variant.runContinuationWorker === true ? { runContinuationWorker: true } : {};
 
   yield* Effect.gen(function* () {
     yield* followWallClock.pipe(Effect.forkScoped);
@@ -308,7 +309,7 @@ const record = Effect.gen(function* () {
             spawner: layerRecordingSpawner,
           }),
       },
-      continuationOptions,
+      { settings: enabledInstanceSettings(variant) },
     );
   }).pipe(Effect.scoped, provideDeterministicTestRuntime);
 
@@ -342,7 +343,7 @@ const record = Effect.gen(function* () {
         runtimePolicyOverride: { ...variant.runtimePolicyOverride, cwd: replayWorkspace },
       },
       replayHarness,
-      continuationOptions,
+      { settings: enabledInstanceSettings(variant) },
     );
     variant.assertOutput(replayResult, transcript);
   }).pipe(Effect.scoped, provideDeterministicTestRuntime);

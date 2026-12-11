@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - simulate another process replacing a stale lease during the PID probe.
+// oxlint-disable effecttsgo/node-builtin-import -- simulate another process replacing a stale lease during the PID probe.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as NodeCrypto from "node:crypto";

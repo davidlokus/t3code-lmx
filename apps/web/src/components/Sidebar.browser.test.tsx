@@ -1359,7 +1359,7 @@ describe("sidebar thread card layout", () => {
 
 describe("sidebar thread group collapse", () => {
   // regression: #51884 toggling a group in Snoozed collapsed the same group in Active above it
-  it("collapses a group in Snoozed without collapsing it in Active", async () => {
+  it("expands a group in Snoozed without collapsing it in Active", async () => {
     using stack = new DisposableStack();
     // fork: thread group section outlines apply in status-mode sidebar grouping.
     setSidebarGrouping(stack, "status");
@@ -1423,8 +1423,9 @@ describe("sidebar thread group collapse", () => {
       screen.container.querySelector<HTMLButtonElement>(
         `button[data-sidebar-row="group:${section}:shared-group"]`,
       )!;
-    await userEvent.click(heading("snoozed"));
     await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(heading("snoozed"));
+    await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "true");
     expect(heading("active").getAttribute("aria-expanded")).toBe("true");
   });
 });

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Generate and verify isolated Ed25519 fixtures.
+// oxlint-disable effecttsgo/node-builtin-import -- Generate and verify isolated Ed25519 fixtures.
 import * as NodeCrypto from "node:crypto";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";

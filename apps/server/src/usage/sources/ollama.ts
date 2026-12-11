@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Ollama signs with an OpenSSH Ed25519 key and checks file generation via node:fs.
+// oxlint-disable effecttsgo/node-builtin-import -- Ollama signs with an OpenSSH Ed25519 key and checks file generation via node:fs.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

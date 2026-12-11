@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - stream pager tests write synthetic JSONL fixtures (including >512 KiB lines) to temp dirs.
+// oxlint-disable effecttsgo/node-builtin-import -- stream pager tests write synthetic JSONL fixtures (including >512 KiB lines) to temp dirs.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

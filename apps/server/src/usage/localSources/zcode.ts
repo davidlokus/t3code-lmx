@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - ZCode's external SQLite database is opened read-only.
+// oxlint-disable effecttsgo/node-builtin-import -- ZCode's external SQLite database is opened read-only.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";

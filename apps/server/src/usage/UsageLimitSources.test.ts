@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Generate ephemeral Ed25519 test fixtures at runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Generate ephemeral Ed25519 test fixtures at runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeSqlite from "node:sqlite";
 

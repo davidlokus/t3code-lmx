@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - integration tests populate realistic isolated AutoSwarm directories on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- integration tests populate realistic isolated AutoSwarm directories on disk.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

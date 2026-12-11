@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - lstat, realpath.native, and Windows EBUSY retries require node:fs/promises.
+// oxlint-disable effecttsgo/node-builtin-import -- lstat, realpath.native, and Windows EBUSY retries require node:fs/promises.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 

@@ -68,7 +68,7 @@ export function displayUsageLimitSourceTarget(source: {
 
 function randomSourceSuffix(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") {
-    // @effect-diagnostics-next-line cryptoRandomUUID:off -- Sync form submission allocates a collision-free ID outside Effect.
+    // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- Sync form submission allocates a collision-free ID outside Effect.
     return globalThis.crypto.randomUUID();
   }
   const bytes = new Uint8Array(16);

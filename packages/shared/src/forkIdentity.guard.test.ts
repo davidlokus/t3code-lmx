@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - loads .github/scripts/ci-changes.cjs directly to guard Fork CI scoping.
 import * as NodeModule from "node:module";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
