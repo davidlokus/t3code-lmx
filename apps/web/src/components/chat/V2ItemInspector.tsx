@@ -589,11 +589,15 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
             label={gt({ context: "tool call section heading" })`Files`}
             meta={
               showFileChangeCounts ? (
-                <span className="font-mono text-2xs tabular-nums normal-case">
-                  <span className="text-diff-addition">
+                <span
+                  role="group"
+                  aria-label={gt`${{ additions: item.additions ?? 0 }} additions, ${{ deletions: item.deletions ?? 0 }} deletions`}
+                  className="font-mono text-2xs tabular-nums normal-case"
+                >
+                  <span aria-hidden="true" className="text-diff-addition">
                     +{formatDiffCount(item.additions ?? 0)}
                   </span>{" "}
-                  <span className="text-diff-deletion">
+                  <span aria-hidden="true" className="text-diff-deletion">
                     -{formatDiffCount(item.deletions ?? 0)}
                   </span>
                 </span>

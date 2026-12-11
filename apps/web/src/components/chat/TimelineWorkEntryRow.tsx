@@ -55,8 +55,10 @@ import {
   XIcon,
   RotateCcwIcon,
 } from "lucide-react";
+import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { Button, InlineButton } from "../ui/button";
 import { Badge } from "~/components/ui/badge";
+import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { observeResize } from "../../lib/observeResize";
 import { useQuietThreadProjection, useThreadShell } from "../../state/entities";
 // fork:
@@ -996,16 +998,11 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
             </button>
           ) : null}
           {notifiedSubagentThreadId ? (
-            <InlineButton
-              aria-label={gt`Open subagent thread`}
-              onClick={(event) => {
-                event.stopPropagation();
-                ctx.onOpenThread(notifiedSubagentThreadId);
-              }}
+            <NotifiedSubagentOpenButton
+              threadId={notifiedSubagentThreadId}
+              onOpenThread={ctx.onOpenThread}
               onKeyDown={stopRowToggle}
-            >
-              <T>Open subagent</T>
-            </InlineButton>
+            />
           ) : null}
           {showFailedIndicator &&
           !showDestructiveRowStyle &&
@@ -1088,5 +1085,34 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         </WorkLogDetails>
       ) : null}
     </WorkLogRow>
+  );
+}
+function NotifiedSubagentOpenButton(props: {
+  readonly threadId: ThreadId;
+  readonly onOpenThread: (
+    threadId: ThreadId,
+    environmentId?: EnvironmentId,
+    intent?: SideThreadOpenIntent,
+  ) => void;
+  readonly onKeyDown: (event: KeyboardEvent) => void;
+}) {
+  const gt = useGT();
+  const trigger = useSideThreadTrigger();
+  const handlers = trigger((intent) => props.onOpenThread(props.threadId, undefined, intent));
+  return (
+    <InlineButton
+      aria-label={gt`Open subagent thread`}
+      {...handlers}
+      onClick={(event) => {
+        event.stopPropagation();
+        handlers.onClick?.(event);
+      }}
+      onKeyDown={(event) => {
+        props.onKeyDown(event);
+        handlers.onKeyDown?.(event);
+      }}
+    >
+      <T>Open subagent</T>
+    </InlineButton>
   );
 }
