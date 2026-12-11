@@ -4,6 +4,7 @@ import {
   officialAcpRegistryIconUrlForAgentId,
   resolveOfficialAcpRegistryIconUrl,
 } from "./AcpRegistryIcon";
+import { resolveBundledAcpRegistryIcon } from "../../fork/acpRegistryIcons";
 
 describe("ACP Registry icon cache", () => {
   const stored = new Map<string, Response>();
@@ -44,5 +45,18 @@ describe("ACP Registry icon cache", () => {
       "https://cdn.agentclientprotocol.com/registry/v1/latest/kilo.svg",
     );
     expect(officialAcpRegistryIconUrlForAgentId("../kilo")).toBeNull();
+  });
+
+  it("matches bundled official SVGs only for exact official CDN agent URLs", () => {
+    for (const agentId of ["cursor", "devin", "factory-droid", "grok-build", "kimi", "kimi-code"]) {
+      expect(resolveBundledAcpRegistryIcon(officialAcpRegistryIconUrlForAgentId(agentId))).not.toBe(
+        null,
+      );
+    }
+    expect(resolveBundledAcpRegistryIcon(officialAcpRegistryIconUrlForAgentId("kilo"))).toBeNull();
+    expect(
+      resolveBundledAcpRegistryIcon("https://cdn.agentclientprotocol.com/registry/icons/devin.png"),
+    ).toBeNull();
+    expect(resolveBundledAcpRegistryIcon(null)).toBeNull();
   });
 });

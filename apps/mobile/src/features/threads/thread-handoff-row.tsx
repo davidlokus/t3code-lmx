@@ -180,7 +180,8 @@ export function ThreadHandoffDivider(props: {
         rawConfig !== null && typeof rawConfig === "object"
           ? (rawConfig as Readonly<Record<string, unknown>>)
           : null;
-      const agentId = instanceConfig?.source === "local" ? undefined : instanceConfig?.agentId;
+      // fork: keep official ACP Registry agentId on local commands when configured.
+      const agentId = instanceConfig?.agentId;
       return {
         ...provider,
         driverKind: provider.driver,
