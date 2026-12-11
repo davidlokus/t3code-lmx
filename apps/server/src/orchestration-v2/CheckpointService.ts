@@ -1080,6 +1080,9 @@ export const layer: Layer.Layer<
               excludePaths: input.nested.get(scope.id),
               onBudgetInterrupt: (cwd) => interruptedCwds.add(cwd),
             }).pipe(
+              Effect.catchTags({
+                VcsUnsupportedOperationError: () => Effect.void,
+              }),
               Effect.catch((cause) =>
                 Effect.logWarning("orchestration V2 repository baseline capture failed", {
                   scopeId: scope.id,

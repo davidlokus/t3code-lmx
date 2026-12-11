@@ -5,6 +5,7 @@ import type {
   UsageLimitSourceKind,
   UsageLimitSourceRegion,
 } from "@t3tools/contracts";
+import { parseUrl } from "@t3tools/shared/url";
 import { T, useGT, Var } from "gt-react";
 import { useId, useState } from "react";
 
@@ -110,8 +111,7 @@ function AddUsageLimitSourceDialogInner({
   const hasFixedEndpoint = isOpenRouter || isCopilot || isOpenAiApi;
   const hasUrlInput = isCliproxy || isHttp || isOmp || isOllama;
   const hasSecret = !isOmp && !isOllama;
-  const endpoint = URL.parse(trimmedUrl);
-
+  const endpoint = parseUrl(trimmedUrl);
   const canSave =
     isSelectedKindSupported &&
     (isOmp || isOllama
