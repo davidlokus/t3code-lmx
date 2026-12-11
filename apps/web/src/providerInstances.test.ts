@@ -7,6 +7,7 @@ import {
   isProviderInstancePickerReady,
   resolveDefaultProviderModelSelection,
   resolveSelectableProviderInstance,
+  shouldShowInstanceBadge,
 } from "./providerInstances";
 
 function provider(input: {
@@ -144,6 +145,68 @@ describe("applyProviderInstanceSettings", () => {
     );
 
     expect(entry?.enabled).toBe(false);
+  });
+
+  it("keeps official ACP Registry icon and agentId on local commands and clears them when unset", () => {
+    const devinId = ProviderInstanceId.make("acpRegistry_devin");
+    const droidId = ProviderInstanceId.make("droid");
+    const customId = ProviderInstanceId.make("custom_local");
+    const entries = deriveProviderInstanceEntries([
+      provider({ provider: ProviderDriverKind.make("acpRegistry"), instanceId: devinId }),
+      provider({ provider: ProviderDriverKind.make("acpRegistry"), instanceId: droidId }),
+      {
+        ...provider({ provider: ProviderDriverKind.make("acpRegistry"), instanceId: customId }),
+        iconUrl: "https://cdn.agentclientprotocol.com/registry/v1/latest/stale.svg",
+      },
+    ]);
+
+    const branded = applyProviderInstanceSettings(
+      entries,
+      {
+        providerInstances: {
+          [devinId]: {
+            driver: ProviderDriverKind.make("acpRegistry"),
+            enabled: true,
+            config: {
+              source: "local",
+              agentId: "devin",
+              registryIconUrl: "https://cdn.agentclientprotocol.com/registry/v1/latest/devin.svg",
+              commandPath: "/usr/local/bin/devin",
+            },
+          },
+          [droidId]: {
+            driver: ProviderDriverKind.make("acpRegistry"),
+            enabled: true,
+            config: {
+              source: "local",
+              agentId: "factory-droid",
+              commandPath: "/usr/local/bin/droid",
+            },
+          },
+          [customId]: {
+            driver: ProviderDriverKind.make("acpRegistry"),
+            enabled: true,
+            config: {
+              source: "local",
+              commandPath: "/usr/local/bin/custom-acp",
+            },
+          },
+        },
+        projectSettingsOverrides: {},
+      },
+      null,
+    );
+
+    expect(branded[0]?.acpRegistryAgentId).toBe("devin");
+    expect(branded[0]?.acpRegistryIconUrl).toBe(
+      "https://cdn.agentclientprotocol.com/registry/v1/latest/devin.svg",
+    );
+    expect(branded[1]?.acpRegistryAgentId).toBe("factory-droid");
+    expect(branded[1]?.acpRegistryIconUrl).toBeUndefined();
+    expect(branded[2]?.acpRegistryAgentId).toBeUndefined();
+    expect(branded[2]?.acpRegistryIconUrl).toBeUndefined();
+    expect(shouldShowInstanceBadge(branded[0]!, branded)).toBe(false);
+    expect(shouldShowInstanceBadge(branded[1]!, branded)).toBe(false);
   });
 });
 

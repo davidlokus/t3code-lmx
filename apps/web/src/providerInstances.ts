@@ -170,19 +170,20 @@ function applyProviderInstanceBranding(
     explicitInstance.config !== null && typeof explicitInstance.config === "object"
       ? (explicitInstance.config as Readonly<Record<string, unknown>>)
       : null;
-  if (config?.source === "local") {
+  // fork: keep official ACP Registry icon/agent branding on local commands when configured.
+  const agentId =
+    typeof config?.agentId === "string" ? config.agentId.trim() || undefined : undefined;
+  const iconUrl =
+    typeof config?.registryIconUrl === "string"
+      ? config.registryIconUrl.trim() || undefined
+      : undefined;
+  if (config?.source === "local" && agentId === undefined && iconUrl === undefined) {
     return { ...entry, acpRegistryAgentId: undefined, acpRegistryIconUrl: undefined };
   }
-  const agentId = config?.agentId;
-  const iconUrl = config?.registryIconUrl;
   return {
     ...entry,
-    ...(typeof agentId === "string" && agentId.trim()
-      ? { acpRegistryAgentId: agentId.trim() }
-      : {}),
-    ...(typeof iconUrl === "string" && iconUrl.trim()
-      ? { acpRegistryIconUrl: iconUrl.trim() }
-      : {}),
+    ...(agentId ? { acpRegistryAgentId: agentId } : {}),
+    ...(iconUrl ? { acpRegistryIconUrl: iconUrl } : {}),
   };
 }
 

@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 
 import { cn } from "../../lib/utils";
+import { BundledAcpRegistryIcon, resolveBundledAcpRegistryIcon } from "../../fork/acpRegistryIcons";
 import { ACPRegistryIcon } from "../Icons";
 
 const ACP_REGISTRY_ICON_CACHE = "t3-acp-registry-icons-v1";
@@ -105,8 +106,45 @@ export function AcpRegistryAgentIcon({
   readonly className?: string;
   readonly fallbackClassName?: string;
 }) {
-  const colorFilterId = useId();
   const iconUrl = resolveOfficialAcpRegistryIconUrl(icon);
+  // fork: prefer bundled official monochrome marks to avoid CDN CORS misses and offline fallback.
+  const bundledIcon = resolveBundledAcpRegistryIcon(iconUrl);
+  if (bundledIcon !== null) {
+    return (
+      <span
+        aria-hidden
+        className={cn(
+          "relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground",
+          className,
+        )}
+      >
+        <BundledAcpRegistryIcon
+          icon={bundledIcon}
+          className={cn("size-4", fallbackClassName)}
+          data-slot="acp-icon-bundled"
+        />
+      </span>
+    );
+  }
+  return (
+    <RemoteAcpRegistryAgentIcon
+      iconUrl={iconUrl}
+      className={className}
+      fallbackClassName={fallbackClassName}
+    />
+  );
+}
+
+function RemoteAcpRegistryAgentIcon({
+  iconUrl,
+  className,
+  fallbackClassName,
+}: {
+  readonly iconUrl: string | null;
+  readonly className?: string | undefined;
+  readonly fallbackClassName?: string | undefined;
+}) {
+  const colorFilterId = useId();
   // Render only after the load pipeline resolves, so the fallback icon does
   // not flash a broken image.
   const source = AsyncResult.getOrElse(

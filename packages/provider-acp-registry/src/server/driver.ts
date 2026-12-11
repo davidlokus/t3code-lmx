@@ -284,11 +284,10 @@ function baseSnapshot(
     readonly probeError?: AcpRegistryOperationError;
   },
 ): ServerProvider {
+  // fork: keep official ACP Registry icon URLs on local commands that declare a registry agentId.
   const iconUrl =
-    input.settings.source === "local"
-      ? null
-      : (resolveOfficialAcpRegistryIconUrl(input.probe?.probe.icon) ??
-        officialAcpRegistryIconUrlForAgentId(input.settings.agentId));
+    resolveOfficialAcpRegistryIconUrl(input.probe?.probe.icon) ??
+    officialAcpRegistryIconUrlForAgentId(input.settings.agentId);
   return {
     instanceId: input.instanceId,
     driver: DRIVER_KIND,

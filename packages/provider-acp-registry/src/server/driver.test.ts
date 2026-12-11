@@ -452,6 +452,43 @@ describe("acpRegistrySnapshotReadiness", () => {
     },
   );
 
+  it("keeps the official registry iconUrl for local commands with an agentId and omits it without one", () => {
+    const withAgentId = buildCheckedAcpRegistrySnapshot({
+      ...identity,
+      settings: decodeSettings({
+        source: "local",
+        agentId: "factory-droid",
+        commandPath: "/usr/local/bin/droid",
+      }),
+      checkedAt: "2026-08-13T10:00:00.000Z",
+      inspection: {
+        status: "ready",
+        agentId: "factory-droid",
+        version: null,
+        distribution: "local",
+      },
+    });
+    const withoutAgentId = buildCheckedAcpRegistrySnapshot({
+      ...identity,
+      settings: decodeSettings({
+        source: "local",
+        commandPath: "/usr/local/bin/custom-acp",
+      }),
+      checkedAt: "2026-08-13T10:00:00.000Z",
+      inspection: {
+        status: "ready",
+        agentId: "local:acpRegistry_test",
+        version: null,
+        distribution: "local",
+      },
+    });
+
+    expect(withAgentId.iconUrl).toBe(
+      "https://cdn.agentclientprotocol.com/registry/v1/latest/factory-droid.svg",
+    );
+    expect(withoutAgentId.iconUrl).toBeUndefined();
+  });
+
   it("keeps a richer probed catalog when a live session reports one provisional model", () => {
     const provider = providerWithModels(
       [

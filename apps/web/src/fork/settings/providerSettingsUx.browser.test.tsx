@@ -396,4 +396,60 @@ describe("provider instance cleanup", () => {
       { operation: "remove", instanceId: trialId },
     ]);
   });
+
+  it("renders bundled official icons for local ACP providers with an agentId and falls back without one", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      await page.viewport(1280, 900);
+      const acpDriver = ProviderDriverKind.make("acpRegistry");
+      const localEntries = [
+        ["acpRegistry_grok_build", "Grok Build", "grok-build"],
+        ["acpRegistry_kimi_cli", "Kimi CLI", "kimi"],
+        ["cursor_cli", "Cursor CLI", "cursor"],
+        ["droid", "Factory Droid", "factory-droid"],
+        ["acpRegistry_devin", "Devin", "devin"],
+        ["acpRegistry_kimi_code", "Kimi Code", "kimi-code"],
+      ] as const;
+      state.settings = {
+        ...DEFAULT_UNIFIED_SETTINGS,
+        providerInstances: {
+          ...Object.fromEntries(
+            localEntries.map(([id, displayName, agentId]) => [
+              ProviderInstanceId.make(id),
+              {
+                driver: acpDriver,
+                enabled: true,
+                displayName,
+                config: {
+                  source: "local",
+                  agentId,
+                  registryIconUrl: `https://cdn.agentclientprotocol.com/registry/v1/latest/${agentId}.svg`,
+                  commandPath: `/usr/local/bin/${agentId}`,
+                },
+              },
+            ]),
+          ),
+          [ProviderInstanceId.make("custom_local_acp")]: {
+            driver: acpDriver,
+            enabled: true,
+            displayName: "Custom Local ACP",
+            config: {
+              source: "local",
+              commandPath: "/usr/local/bin/custom-acp",
+            },
+          },
+        },
+      };
+      await act(async () => appAtomRegistry.set(state.providers, []));
+
+      await using screen = await render(panel(ProviderInstanceId.make("acpRegistry_grok_build")));
+
+      // 6 sidebar rows + 1 selected editor header = 7 bundled official icons; 1 custom row fallback.
+      expect(screen.container.querySelectorAll('[data-slot="acp-icon-bundled"]')).toHaveLength(7);
+      expect(screen.container.querySelectorAll('[data-slot="acp-icon-fallback"]')).toHaveLength(1);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

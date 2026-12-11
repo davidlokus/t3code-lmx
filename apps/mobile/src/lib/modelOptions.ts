@@ -435,11 +435,8 @@ function computeModelOptions(
     const configValue = config?.settings?.providerInstances[instanceId]?.config;
     if (configValue === null || typeof configValue !== "object") return undefined;
     const agentId = "agentId" in configValue ? configValue.agentId : undefined;
-    return "source" in configValue && configValue.source === "local"
-      ? undefined
-      : typeof agentId === "string"
-        ? agentId.trim() || undefined
-        : undefined;
+    // fork: keep official ACP Registry agentId on local commands when configured.
+    return typeof agentId === "string" ? agentId.trim() || undefined : undefined;
   };
   const badgeEntries = (config?.providers ?? []).map((provider) => ({
     driverKind: provider.driver,
