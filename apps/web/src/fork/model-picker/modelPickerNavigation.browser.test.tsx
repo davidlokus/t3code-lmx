@@ -673,7 +673,15 @@ it("spells out same-name Pi and OpenCode routes on a narrow screen and commits t
     .not.toBeInTheDocument();
   await textOf(page.getByRole("option", { name: /Unique/ }), "OpenRouter");
   await searchBox().click();
-  await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+  // Anchor on the first option before stepping so Combobox autoHighlight timing cannot shift the target.
+  const highlighted = () =>
+    document.querySelector<HTMLElement>('[role="option"][data-highlighted]')?.textContent ?? "";
+  await userEvent.keyboard("{Home}");
+  await vi.waitFor(() => expect(highlighted()).toContain("openrouter/anthropic/claude-x"));
+  await vi.waitFor(() => expect(highlighted()).not.toContain("openrouter/anthropic/claude-x-beta"));
+  await userEvent.keyboard("{ArrowDown}");
+  await vi.waitFor(() => expect(highlighted()).toContain("openrouter/anthropic/claude-x-beta"));
+  await userEvent.keyboard("{Enter}");
   expect(onSelect).toHaveBeenLastCalledWith(
     ProviderInstanceId.make("opencode"),
     "openrouter/anthropic/claude-x-beta",
