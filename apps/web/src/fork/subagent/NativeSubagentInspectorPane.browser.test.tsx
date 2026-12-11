@@ -145,7 +145,7 @@ it("updates an open inspector from live progress to a copyable report with works
   await inspector.getByRole("button", { name: "Copy output" }).click();
   await expect.element(inspector.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(clipboard).toHaveBeenCalledExactlyOnceWith(result);
-  await inspector.getByRole("link", { name: /runtime\.ts/ }).click();
+  await inspector.getByRole("link", { name: "runtime source" }).click();
   await vi.waitFor(() => {
     expect(
       selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, ref),

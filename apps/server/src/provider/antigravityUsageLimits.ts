@@ -72,6 +72,9 @@ const UsageOutput = Schema.Struct({
 const decodeUsageOutput = Schema.decodeUnknownOption(Schema.fromJsonString(UsageOutput));
 const decodeGroup = Schema.decodeUnknownOption(UsageGroup);
 const decodeBucket = Schema.decodeUnknownOption(UsageBucket);
+const decodeTokenEmail = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ id_token_email: Schema.optional(Schema.String) })),
+);
 
 // The interactive `agy usage` text when the account is signed out (exit 1, empty stdout).
 const SIGN_IN_REQUIRED = /please sign in|not signed in|sign in to view/i;
@@ -288,6 +291,17 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         ),
       ),
     ),
+    // Only the address is decoded, so the same account merges across machines and instances.
+    accountEmail:
+      input.authMethod === "oauth-personal" || input.authMethod === "oauth-business"
+        ? fs.readFileString(tokenPath).pipe(
+            Effect.map(
+              (text) =>
+                Option.getOrUndefined(decodeTokenEmail(text))?.id_token_email?.trim() || undefined,
+            ),
+            Effect.orElseSucceed(() => undefined),
+          )
+        : Effect.undefined,
     // Sign-out removes the copied credential with the instance's own.
     clear: fs.remove(usageTokenPath, { force: true }).pipe(Effect.ignore),
   };

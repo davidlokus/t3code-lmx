@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - cross-platform zero-sidecar liveness probes need node:fs/promises and node:child_process.
+// oxlint-disable effecttsgo/node-builtin-import -- cross-platform zero-sidecar liveness probes need node:fs/promises and node:child_process.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

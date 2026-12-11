@@ -438,7 +438,12 @@ function SidebarThreadTooltip({
                 className="size-3 shrink-0"
               />
             ) : null}
-            <div className="min-w-0 truncate text-foreground/75">{projectDisplayName}</div>
+            <div
+              className="min-w-0 truncate text-foreground/75"
+              dir={textDirection(projectDisplayName)}
+            >
+              {projectDisplayName}
+            </div>
           </div>
         ) : null}
         {environmentLabel ? (
@@ -733,10 +738,8 @@ type SidebarThreadRowProps = {
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
-  // "outline" is a row under a thread group. Its layout holds only what differs in the group.
+  // "outline" is a row under a thread group.
   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
-  /** Outline rows: the group names its model when members use different ones. */
-  showsModelName?: boolean | undefined;
   /** Outline rows: the last row ends the group's connector line. */
   lastInGroup?: boolean | undefined;
   /** The heading of this row's group is being dragged, and the row moves with it. */
@@ -1357,6 +1360,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Closing here, not just masking, keeps the menu from reopening when the button returns.
   if (snoozeMenuOpenRaw && !showSnoozeButton) setSnoozeMenuOpen(false);
   const snoozeMenuOpen = snoozeMenuOpenRaw && showSnoozeButton;
+  const hasStatusSlotControls =
+    props.settlementSupported ||
+    showSnoozeButton ||
+    hasUnsentDraft ||
+    quickActions.showPin ||
+    quickActions.showArchive;
   const jumpHintLabel = snoozeMenuOpen ? null : props.jumpLabel;
   const handlePrClick = (event: ReactMouseEvent<HTMLElement>, targetUrl?: string) => {
     const url = targetUrl ?? pr?.url ?? currentLinkedPr?.url;
@@ -1457,7 +1466,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       onCommit={() => onCommitRename(threadRef, renamingTitle)}
       onCancel={onCancelRename}
       // Card lines clip their overflow, so only padded slim and folder rows can let the frame bleed.
-      className={variant === "card" ? undefined : "-mx-1"}
+      // Stretched, so a spacer on the title's line cannot take half the field.
+      className={cn(
+        sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, true),
+        variant !== "card" && "-mx-1",
+      )}
     />
   ) : (
     <span
@@ -1838,7 +1851,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </span>
         );
       case "spacer":
-        return <span className={sidebarRowItemFlexClassName(token, titleStretches)} />;
+        return (
+          <span
+            className={cn(
+              sidebarRowItemFlexClassName(token, titleStretches),
+              // An empty spacer still adds a gap, which would cut a truncated title short.
+              variant === "card" && "-ml-1.5",
+            )}
+          />
+        );
       case "time":
         return (
           // Inline, the status shrinks last rather than spilling, and its icon matches the line's text.
@@ -1885,6 +1906,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const inFolderVariant = variant !== "card" && variant !== "slim";
   // Folder and outline rows sit under a heading and draw the title themselves: the title's line
   // keeps its other items, and every other line joins one line under it.
+  // An outline row ends the line under its title with its pull request and provider icon.
+  const endsOutline = (token: SidebarRowToken) =>
+    variant === "outline" && (token.id === "pullRequest" || token.id === "agents");
   const withoutFolderItems = (tokens: ReadonlyArray<SidebarRowToken>) =>
     tokens.filter(
       // Folder rows show the time in their own slot.
@@ -1892,7 +1916,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         token.id !== "projectIcon" &&
         token.id !== "projectName" &&
         token.id !== "title" &&
-        token.id !== "time",
+        token.id !== "time" &&
+        !endsOutline(token),
     );
   const resolvedLines = resolveSidebarRowLines(
     inFolderVariant
@@ -1903,12 +1928,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             bottom: withoutStraySpacers(
               (["top", "middle", "bottom"] as const)
                 .filter((line) => line !== titleLine)
-                .flatMap((line) => withoutFolderItems(rowLayout[line])),
+                .flatMap((line) => withoutFolderItems(rowLayout[line]))
+                .concat(
+                  (["pullRequest", "agents"] as const).flatMap((id) =>
+                    [...rowLayout.top, ...rowLayout.middle, ...rowLayout.bottom].filter(
+                      (token) => endsOutline(token) && token.id === id,
+                    ),
+                  ),
+                ),
             ),
           },
           titleLine: "middle",
-          // The merged line keeps whenever any of the card's lines is kept.
-          keepLines: rowLayout.keepLines.length > 0 ? ["bottom"] : [],
+          // The merged line keeps whenever any of the card's lines is kept. Outline rows always keep
+          // it, so the provider icon stays under the title.
+          keepLines: rowLayout.keepLines.length > 0 || variant === "outline" ? ["bottom"] : [],
           hasContent: (token) => nodeFor(token) !== null,
         }
       : {
@@ -1957,8 +1990,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     titleLine,
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
-
-  const shows = (id: SidebarRowToken["id"]) => !rowLayout.hidden.some((token) => token.id === id);
 
   if (variant !== "card") {
     const outline = variant === "outline";
@@ -2071,7 +2102,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <SidebarStatusLane kind={statusLaneKind} threadId={thread.id} className="h-5" />
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex h-5 min-w-0 items-center gap-1.5">
-                  {outline && shows("projectIcon") ? projectFavicon : null}
+                  {outline ? projectFavicon : null}
                   {title}
                   {outline ? (
                     <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
@@ -2426,32 +2457,30 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <span
                 className={cn(
                   "group/sidebar-status-slot relative ml-auto flex h-5 shrink-0 items-stretch justify-end text-xs",
-                  statusInSlot && "min-w-8",
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                 )}
               >
                 <span
                   className={cn(
-                    (isWokeSignal || rightSignal.kind === "loud-pill") && !pendingSync
-                      ? "pointer-events-auto"
-                      : cn(
-                          "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
-                          // The open menu takes the row's hover, so it holds the label where hover
-                          // put it. A Woke label stays in the layout, or the buttons slide from
-                          // under the pointer.
-                          snoozeMenuOpen && "absolute right-0 opacity-0",
-                        ),
+                    // With no controls to swap in, the label stays put and hover cannot reflow the title.
+                    !hasStatusSlotControls
+                      ? undefined
+                      : (isWokeSignal || rightSignal.kind === "loud-pill") && !pendingSync
+                        ? "pointer-events-auto"
+                        : cn(
+                            "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
+                            // The open menu takes the row's hover, so it holds the label where hover
+                            // put it. A Woke label stays in the layout, or the buttons slide from
+                            // under the pointer.
+                            snoozeMenuOpen && "absolute right-0 opacity-0",
+                          ),
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
                   )}
                 >
                   {statusInSlot ? statusNode : null}
                 </span>
-                {props.settlementSupported ||
-                showSnoozeButton ||
-                hasUnsentDraft ||
-                quickActions.showPin ||
-                quickActions.showArchive ? (
+                {hasStatusSlotControls ? (
                   <span
                     className={cn(
                       // Mouse clicks leave Settle focused; focus-within would pin controls over

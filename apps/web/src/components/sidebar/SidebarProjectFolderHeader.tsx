@@ -7,6 +7,7 @@ import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo } from "react";
 
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { ProjectHeaderHostContext } from "../../fork/sidebar/sidebarPresentation.logic";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
@@ -107,6 +108,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             "min-w-0 truncate text-sm font-semibold text-sidebar-foreground/85",
             !commonBranch && "flex-1",
           )}
+          dir={textDirection(group.displayName)}
         >
           {group.displayName}
         </span>

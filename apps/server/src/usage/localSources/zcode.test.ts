@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - tests seed isolated SQLite usage stores.
+// oxlint-disable effecttsgo/node-builtin-import -- tests seed isolated SQLite usage stores.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

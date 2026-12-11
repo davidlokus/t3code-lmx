@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- node:sqlite and lstat read the native session files read-only.
+// oxlint-disable effecttsgo/node-builtin-import -- node:sqlite and lstat read the native session files read-only.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeSqlite from "node:sqlite";
 

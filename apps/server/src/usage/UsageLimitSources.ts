@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - canonical OMP cache paths are checked during atomic publication.
+// oxlint-disable effecttsgo/node-builtin-import -- canonical OMP cache paths are checked during atomic publication.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
@@ -977,6 +977,7 @@ export const make = Effect.gen(function* () {
     input: UsageLimitSourceConsumeResetCreditInput,
   ) {
     const settings = yield* settingsService.getSettings.pipe(
+      // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients show only this detail
       Effect.mapError(() => new UsageLimitSourceError({ detail: "Could not read hub settings." })),
     );
     const config = settings.usageLimitSources[input.sourceId];

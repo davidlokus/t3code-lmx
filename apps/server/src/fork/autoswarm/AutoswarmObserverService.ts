@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - directory watch notifications and read-only lstat checks use node:fs.
+// oxlint-disable effecttsgo/node-builtin-import -- directory watch notifications and read-only lstat checks use node:fs.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

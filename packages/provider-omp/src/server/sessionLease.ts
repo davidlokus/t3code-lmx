@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - leases need exclusive open and descriptor identity.
+// oxlint-disable effecttsgo/node-builtin-import -- leases need exclusive open and descriptor identity.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";

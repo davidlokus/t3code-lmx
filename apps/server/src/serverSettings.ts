@@ -680,6 +680,7 @@ function decodeSettingsFile(
           sidebarAutoSettleOnMerge: false,
           // fork: Keep opt-in AutoSwarm observer disabled on settings corruption recovery.
           autoswarmObserver: { enabled: false, homePath: "" },
+          promptSuggestionsEnabled: false,
         };
   return { settings, legacy: Exit.isSuccess(legacy) ? legacy.value : undefined, failure };
 }

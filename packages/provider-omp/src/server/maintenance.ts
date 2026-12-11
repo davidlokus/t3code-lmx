@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Normalize CLI output before matching version lines.
 import * as NodeUtil from "node:util";
 import {
   homebrewOwnershipFromCommandPath,

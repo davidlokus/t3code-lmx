@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - tests seed isolated config snapshots and cache files.
+// oxlint-disable effecttsgo/node-builtin-import -- tests seed isolated config snapshots and cache files.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

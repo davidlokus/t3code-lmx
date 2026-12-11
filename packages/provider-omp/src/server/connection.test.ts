@@ -1,4 +1,3 @@
-// @effect-diagnostics globalFetch:off - The MCP client under test uses the global fetch, so the test stubs it.
 import { assert, describe, it, vi } from "@effect/vitest";
 import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import type { McpProviderSessionConfig } from "@t3tools/provider-core/server/mcpSession";

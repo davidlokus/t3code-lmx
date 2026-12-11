@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - UTF-8 byte-offset backward paging requires node:fs/promises FileHandle.read.
+// oxlint-disable effecttsgo/node-builtin-import -- UTF-8 byte-offset backward paging requires node:fs/promises FileHandle.read.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 

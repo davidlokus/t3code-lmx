@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Kimi's event store is external and read-only.
+// oxlint-disable effecttsgo/node-builtin-import -- Kimi's event store is external and read-only.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import { NonNegativeInt, TrimmedNonEmptyString } from "@t3tools/contracts";
