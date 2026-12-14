@@ -18,6 +18,7 @@ import { SideThreadsOpenContext } from "../../hooks/useSideThreadTrigger";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
 import { environmentThreadDetails } from "../../state/threads";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
+import { TimelineRowCtx } from "./timelineRowContext";
 import { V2LifecycleRow } from "./V2LifecycleRow";
 
 function turnItem(agent: OrchestrationV2Subagent, ordinal: number): OrchestrationV2TurnItem {
@@ -127,17 +128,19 @@ it("opens native subagents in the scoped panel without replacing child thread na
   useRightPanelStore.setState({ byThreadKey: {} });
   const onOpenThread = vi.fn();
   const rows = (canOpen: boolean) => (
-    <SideThreadsOpenContext value={canOpen}>
-      {agents.map((agent, index) => (
-        <V2LifecycleRow
-          key={agent.id}
-          item={turnItem(agent, index)}
-          environmentId={environmentId}
-          runs={[]}
-          onOpenThread={onOpenThread}
-        />
-      ))}
-    </SideThreadsOpenContext>
+    <TimelineRowCtx value={{} as never}>
+      <SideThreadsOpenContext value={canOpen}>
+        {agents.map((agent, index) => (
+          <V2LifecycleRow
+            key={agent.id}
+            item={turnItem(agent, index)}
+            environmentId={environmentId}
+            runs={[]}
+            onOpenThread={onOpenThread}
+          />
+        ))}
+      </SideThreadsOpenContext>
+    </TimelineRowCtx>
   );
   await using screen = await render(rows(true));
 

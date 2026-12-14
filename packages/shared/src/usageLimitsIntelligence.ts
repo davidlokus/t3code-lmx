@@ -594,7 +594,12 @@ function collectAccountInputs(
         sourceLabel: null,
         redeem: provider.usageLimits.unavailable
           ? null
-          : { environmentId, input: { instanceId: provider.instanceId } },
+          : {
+              environmentId,
+              label,
+              identity: key,
+              input: { instanceId: provider.instanceId },
+            },
         limits: provider.usageLimits,
       });
     }
@@ -639,7 +644,12 @@ function collectAccountInputs(
           sourceLabel,
           redeem:
             source.kind === "cliproxy" && creditId && !account.usageLimits.unavailable
-              ? { environmentId, input: { sourceId: source.id, accountId: account.id, creditId } }
+              ? {
+                  environmentId,
+                  label: sourceLabel,
+                  identity: key,
+                  input: { sourceId: source.id, accountId: account.id, creditId },
+                }
               : null,
           limits: account.usageLimits,
         });

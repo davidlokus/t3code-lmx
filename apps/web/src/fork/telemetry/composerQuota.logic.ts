@@ -229,6 +229,7 @@ function singleGroup(
   model: string | null,
   nowMs: number,
 ): readonly ComposerQuotaGroup[] {
+  if (limits.kind === "stale") return [];
   const rows =
     limits.kind === "pool"
       ? limits.windows.map((window) => poolRow(window, nowMs))

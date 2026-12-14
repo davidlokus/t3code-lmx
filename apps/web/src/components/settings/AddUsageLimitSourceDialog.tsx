@@ -407,6 +407,7 @@ function AddUsageLimitSourceDialogInner({
               </Label>
               <Input
                 id="usage-source-label"
+                dir="auto"
                 placeholder={labelPlaceholder}
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}

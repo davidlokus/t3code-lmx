@@ -21,7 +21,8 @@ import {
 import { useState } from "react";
 
 import ChatMarkdown from "~/components/ChatMarkdown";
-import { EnvironmentSubagentAvatar, SubagentElapsed } from "~/components/chat/V2LifecycleRow";
+import { AgentElapsed as SubagentElapsed } from "~/components/chat/AgentElapsed";
+import { EnvironmentSubagentAvatar } from "~/components/chat/V2LifecycleRow";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";

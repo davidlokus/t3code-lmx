@@ -1,5 +1,6 @@
 // Drives the Pi adapter through omp's dialect against frames recorded from `omp --mode rpc` 18.20.2.
 import { assert, describe, it } from "@effect/vitest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   NodeId,
@@ -46,6 +47,7 @@ import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import type { OmpSettings } from "../settings.ts";
 import { OmpAdapterV2Driver } from "./adapter.ts";
 import { OMP_PROVIDER } from "./dialect.ts";
+import { OmpDriver } from "./driver.ts";
 import { type FakeOmp, makeFakeOmp } from "./fakeOmp.testkit.ts";
 import { makeOmpTextGeneration } from "./textGeneration.ts";
 
@@ -54,7 +56,7 @@ const layerTest = Layer.mergeAll(
   IdAllocator.layer,
   McpProviderSessions.layer,
   TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
-);
+).pipe(Layer.provideMerge(NodeCrypto.layerSecureRandom));
 
 const INSTANCE_ID = ProviderInstanceId.make("omp");
 const THREAD_ID = ThreadId.make("thread-omp-test");
@@ -102,7 +104,7 @@ const openRuntime = Effect.fnUntraced(function* (
       { name: "OPENAI_API_KEY", value: "instance-test-key", sensitive: true },
       { name: "PI_CODING_AGENT_DIR", value: "/fake/isolated", sensitive: false },
     ],
-    config: { ...OmpAdapterV2Driver.defaultConfig(), launchArgs: "--no-lsp", ...options.config },
+    config: { ...OmpDriver.defaultConfig(), launchArgs: "--no-lsp", ...options.config },
     onCommands,
   }).pipe(
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -428,7 +430,7 @@ describe("OmpAdapterV2", () => {
               displayName: undefined,
               enabled: true,
               environment: [],
-              config: { ...OmpAdapterV2Driver.defaultConfig(), launchArgs: "--no-lsp" },
+              config: { ...OmpDriver.defaultConfig(), launchArgs: "--no-lsp" },
               onCommands: (_cwd, catalog) => Queue.offer(observed, catalog).pipe(Effect.asVoid),
             }).pipe(
               Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -558,7 +560,7 @@ describe("OmpAdapterV2", () => {
         get_last_assistant_text: { text: JSON.stringify(reply) },
       });
       const generation = yield* makeOmpTextGeneration(
-        { ...OmpAdapterV2Driver.defaultConfig(), agentDir },
+        { ...OmpDriver.defaultConfig(), agentDir },
         { HOME: agentDir },
       ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ephemeral.spawner));
       yield* ephemeral

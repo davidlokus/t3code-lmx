@@ -10,8 +10,8 @@ import { CLAUDE_SYNTHETIC_MODEL } from "../provider/Drivers/claudeUsage.ts";
 import { mergeUsageCopies } from "./usageAggregation.ts";
 import { GUARD_LENGTH, type TranscriptParsePosition } from "./usageTranscriptReader.ts";
 
-// fork: bump to v19 to unify upstream v18 modelCalls (slot 14) with fork cwdIndex (slot 15) without misreading existing fork v18 caches.
-const USAGE_SCAN_CACHE_VERSION = 19 as const;
+// fork: bump to v20 so upstream v19 (Claude thinking tokens without cwd) never collides with fork v19 (modelCalls + cwd).
+const USAGE_SCAN_CACHE_VERSION = 20 as const;
 const SPEED_COMPATIBLE_SINCE_VERSION = 4;
 
 /**
@@ -19,8 +19,9 @@ const SPEED_COMPATIBLE_SINCE_VERSION = 4;
  * replace it, dropping saved usage for deleted transcripts. Separate files keep
  * the newer one; older files are removed once it is saved.
  */
-export const SCAN_CACHE_FILE_NAME = "usage-scan-cache-v19.json";
+export const SCAN_CACHE_FILE_NAME = "usage-scan-cache-v20.json";
 export const LEGACY_SCAN_CACHE_FILE_NAMES = [
+  "usage-scan-cache-v19.json",
   "usage-scan-cache-v18.json",
   "usage-scan-cache-v17.json",
   "usage-scan-cache-v16.json",
@@ -404,12 +405,12 @@ export function decodeScanCache(
       continue;
     }
     // Keep history for deleted rollouts, but re-parse incompatible reducer state:
-    // v13 1h cache writes, v14 Codex ledgers, v15 rewound Codex counters,
-    // v17 time-keyed Grok turns, v18 fork cwd/titles + upstream Grok modelCalls,
-    // v19 unified modelCalls + cwd layout.
+    // v13–v17 format/ledger changes, v18 fork cwd vs upstream Grok modelCalls,
+    // v19 fork cwd+modelCalls vs upstream Claude thinking tokens, v20 unified.
     const legacy =
-      ((version < 18 || (version === 18 && cwds === undefined)) &&
-        (entry.p === "claude" || entry.p === "codex" || entry.p === "omp" || entry.p === "pi")) ||
+      (entry.p === "claude" && version < 20) ||
+      ((version < 18 || (version <= 19 && cwds === undefined)) &&
+        (entry.p === "codex" || entry.p === "omp" || entry.p === "pi")) ||
       (entry.p === "grok" && (version < 18 || isLegacyForkV18)) ||
       (format.state !== undefined && version < 6);
     // A corrupt state disqualifies the entry: resuming with it would attach
