@@ -7,7 +7,7 @@ import * as Path from "effect/Path";
 import { assert, describe, it } from "@effect/vitest";
 
 import type { OmpSettings } from "../settings.ts";
-import { OmpAdapterV2Driver } from "./adapter.ts";
+import { OmpDriver } from "./driver.ts";
 import { ompUsageReader } from "./usage.ts";
 
 const { format: ompUsageFormat } = ompUsageReader;
@@ -169,7 +169,7 @@ describe("ompUsageReader directories", () => {
   ) =>
     ompUsageReader.directories({
       instanceId: ProviderInstanceId.make("omp"),
-      config: { ...OmpAdapterV2Driver.defaultConfig(), ...config },
+      config: { ...OmpDriver.defaultConfig(), ...config },
       environment: { HOME: "/home/tester", ...environment },
       configured,
     });

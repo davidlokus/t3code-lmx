@@ -1,4 +1,5 @@
 import { pipe } from "effect/Function";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ProviderReplayEntry, ProviderReplayTranscript } from "@t3tools/contracts";
 import * as Console from "effect/Console";
@@ -20,8 +21,8 @@ import {
   PI_RPC_REPLAY_PROTOCOL,
 } from "../src/orchestration-v2/Adapters/PiAdapterV2.testkit.ts";
 import * as PiAdapterV2Testkit from "../src/orchestration-v2/Adapters/PiAdapterV2.testkit.ts";
-import { PiAdapterV2Driver } from "@t3tools/provider-pi/server";
-import { OmpAdapterV2Driver } from "@t3tools/provider-omp/server"; // fork:
+import { PiAdapterV2Driver, PiDriver } from "@t3tools/provider-pi/server";
+import { OmpAdapterV2Driver, OmpDriver } from "@t3tools/provider-omp/server"; // fork:
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
@@ -53,10 +54,11 @@ function readArgValue(name: string): string | undefined {
 const driverArg = readArgValue("--driver") ?? "pi";
 if (driverArg !== "pi" && driverArg !== "omp") throw new Error("Use --driver pi or --driver omp.");
 const isOmp = driverArg === "omp";
+const driverSpec = isOmp ? OmpDriver : PiDriver;
 const adapterDriver = isOmp ? OmpAdapterV2Driver : PiAdapterV2Driver;
-const driver = adapterDriver.driverKind;
+const driver = driverSpec.driverKind;
 const protocol = isOmp ? OMP_RPC_REPLAY_PROTOCOL : PI_RPC_REPLAY_PROTOCOL;
-const replayHarness = makeRpcReplayHarness(adapterDriver, protocol, driverArg);
+const replayHarness = makeRpcReplayHarness(driverSpec, adapterDriver, protocol, driverArg);
 const ompHome = process.env.T3_OMP_REPLAY_HOME;
 const ompAgentDir = process.env.T3_OMP_REPLAY_AGENT_DIR;
 if (isOmp && (!ompHome || !ompAgentDir || ompHome === process.env.HOME)) {
@@ -355,4 +357,9 @@ const record = Effect.gen(function* () {
   );
 });
 
-await Effect.runPromise(record.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+await Effect.runPromise(
+  record.pipe(
+    Effect.scoped,
+    Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerSecureRandom)),
+  ),
+);

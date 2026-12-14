@@ -157,7 +157,7 @@ export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(
       {
         id: "go_rolling",
         kind: "session",
-        label: "Go · Session",
+        label: "Go session",
         category: "plan",
         scopeLabel: GO_PLAN,
         windowDurationMins: 5 * 60,
@@ -167,7 +167,7 @@ export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(
       {
         id: "go_weekly",
         kind: "weekly",
-        label: "Go · Weekly",
+        label: "Go weekly",
         category: "plan",
         scopeLabel: GO_PLAN,
         windowDurationMins: 7 * 24 * 60,
@@ -177,7 +177,7 @@ export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(
       {
         id: "go_monthly",
         kind: "monthly",
-        label: "Go · Monthly",
+        label: "Go monthly",
         category: "plan",
         scopeLabel: GO_PLAN,
         usedPercent: clampPercent(body.usage.monthly.percent),

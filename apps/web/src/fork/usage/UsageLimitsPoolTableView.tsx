@@ -61,7 +61,7 @@ function AccountRedeemControl({
   readonly redeemAt: NonNullable<NormalizedLimitAccount["redeem"]>;
   readonly now: number;
 }) {
-  const redeem = useResetCredit(redeemAt.environmentId);
+  const redeem = useResetCredit(redeemAt.environmentId, redeemAt.label);
   const gt = useGT();
   const m = useMessages();
   const credits = account.limits.resetCredits;
@@ -93,6 +93,7 @@ function AccountRedeemControl({
       <ResetCreditDialog
         open={redeem.confirming}
         onOpenChange={redeem.setConfirming}
+        accountLabel={redeemAt.label}
         choice={redeem.choice}
         onConfirm={() => void redeem.redeem()}
         disabled={!redeem.canManageProviders}

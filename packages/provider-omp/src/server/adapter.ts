@@ -21,7 +21,7 @@ import * as Schema from "effect/Schema";
 
 import type { PiSettings } from "@t3tools/provider-pi/settings";
 
-import { OmpSettings } from "../settings.ts";
+import type { OmpSettings } from "../settings.ts";
 import { OMP_DIALECT, OMP_PROVIDER, resolveOmpSettingsLaunchArgs } from "./dialect.ts";
 import { makeOmpRpcConnection } from "./connection.ts";
 import { registerLiveOmpConnection } from "./liveControls.ts";
@@ -29,7 +29,6 @@ import type { OmpInstancePaths } from "./paths.ts";
 import { projectOmpCommands } from "./protocol.ts";
 import { acquireOmpSessionLease, OmpSessionLeaseConflictError } from "./sessionLease.ts";
 
-const DEFAULT_OMP_SETTINGS = Schema.decodeSync(OmpSettings)({});
 const isLeaseConflict = Schema.is(OmpSessionLeaseConflictError);
 
 // The shared replay harness passes the legacy Pi-shaped config to either adapter.
@@ -110,9 +109,6 @@ export const ompInstanceEnvironment = Effect.fn("OmpAdapter.instanceEnvironment"
 
 /** The Pi adapter running against omp's RPC dialect. */
 export const OmpAdapterV2Driver = {
-  driverKind: OMP_PROVIDER,
-  configSchema: OmpSettings,
-  defaultConfig: (): OmpSettings => DEFAULT_OMP_SETTINGS,
   create: Effect.fn("OmpAdapterV2Driver.create")(
     function* (
       input: ProviderAdapterDriverCreateInput<OmpAdapterConfig> & {

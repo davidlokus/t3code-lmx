@@ -431,11 +431,75 @@ describe("scan cache round trip", () => {
       },
     };
     const restored = decodeScanCache(legacyForkV18, TEST_FORMAT_MAP);
-    expect(restored.get("/claude.jsonl")?.size).toBe(400);
+    expect(restored.get("/claude.jsonl")?.size).toBe(-1);
+    expect(restored.get("/claude.jsonl")?.position.resumeOffset).toBe(0);
     expect(restored.get("/claude.jsonl")?.records[0]?.cwd).toBe("/work/repo");
     expect(restored.get("/claude.jsonl")?.records[0]?.modelCalls).toBeUndefined();
     expect(restored.get("/grok.jsonl")?.size).toBe(-1);
     expect(restored.get("/grok.jsonl")?.position.resumeOffset).toBe(0);
+  });
+
+  it("migrates fork v19 caches to v20 (re-parsing Claude for thinking tokens while keeping cwd-bearing non-Claude entries warm)", () => {
+    const forkV19 = {
+      version: 19,
+      models: ["claude-fable-5", "gpt-6-astra"],
+      sessions: ["session-a"],
+      cwds: ["/work/repo"],
+      files: {
+        "/claude.jsonl": {
+          s: 400,
+          m: 200,
+          p: "claude",
+          r: [[1_786_000_000_000, 0, 0, 2, 3, 4, 5, 1, null, 0.02, 0, null, null, 0, 1, 0]],
+          t: [],
+          mr: 0,
+          o: 200,
+          gl: 64,
+          gh: 0xdeadbeef,
+          cs: null,
+        },
+        "/codex.jsonl": {
+          s: 400,
+          m: 200,
+          p: "codex",
+          r: [[1_786_000_000_000, 1, 0, 2, 3, 4, 5, 1, null, 0.02, 0, null, null, 0, 1, 0]],
+          t: [],
+          mr: 0,
+          o: 200,
+          gl: 64,
+          gh: 0xdeadbeef,
+          cs: { ...initialCodexScanState(), model: "gpt-6-astra" },
+        },
+      },
+    };
+    const restoredFork = decodeScanCache(forkV19, TEST_FORMAT_MAP);
+    expect(restoredFork.get("/claude.jsonl")?.size).toBe(-1);
+    expect(restoredFork.get("/claude.jsonl")?.records[0]?.cwd).toBe("/work/repo");
+    expect(restoredFork.get("/codex.jsonl")?.size).toBe(400);
+    expect(restoredFork.get("/codex.jsonl")?.records[0]?.cwd).toBe("/work/repo");
+
+    const upstreamV19 = {
+      version: 19,
+      models: ["gpt-6-astra"],
+      sessions: ["session-a"],
+      files: {
+        "/codex.jsonl": {
+          s: 400,
+          m: 200,
+          p: "codex",
+          r: [[1_786_000_000_000, 0, 0, 2, 3, 4, 5, 1, null, 0.02, 0, null, null, 0, 1]],
+          t: [],
+          mr: 0,
+          o: 200,
+          gl: 64,
+          gh: 0xdeadbeef,
+          cs: { ...initialCodexScanState(), model: "gpt-6-astra" },
+        },
+      },
+    };
+    const restoredUpstream = decodeScanCache(upstreamV19, TEST_FORMAT_MAP);
+    expect(restoredUpstream.get("/codex.jsonl")?.size).toBe(-1);
+    expect(restoredUpstream.get("/codex.jsonl")?.position.resumeOffset).toBe(0);
   });
 
   it("rewrites only changed entries and still restores the whole cache", () => {

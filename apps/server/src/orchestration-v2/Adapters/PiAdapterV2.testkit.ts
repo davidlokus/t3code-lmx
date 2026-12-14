@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   ProviderReplayEntry,
@@ -22,7 +23,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { ProviderAdapterDriverCreateError } from "@t3tools/provider-core/server/adapterDriver";
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
-import { PiAdapterV2Driver } from "@t3tools/provider-pi/server";
+import { PiAdapterV2Driver, PiDriver } from "@t3tools/provider-pi/server";
 
 export const PI_RPC_REPLAY_PROTOCOL = "pi.rpc-jsonl";
 export const OMP_RPC_REPLAY_PROTOCOL = "omp.rpc-jsonl"; // fork:
@@ -380,24 +381,31 @@ function makePiReplaySpawner(
   );
 }
 
+type RpcReplayDriver = {
+  readonly driverKind: ProviderDriverKind;
+  readonly defaultConfig: () => ReturnType<typeof PiDriver.defaultConfig>;
+};
+
 export function layer<E, R>(input: {
   readonly scenario: string;
+  readonly driver?: RpcReplayDriver; // fork:
   readonly adapterDriver?: typeof PiAdapterV2Driver; // fork:
   readonly spawner: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner, E, R>;
   readonly binaryPath: string;
   readonly launchArgs: string;
   readonly environment?: ResolvedProviderInstanceEnvironment;
 }) {
+  const driver = input.driver ?? PiDriver;
   const adapterDriver = input.adapterDriver ?? PiAdapterV2Driver;
   return ProviderAdapterRegistry.layerFromAdaptersEffect(
     adapterDriver
       .create({
-        instanceId: ProviderInstanceId.make(adapterDriver.driverKind),
+        instanceId: ProviderInstanceId.make(driver.driverKind),
         environment: input.environment ?? [],
         displayName: undefined,
         enabled: true,
         config: {
-          ...adapterDriver.defaultConfig(),
+          ...driver.defaultConfig(),
           binaryPath: input.binaryPath,
           launchArgs: input.launchArgs,
         },
@@ -406,10 +414,8 @@ export function layer<E, R>(input: {
   ).pipe(
     Layer.provide(input.spawner),
     Layer.provide(
-      Layer.mergeAll(
-        TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
-        NodeServices.layer,
-        IdAllocator.layer,
+      Layer.mergeAll(TestProviderHost.layer(), IdAllocator.layer).pipe(
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
     ),
   );
@@ -421,14 +427,15 @@ function metadataString(transcript: ProviderReplayTranscript, key: string): stri
 }
 
 export function makeRpcReplayHarness(
+  driver: RpcReplayDriver,
   adapterDriver: typeof PiAdapterV2Driver,
   protocol: string,
   binaryPath: string,
 ): OrchestratorV2ProviderReplayHarness<ProviderReplayTranscript, PiOrchestratorReplayHarnessError> {
-  const driver = adapterDriver.driverKind;
-  const decode = Schema.decodeUnknownEffect(rpcReplayTranscript(driver, protocol));
+  const driverKind = driver.driverKind;
+  const decode = Schema.decodeUnknownEffect(rpcReplayTranscript(driverKind, protocol));
   return {
-    driver,
+    driver: driverKind,
     decodeTranscript: (transcript) =>
       decode(transcript).pipe(
         Effect.mapError(
@@ -444,6 +451,7 @@ export function makeRpcReplayHarness(
     makeProviderAdapterRegistryLayer: (transcript, options) =>
       layer({
         scenario: transcript.scenario,
+        driver,
         adapterDriver,
         binaryPath,
         launchArgs: metadataString(transcript, "launchArgs"),
@@ -460,6 +468,7 @@ export function makeRpcReplayHarness(
 }
 
 export const PiOrchestratorReplayHarness = makeRpcReplayHarness(
+  PiDriver,
   PiAdapterV2Driver,
   PI_RPC_REPLAY_PROTOCOL,
   "pi",

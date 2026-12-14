@@ -44,6 +44,24 @@ function cacheCreation1h(usage: Record<string, unknown>): { cacheCreation1hToken
   return tokens > 0 ? { cacheCreation1hTokens: tokens } : {};
 }
 
+const isOutputTokenDetails = Schema.is(Schema.Struct({ thinking_tokens: Schema.Number }));
+
+function tokenTotals(usage: Record<string, unknown>) {
+  const outputTokens = tokenCount(usage["output_tokens"]);
+  const details = usage["output_tokens_details"];
+  const thinking =
+    details !== undefined && isOutputTokenDetails(details)
+      ? tokenCount(details.thinking_tokens)
+      : 0;
+  return {
+    uncachedInputTokens: tokenCount(usage["input_tokens"]),
+    cachedInputTokens: tokenCount(usage["cache_read_input_tokens"]),
+    cacheCreationTokens: tokenCount(usage["cache_creation_input_tokens"]),
+    outputTokens,
+    reasoningTokens: Math.min(outputTokens, thinking),
+  };
+}
+
 function parseClaudeRecord(parsed: unknown, state?: ClaudeScanState): readonly UsageRecord[] {
   if (typeof parsed !== "object" || parsed === null) return [];
 
@@ -90,14 +108,7 @@ function parseClaudeRecord(parsed: unknown, state?: ClaudeScanState): readonly U
     model,
     sessionId,
     ...(cwd ? { cwd } : {}),
-    totals: {
-      uncachedInputTokens: tokenCount(usageRecord["input_tokens"]),
-      cachedInputTokens: tokenCount(usageRecord["cache_read_input_tokens"]),
-      cacheCreationTokens: tokenCount(usageRecord["cache_creation_input_tokens"]),
-      outputTokens: tokenCount(usageRecord["output_tokens"]),
-      // Anthropic folds thinking tokens into output and does not break them out.
-      reasoningTokens: 0,
-    },
+    totals: tokenTotals(usageRecord),
     ...cacheCreation1h(usageRecord),
     reportedCostUsd: typeof cost === "number" && Number.isFinite(cost) ? cost : null,
     speed: usageRecord["speed"] === "fast" ? "fast" : "standard",
@@ -124,13 +135,7 @@ function parseClaudeRecord(parsed: unknown, state?: ClaudeScanState): readonly U
       model: advisorModel,
       sessionId: executor.sessionId,
       ...(cwd ? { cwd } : {}),
-      totals: {
-        uncachedInputTokens: tokenCount(advisor["input_tokens"]),
-        cachedInputTokens: tokenCount(advisor["cache_read_input_tokens"]),
-        cacheCreationTokens: tokenCount(advisor["cache_creation_input_tokens"]),
-        outputTokens: tokenCount(advisor["output_tokens"]),
-        reasoningTokens: 0,
-      },
+      totals: tokenTotals(advisor),
       ...cacheCreation1h(advisor),
       reportedCostUsd: null,
       speed: executor.speed,
