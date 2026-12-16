@@ -1168,22 +1168,17 @@ it.layer(layerTest)("Antigravity account quota", (it) => {
         yield* harness.provider.snapshot.refresh;
         expect(yield* Ref.get(reads)).toBe(1);
 
-        // The explicit refresh checks once; the failed read it starts republishes with a second.
-        const checks = yield* Ref.make(0);
+        // The explicit refresh starts the read directly; the failed read republishes once.
         const failedReadApplied = yield* Deferred.make<void>();
         yield* Ref.set(
           harness.probe,
-          Ref.updateAndGet(checks, (count) => count + 1).pipe(
-            Effect.tap((count) =>
-              count === 2 ? Deferred.succeed(failedReadApplied, undefined) : Effect.void,
-            ),
-            Effect.as(initializeResult),
-          ),
+          Deferred.succeed(failedReadApplied, undefined).pipe(Effect.as(initializeResult)),
         );
         const refreshUsage = harness.provider.snapshot.refreshUsage;
         if (!refreshUsage) return yield* Effect.die("Antigravity does not refresh usage.");
         yield* refreshUsage({ fresh: true });
         yield* Deferred.await(failedReadApplied);
+        yield* TestClock.adjust(0);
         expect(yield* Ref.get(reads)).toBe(2);
         expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toEqual(limits);
       }),
