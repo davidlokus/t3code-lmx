@@ -18,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/state/usage-access";
 import * as Cause from "effect/Cause";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { msg } from "gt-react";
+import { msg, mSource, useMessages, useLocale, type M } from "gt-react";
 import { useState } from "react";
 
 import {
@@ -31,7 +31,6 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations } from "./presentation";
 import { serverEnvironment } from "./server";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "./session";
-import { m } from "../i18n/messages";
 
 export interface EnvironmentUsageStatus {
   readonly environmentId: EnvironmentId;
@@ -129,7 +128,7 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
           session: AsyncResult.getOrElse(sessionResult, () => null),
           hasSessionError: sessionResult._tag === "Failure",
         },
-        m,
+        mSource,
       );
       if (!access.canReadDiagnostics) {
         statuses.push({
@@ -176,8 +175,7 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
                 config: get(serverEnvironment.configValueAtom(environmentId)),
               }),
         isConnected,
-        error:
-          result._tag === "Failure" ? m(msg("This environment could not report usage.")) : null,
+        error: result._tag === "Failure" ? msg("This environment could not report usage.") : null,
         ...(rejectedOversizedHourlyWindow ? { rejectedOversizedHourlyWindow: true } : {}),
         ...(hasFreshModernSummary ? { hasFreshModernSummary: true } : {}),
         summary,
@@ -313,11 +311,16 @@ export function hasContributingLegacyServer(
 }
 
 function deriveSelection(
-  environments: readonly EnvironmentUsageStatus[],
+  marked: readonly EnvironmentUsageStatus[],
   selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null,
   hiddenProviders: ReadonlySet<UsageProviderKind>,
+  locale: string,
+  m: M,
   projectFilter?: UsageProjectFilter,
 ) {
+  const environments = marked.map((environment) =>
+    environment.error === null ? environment : { ...environment, error: m(environment.error) },
+  );
   const selectedEnvironments =
     selectedEnvironmentIds === null
       ? environments
@@ -349,6 +352,8 @@ function deriveSelection(
       .map((entry) => entry.environmentId),
   );
   return {
+    marked,
+    locale,
     environments,
     selectedEnvironmentIds,
     hiddenProviders,
@@ -371,27 +376,40 @@ export function useUsage(
 ): UsageView {
   const windowKey = usageWindowKey(input);
   const atom = usageByWindowAtom(windowKey);
-  const environments = useAtomValue(atom);
+  const marked = useAtomValue(atom);
+  const m = useMessages();
+  const locale = useLocale();
   // Identity-based render sync needs a derivation retained by inputs across renders.
   const [derived, setDerived] = useState(() =>
-    deriveSelection(environments, selectedEnvironmentIds, hiddenProviders, input.projectFilter),
+    deriveSelection(
+      marked,
+      selectedEnvironmentIds,
+      hiddenProviders,
+      locale,
+      m,
+      input.projectFilter,
+    ),
   );
   let current = derived;
   if (
-    derived.environments !== environments ||
+    derived.marked !== marked ||
+    derived.locale !== locale ||
     !sameSet(derived.selectedEnvironmentIds, selectedEnvironmentIds) ||
     derived.requestedProjectKey !== input.projectFilter?.projectKey ||
     !sameSet(derived.hiddenProviders, hiddenProviders)
   ) {
     current = deriveSelection(
-      environments,
+      marked,
       selectedEnvironmentIds,
       hiddenProviders,
+      locale,
+      m,
       input.projectFilter,
     );
     setDerived(current);
   }
   const {
+    environments,
     selectedEnvironments,
     eligibleEnvironments,
     excludedLegacyEnvironments,

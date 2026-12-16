@@ -8,6 +8,7 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { parsePlanStructure } from "./ompPayloads";
 
 const PLAN_STATUS = {
@@ -60,7 +61,11 @@ export function PlanBlueprintHeader({
               {m(statusPresentation.label)}
             </Badge>
           ) : null}
-          <h3 data-thread-find-text="true" className="truncate text-sm font-medium text-foreground">
+          <h3
+            data-thread-find-text="true"
+            className="truncate text-sm font-medium text-foreground"
+            dir={textDirection(title)}
+          >
             {title}
           </h3>
         </div>

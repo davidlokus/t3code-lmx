@@ -11,9 +11,9 @@ import {
   type ProviderTurnId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import { type MessageResolver } from "~/i18n/messages";
 
 export type SwimlaneAccent = "neutral" | "info" | "guest" | "warning" | "success" | "primary";
 export type SwimlaneBlockKind =
@@ -612,7 +612,7 @@ export function deriveSwimlaneTrace(input: {
   readonly resolve?: MessageResolver;
 }): SwimlaneTraceData {
   const { projection, nowMs } = input;
-  const resolve = input.resolve ?? m;
+  const resolve = input.resolve ?? mSource;
   const requestedTurnId = input.selectedTurnId ?? "latest";
   if (!projection) {
     return {

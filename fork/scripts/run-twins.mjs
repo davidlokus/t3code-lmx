@@ -154,7 +154,9 @@ export function collectChangedFiles(git, baseRef) {
   const lines = (args) => {
     const result = git(args);
     if (result.status !== 0) {
-      throw new TwinsError(`git ${args.join(" ")} failed: ${String(result.stderr).trim()}`);
+      throw new TwinsError(
+        `git ${args.join(" ")} failed: ${String(result.stderr || result.error?.message || "").trim()}`,
+      );
     }
     return result.stdout.split("\n").filter(Boolean);
   };
@@ -235,6 +237,7 @@ export function defaultDeps(repoRoot) {
       NodeChildProcess.spawnSync("git", ["-c", "core.quotePath=false", ...args], {
         cwd: repoRoot,
         encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
       }),
     isFile: (path) =>
       NodeFS.statSync(NodePath.join(repoRoot, path), { throwIfNoEntry: false })?.isFile() ?? false,

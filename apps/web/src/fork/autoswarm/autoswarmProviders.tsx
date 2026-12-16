@@ -1,11 +1,11 @@
 import { xaiIcon } from "@t3tools/client-runtime/provider-clients";
 import { ProviderDriverKind } from "@t3tools/contracts";
-import { msg, useMessages } from "gt-react";
+import { mSource, msg, useMessages } from "gt-react";
 import { BotIcon } from "lucide-react";
 
 import { ProviderInstanceIcon } from "~/components/chat/ProviderInstanceIcon";
 import { ProviderPackageIcon } from "~/components/chat/ProviderPackageIcon";
-import { m, type MessageResolver } from "~/i18n/messages";
+import { type MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 
 export interface AutoswarmProviderMeta {
@@ -187,7 +187,7 @@ function fallbackMonogram(raw: string): string {
 
 export function resolveAutoswarmProviderMeta(
   provider: string | null | undefined,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): AutoswarmProviderMeta {
   const normalized = provider?.trim().toLowerCase() ?? "";
   if (!normalized) {

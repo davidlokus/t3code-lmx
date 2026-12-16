@@ -596,8 +596,6 @@ function collectAccountInputs(
           ? null
           : {
               environmentId,
-              label,
-              identity: key,
               input: { instanceId: provider.instanceId },
             },
         limits: provider.usageLimits,
@@ -646,8 +644,6 @@ function collectAccountInputs(
             source.kind === "cliproxy" && creditId && !account.usageLimits.unavailable
               ? {
                   environmentId,
-                  label: sourceLabel,
-                  identity: key,
                   input: { sourceId: source.id, accountId: account.id, creditId },
                 }
               : null,

@@ -10,8 +10,8 @@ import { CLAUDE_SYNTHETIC_MODEL } from "../provider/Drivers/claudeUsage.ts";
 import { mergeUsageCopies } from "./usageAggregation.ts";
 import { GUARD_LENGTH, type TranscriptParsePosition } from "./usageTranscriptReader.ts";
 
-// fork: bump to v20 so upstream v19 (Claude thinking tokens without cwd) never collides with fork v19 (modelCalls + cwd).
-const USAGE_SCAN_CACHE_VERSION = 20 as const;
+// fork: bump to v21 so upstream v20 (baseId + delta without cwd) never collides with fork v20 (cwd + thinking).
+const USAGE_SCAN_CACHE_VERSION = 21 as const;
 const SPEED_COMPATIBLE_SINCE_VERSION = 4;
 
 /**
@@ -19,8 +19,9 @@ const SPEED_COMPATIBLE_SINCE_VERSION = 4;
  * replace it, dropping saved usage for deleted transcripts. Separate files keep
  * the newer one; older files are removed once it is saved.
  */
-export const SCAN_CACHE_FILE_NAME = "usage-scan-cache-v20.json";
+export const SCAN_CACHE_FILE_NAME = "usage-scan-cache-v21.json";
 export const LEGACY_SCAN_CACHE_FILE_NAMES = [
+  "usage-scan-cache-v20.json",
   "usage-scan-cache-v19.json",
   "usage-scan-cache-v18.json",
   "usage-scan-cache-v17.json",
@@ -203,6 +204,37 @@ export function makeScanCacheWriter(): (
   }
   // Snapshot now: the encoding runs later, while the file is written.
   return (cache, extra) => encode([...cache], extra);
+}
+
+/**
+ * Entries changed since the base snapshot, or undefined when the base must be rewritten: file
+ * order carries dedupe precedence, so only appended paths are allowed, and large deltas compact.
+ */
+export function scanCacheBase(id: string, files: ScanCache) {
+  const paths = [...files.keys()];
+  const entries = new WeakSet(files.values());
+  return {
+    id,
+    changes(current: ScanCache): ScanCache | undefined {
+      const changes: ScanCache = new Map();
+      let index = 0;
+      let totalRows = 0;
+      let changedRows = 0;
+      for (const [path, entry] of current) {
+        if (index < paths.length && paths[index] !== path) return undefined;
+        index += 1;
+        const rows =
+          1 + entry.records.length + entry.tailRecords.length + entry.malformedRecords.length;
+        totalRows += rows;
+        if (!entries.has(entry)) {
+          changedRows += rows;
+          changes.set(path, entry);
+        }
+      }
+      if (index < paths.length || changedRows * 4 >= totalRows) return undefined;
+      return changes;
+    },
+  };
 }
 
 function isRecordArray(value: unknown): value is readonly unknown[] {
@@ -406,10 +438,11 @@ export function decodeScanCache(
     }
     // Keep history for deleted rollouts, but re-parse incompatible reducer state:
     // v13–v17 format/ledger changes, v18 fork cwd vs upstream Grok modelCalls,
-    // v19 fork cwd+modelCalls vs upstream Claude thinking tokens, v20 unified.
+    // v19 fork cwd+modelCalls vs upstream Claude thinking tokens,
+    // v20 fork cwd+thinking vs upstream baseId/delta without cwd, v21 unified.
     const legacy =
-      (entry.p === "claude" && version < 20) ||
-      ((version < 18 || (version <= 19 && cwds === undefined)) &&
+      (entry.p === "claude" && (version < 20 || (version === 20 && cwds === undefined))) ||
+      ((version < 18 || (version <= 20 && cwds === undefined)) &&
         (entry.p === "codex" || entry.p === "omp" || entry.p === "pi")) ||
       (entry.p === "grok" && (version < 18 || isLegacyForkV18)) ||
       (format.state !== undefined && version < 6);

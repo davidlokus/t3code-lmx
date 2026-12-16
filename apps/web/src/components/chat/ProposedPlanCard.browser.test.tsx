@@ -104,3 +104,16 @@ it("offers an outline for a long plan and expands a collapsed body from an outli
   await expect.element(screen.getByRole("button", { name: "Collapse plan" })).toBeVisible();
   expect(screen.container.querySelector("[data-thread-find-fold]")).toBeNull();
 });
+
+it("lays out a right-to-left plan title from the right so truncation keeps its opening words", async () => {
+  await using screen = await render(
+    <ProposedPlanCard
+      planMarkdown={"# خطة ترحيل قاعدة البيانات إلى الإصدار الجديد\n\n- الخطوة الأولى"}
+      environmentId={EnvironmentId.make("environment-local")}
+      cwd="/workspace"
+      workspaceRoot="/workspace"
+    />,
+  );
+
+  await expect.element(screen.getByRole("heading", { level: 3 })).toHaveAttribute("dir", "rtl");
+});

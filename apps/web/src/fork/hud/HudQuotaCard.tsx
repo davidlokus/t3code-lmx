@@ -161,8 +161,8 @@ function InstanceWindowRow(props: {
 
 export function hasUsableHudQuotaLimits(
   limits: ThreadDetailsLimits | null,
-): limits is Exclude<ThreadDetailsLimits, { readonly kind: "stale" }> {
-  if (limits === null || limits.kind === "stale") return false;
+): limits is ThreadDetailsLimits {
+  if (limits === null) return false;
   if (limits.kind === "pool") return limits.windows.length > 0;
   return limitsNotice(limits.limits) === null && limits.limits.windows.length > 0;
 }

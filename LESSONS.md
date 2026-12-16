@@ -160,7 +160,7 @@
 ### #16b SDK 费用先核实累计还是单轮
 
 - 规则：把 SDK 费用字段映射到每轮 `TurnTokenUsage.costUsd` 前，须查真实 SDK 类型与运行时行为（如 Claude Agent SDK 的 `SDKResultMessage.total_cost_usd` 是跨会话累计账本）；累计值只在有可信基线时按单调差值计入本轮，无基线的恢复首轮留空。
-- 守卫：`apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts`、`apps/server/src/provider/TurnTokenUsage.test.ts`
+- 守卫：`apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts`、`apps/server/src/provider/TurnTokenUsage.test.ts`
 - Seen：1（PR #32）
 
 ## UI 与多环境
@@ -198,7 +198,7 @@
 ### #14a 设置联合类型双向能力协商
 
 - 规则：扩展持久化设置联合类型（如 `UsageLimitSourceConfig.kind`）须双向能力协商：客户端以 `clientCapabilities` 声明，服务端 `redactServerSettingsForClient` 按能力为旧客户端裁剪（否则旧客户端解码 `ServerSettings` 失败），并在 `ExecutionEnvironmentCapabilities` 广播支持位，前端连旧服时隐藏新选项。
-- 守卫：`apps/server/src/serverSettings.test.ts`、`packages/client-runtime/src/connection/compatibility.test.ts`、`packages/client-runtime/src/connection/resolver.test.ts`、`apps/server/src/environment/ServerEnvironment.test.ts`
+- 守卫：`apps/server/src/serverSettings.test.ts`、`packages/client-runtime/src/connection/compatibility.test.ts`、`apps/server/src/environment/ServerEnvironment.test.ts`
 - Seen：1（PR #23）
 
 ### #14b 配额源随机 ID 与 `key` 重挂

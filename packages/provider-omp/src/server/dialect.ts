@@ -9,7 +9,7 @@ import type {
   PiDialectLaunch,
   PiDialectLaunchInput,
 } from "@t3tools/provider-pi/server/dialect";
-import { PiProviderCapabilitiesV2 } from "@t3tools/provider-pi/server/adapter";
+import { PiProviderCapabilities } from "@t3tools/provider-pi/server/adapter";
 import type { PiLaunchArgsResolution } from "@t3tools/provider-pi/server/mcpInjection";
 import { piRecordString as recordString, type PiRpcRecord } from "@t3tools/provider-pi/server/rpc";
 
@@ -29,10 +29,10 @@ export const OMP_PROVIDER = ProviderDriverKind.make("omp");
 // omp enforces approvals itself (`--approval-mode`), and has no Pi-style subagent tool to surface:
 // its `task` tool appears as an ordinary tool call.
 const OmpProviderCapabilities = {
-  ...PiProviderCapabilitiesV2,
+  ...PiProviderCapabilities,
   runtimePolicy: { enforcement: "native" },
   subagents: {
-    ...PiProviderCapabilitiesV2.subagents,
+    ...PiProviderCapabilities.subagents,
     supportsSubagents: false,
     emitsSubagentLifecycle: false,
   },

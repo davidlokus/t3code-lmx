@@ -109,13 +109,7 @@
     "apps/web": {
       // Worktree setup (scripts/setup-worktree.ts) runs this directly, and evidence
       // fixtures run under node.
-      // fork: UsageLimitLedger is superseded by fork/usage/UsageDashboard; keep upstream module intact for clean syncs.
-      "entry": [
-        "src/epubPreviewMain.tsx!",
-        "scripts/warm-dep-cache.ts",
-        "test/fixtures/**/*.mjs",
-        "src/components/usage/UsageLimitLedger.tsx",
-      ],
+      "entry": ["src/epubPreviewMain.tsx!", "scripts/warm-dep-cache.ts", "test/fixtures/**/*.mjs"],
       // UI component modules are copied and adapted as cohesive sets. Keep their
       // named subcomponents even before they have callers; the file audit still
       // reports an entire component module when nothing imports it.
@@ -180,6 +174,7 @@
     "infra/relay": {
       // Alchemy loads src/worker.ts as the Worker entry and reads its default export.
       "entry": ["alchemy.run.ts!", "src/persistence/schema.ts!", "src/worker.ts!"],
+      "vitest": { "entry": ["{src,stories}/**/*.{test,story}.ts"] },
     },
     "packages/*": {
       // These workspace packages are private to this monorepo.

@@ -19,18 +19,18 @@ import {
   OMP_RPC_REPLAY_PROTOCOL,
   PI_REPLAY_ANY,
   PI_RPC_REPLAY_PROTOCOL,
-} from "../src/orchestration-v2/Adapters/PiAdapterV2.testkit.ts";
-import * as PiAdapterV2Testkit from "../src/orchestration-v2/Adapters/PiAdapterV2.testkit.ts";
-import { PiAdapterV2Driver, PiDriver } from "@t3tools/provider-pi/server";
+} from "../src/orchestration-v2/Adapters/PiAdapter.testkit.ts";
+import * as PiAdapterTestkit from "../src/orchestration-v2/Adapters/PiAdapter.testkit.ts";
+import { PiAdapterDriver, PiDriver } from "@t3tools/provider-pi/server";
 import { OmpAdapterV2Driver, OmpDriver } from "@t3tools/provider-omp/server"; // fork:
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
-import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
-import { materializeFixtureInput } from "../src/orchestration-v2/testkit/fixtures/shared.ts";
+import { provideDeterministicTestRuntime } from "../testkit/DeterministicRuntime.ts";
+import { ORCHESTRATOR_REPLAY_FIXTURES } from "../testkit/fixtures/index.ts";
+import { materializeFixtureInput } from "../testkit/fixtures/shared.ts";
 import {
   enabledInstanceSettings,
   runOrchestratorV2ProviderReplayScenario,
-} from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts";
+} from "../testkit/ProviderReplayHarness.ts";
 import {
   checkpointWorkspace,
   makeCheckpointWorkspace,
@@ -55,7 +55,7 @@ const driverArg = readArgValue("--driver") ?? "pi";
 if (driverArg !== "pi" && driverArg !== "omp") throw new Error("Use --driver pi or --driver omp.");
 const isOmp = driverArg === "omp";
 const driverSpec = isOmp ? OmpDriver : PiDriver;
-const adapterDriver = isOmp ? OmpAdapterV2Driver : PiAdapterV2Driver;
+const adapterDriver = isOmp ? OmpAdapterV2Driver : PiAdapterDriver;
 const driver = driverSpec.driverKind;
 const protocol = isOmp ? OMP_RPC_REPLAY_PROTOCOL : PI_RPC_REPLAY_PROTOCOL;
 const replayHarness = makeRpcReplayHarness(driverSpec, adapterDriver, protocol, driverArg);
@@ -292,7 +292,7 @@ const record = Effect.gen(function* () {
         driver,
         decodeTranscript: Effect.succeed,
         makeProviderAdapterRegistryLayer: () =>
-          PiAdapterV2Testkit.layer({
+          PiAdapterTestkit.layer({
             scenario: fixture.name,
             adapterDriver,
             binaryPath: binary,
