@@ -408,6 +408,7 @@ export function defaultDeps(repoRoot) {
       NodeChildProcess.spawnSync("git", ["-c", "core.quotePath=false", ...args], {
         cwd: repoRoot,
         encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
       }),
     fetch: (url, init) => globalThis.fetch(url, init),
     env: process.env,

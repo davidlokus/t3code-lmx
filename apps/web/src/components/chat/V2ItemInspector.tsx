@@ -18,7 +18,7 @@ import {
   turnItemOutputText,
 } from "@t3tools/client-runtime/work-log/item-detail";
 import { translateForkNotice } from "@t3tools/client-runtime/work-log/presentation";
-import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { ExternalLinkIcon } from "lucide-react";
 import { Badge } from "../ui/badge";
 import { memo, type ReactNode, Suspense, use } from "react";
@@ -492,6 +492,7 @@ function SearchDetailCard(props: {
 export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspectorProps) {
   const gt = useGT();
   const m = useMessages();
+  const formatDiffCount = new Intl.NumberFormat(useFormattingLocale()).format;
   // Command rows stream their output, including the final output, from the server.
   const environmentStreamsOutput = useCommandOutputStreaming(props.environmentId);
   const streamsOutput =

@@ -6,11 +6,13 @@ import * as EffectNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
+  AuthSessionId,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceEnvironmentVariableName,
   ProviderInstanceId,
+  RpcClientId,
   SecretProviderId,
   SecretProviderKind,
   ServerConfigStreamEvent,
@@ -46,6 +48,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as UsageLimitSources from "./UsageLimitSources.ts";
 
@@ -55,6 +58,35 @@ const unsupportedSettingsMutations = {
   updateProviderInstance: () => Effect.die("Unexpected provider settings update"),
   updateProjectMcpServer: () => Effect.die("Unexpected project MCP settings update"),
 };
+
+const layerEmptySecretResolver = Layer.succeed(
+  SecretResolver.SecretResolver,
+  SecretResolver.SecretResolver.of({
+    label: (provider) => Effect.succeed(provider),
+    read: (references) => Effect.succeed(references.map(() => undefined)),
+    invalidate: () => Effect.void,
+  }),
+);
+
+const layerBackgroundPolicy = BackgroundPolicy.layer.pipe(
+  Layer.provide(Layer.effect(HostPowerMonitor.HostPowerMonitor, HostPowerMonitor.make())),
+);
+const layerIdleBackgroundPolicy = layerBackgroundPolicy.pipe(
+  Layer.provide(ServerSettings.layerTest()),
+);
+
+const layerUsageTestEnv = (
+  overrides: Parameters<typeof ServerSettings.layerTest>[0],
+  httpClient: HttpClient.HttpClient,
+  secretResolver: Layer.Layer<SecretResolver.SecretResolver> = layerEmptySecretResolver,
+) =>
+  Layer.mergeAll(
+    layerBackgroundPolicy,
+    secretResolver,
+    Layer.succeed(HttpClient.HttpClient, httpClient),
+    EffectNodeCrypto.layer,
+    NodeServices.layer,
+  ).pipe(Layer.provideMerge(ServerSettings.layerTest(overrides)));
 
 it.effect("keeps malformed source URLs encodable for config subscribers", () =>
   Effect.gen(function* () {
@@ -88,57 +120,46 @@ it.effect("keeps malformed source URLs encodable for config subscribers", () =>
       true,
     );
   }).pipe(
-    Effect.provide([
-      Layer.succeed(SecretResolver.SecretResolver, {
-        label: (provider) => Effect.succeed(provider),
-        read: (references) => Effect.succeed(references.map(() => undefined)),
-        invalidate: () => Effect.void,
-      }),
-      ServerSettings.layerTest({
-        usageLimitSources: {
-          [UsageLimitSourceId.make("local-hub")]: {
-            kind: "cliproxy",
-            url: "localhost:8317",
-            managementKey: "",
-            enabled: true,
-          },
-          [UsageLimitSourceId.make("opaque-hub")]: {
-            kind: "cliproxy",
-            url: "file:///tmp/hub",
-            managementKey: "",
-            enabled: true,
-          },
-          [UsageLimitSourceId.make("named-hub")]: {
-            kind: "cliproxy",
-            url: "localhost:8317",
-            label: "Named hub",
-            managementKey: "",
-            enabled: true,
-          },
-          [UsageLimitSourceId.make("valid-hub")]: {
-            kind: "cliproxy",
-            url: "https://hub.test:8317/team-a/management.html",
-            managementKey: "",
-            enabled: true,
-          },
-          [UsageLimitSourceId.make(" ")]: {
-            kind: "cliproxy",
-            url: "localhost:8317",
-            managementKey: "",
-            enabled: true,
+    Effect.provide(
+      layerUsageTestEnv(
+        {
+          usageLimitSources: {
+            [UsageLimitSourceId.make("local-hub")]: {
+              kind: "cliproxy",
+              url: "localhost:8317",
+              managementKey: "",
+              enabled: true,
+            },
+            [UsageLimitSourceId.make("opaque-hub")]: {
+              kind: "cliproxy",
+              url: "file:///tmp/hub",
+              managementKey: "",
+              enabled: true,
+            },
+            [UsageLimitSourceId.make("named-hub")]: {
+              kind: "cliproxy",
+              url: "localhost:8317",
+              label: "Named hub",
+              managementKey: "",
+              enabled: true,
+            },
+            [UsageLimitSourceId.make("valid-hub")]: {
+              kind: "cliproxy",
+              url: "https://hub.test:8317/team-a/management.html",
+              managementKey: "",
+              enabled: true,
+            },
+            [UsageLimitSourceId.make(" ")]: {
+              kind: "cliproxy",
+              url: "localhost:8317",
+              managementKey: "",
+              enabled: true,
+            },
           },
         },
-      }),
-      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
-      }),
-      Layer.succeed(
-        HttpClient.HttpClient,
         HttpClient.make(() => Effect.die("Unexpected network request")),
       ),
-      EffectNodeCrypto.layer,
-      NodeServices.layer,
-    ]),
+    ),
   ),
 );
 
@@ -196,29 +217,21 @@ it.effect("publishes validated HTTP quotas as display-only accounts", () => {
       quotaAccounts: accounts,
     });
   }).pipe(
-    Effect.provide([
-      Layer.succeed(SecretResolver.SecretResolver, {
-        label: (provider) => Effect.succeed(provider),
-        read: (references) => Effect.succeed(references.map(() => undefined)),
-        invalidate: () => Effect.void,
-      }),
-      ServerSettings.layerTest({
-        usageLimitSources: {
-          [UsageLimitSourceId.make("quota")]: {
-            kind: "http",
-            url: "https://quota.test/v1",
-            managementKey: "test-token",
-            enabled: true,
+    Effect.provide(
+      layerUsageTestEnv(
+        {
+          usageLimitSources: {
+            [UsageLimitSourceId.make("quota")]: {
+              kind: "http",
+              url: "https://quota.test/v1",
+              managementKey: "test-token",
+              enabled: true,
+            },
           },
         },
-      }),
-      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
-      }),
-      Layer.succeed(HttpClient.HttpClient, client),
-      EffectNodeCrypto.layer,
-      NodeServices.layer,
-    ]),
+        client,
+      ),
+    ),
   );
 });
 
@@ -352,9 +365,7 @@ it.effect("retains direct readings only for the same kind and effective target",
           [ompId]: { kind: "omp", url: ".", managementKey: "", enabled: true },
         },
       }),
-      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
-      }),
+      layerIdleBackgroundPolicy,
       Layer.succeed(SecretResolver.SecretResolver, {
         label: (provider) => Effect.succeed(provider),
         read: (references) =>
@@ -433,9 +444,7 @@ it.effect.each(["kimi", "copilot"] as const)(
             },
           },
         }),
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
+        layerIdleBackgroundPolicy,
         Layer.succeed(SecretResolver.SecretResolver, {
           label: (provider) => Effect.succeed(provider),
           read: (references) => Effect.succeed(references.map(() => currentKey)),
@@ -574,9 +583,7 @@ it.effect(
             },
           },
         }),
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
+        layerIdleBackgroundPolicy,
         Layer.succeed(SecretResolver.SecretResolver, {
           label: (provider) => Effect.succeed(provider),
           read: (references) => Effect.succeed(references.map(() => undefined)),
@@ -806,13 +813,7 @@ it.effect(
       yield* Fiber.interrupt(observer);
     }).pipe(
       Effect.scoped,
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
+      Effect.provide([layerIdleBackgroundPolicy, EffectNodeCrypto.layer, NodeServices.layer]),
     ),
 );
 
@@ -1000,13 +1001,7 @@ it.effect(
       expect((yield* sources.current).find((entry) => entry.id === kimiId)).toBeUndefined();
     }).pipe(
       Effect.scoped,
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
+      Effect.provide([layerIdleBackgroundPolicy, EffectNodeCrypto.layer, NodeServices.layer]),
     ),
 );
 
@@ -1152,13 +1147,7 @@ it.effect(
       expect((yield* sources.current).find((entry) => entry.id === kimiId)).toBeUndefined();
     }).pipe(
       Effect.scoped,
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
+      Effect.provide([layerIdleBackgroundPolicy, EffectNodeCrypto.layer, NodeServices.layer]),
     ),
 );
 
@@ -1275,13 +1264,7 @@ it.effect(
       });
     }).pipe(
       Effect.scoped,
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
+      Effect.provide([layerIdleBackgroundPolicy, EffectNodeCrypto.layer, NodeServices.layer]),
     ),
 );
 
@@ -1411,13 +1394,7 @@ it.effect(
       });
     }).pipe(
       Effect.scoped,
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
+      Effect.provide([layerIdleBackgroundPolicy, EffectNodeCrypto.layer, NodeServices.layer]),
     ),
 );
 
@@ -1657,13 +1634,7 @@ it.effect(
       ).toBe(0);
     }).pipe(
       Effect.scoped,
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
+      Effect.provide([layerIdleBackgroundPolicy, EffectNodeCrypto.layer, NodeServices.layer]),
     ),
 );
 
@@ -1711,9 +1682,7 @@ it.effect("a stalled Z.ai subscription yields to the request deadline without lo
           },
         },
       }),
-      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
-      }),
+      layerIdleBackgroundPolicy,
       Layer.succeed(SecretResolver.SecretResolver, {
         label: (provider) => Effect.succeed(provider),
         read: (references) => Effect.succeed(references.map(() => undefined)),
@@ -1769,9 +1738,7 @@ const OLLAMA_TEST_KEYS = [generateOllamaTestKey(), generateOllamaTestKey()] as c
 
 const externalSourceTestLayer = Layer.mergeAll(
   ServerSettings.layerTest(),
-  Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-    shouldRunScopeWork: () => Effect.succeed(false),
-  }),
+  layerIdleBackgroundPolicy,
   Layer.succeed(SecretResolver.SecretResolver, {
     label: (provider) => Effect.succeed(provider),
     read: () => Effect.die("Unexpected secret lookup for explicitly configured fixtures"),
@@ -2256,13 +2223,7 @@ it.effect(
       expect(after[0]?.quotaAccounts?.[0]?.windows[0]?.usedPercent).toBe(85);
     }).pipe(
       Effect.scoped,
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
+      Effect.provide([layerIdleBackgroundPolicy, EffectNodeCrypto.layer, NodeServices.layer]),
     ),
 );
 
@@ -2448,13 +2409,7 @@ it.effect(
       ).toBe(85);
     }).pipe(
       Effect.scoped,
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
+      Effect.provide([layerIdleBackgroundPolicy, EffectNodeCrypto.layer, NodeServices.layer]),
     ),
 );
 
@@ -2706,61 +2661,62 @@ function seedOmpCache(cachePath: string, usedFraction: number) {
 }
 
 it.effect("keeps cached OMP quotas after a same-path read failure but not after retargeting", () =>
-  Effect.gen(function* () {
-    yield* TestClock.setTime(NOW);
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const temp = yield* fs.makeTempDirectoryScoped({ prefix: "t3-omp-usage-" });
-    const cachePath = path.join(temp, "agent.db");
-    seedOmpCache(cachePath, 0.2);
-    const settings = yield* ServerSettings.ServerSettingsService;
-    const sourceId = UsageLimitSourceId.make("cache");
-    const config = {
-      kind: "omp",
-      managementKey: "",
-      enabled: true,
-    } as const;
-    yield* settings.updateSettings({
-      usageLimitSources: { [sourceId]: { ...config, url: cachePath } },
-    });
-    const sources = yield* UsageLimitSources.make;
-    yield* sources.refresh;
-    const [good] = yield* sources.current;
-    expect(good).toMatchObject({
-      kind: "omp",
-      quotaAccounts: [{ windows: [{ usedPercent: 20 }] }],
-    });
-    yield* fs.rename(cachePath, path.join(temp, "moved.db"));
-    yield* sources.refresh;
-    expect(yield* sources.current).toMatchObject([
-      { error: expect.any(String), quotaAccounts: good?.quotaAccounts },
-    ]);
-    yield* settings.updateSettings({
-      usageLimitSources: { [sourceId]: { ...config, url: path.join(temp, "other.db") } },
-    });
-    yield* sources.refresh;
-    const [retargeted] = yield* sources.current;
-    expect(retargeted?.error).toBeDefined();
-    expect(retargeted?.quotaAccounts).toBeUndefined();
-    expect(JSON.stringify(retargeted)).not.toContain(temp);
-  }).pipe(
-    Effect.provide([
-      ServerSettings.layerTest(),
-      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
-      }),
-      Layer.succeed(SecretResolver.SecretResolver, {
-        label: (provider) => Effect.succeed(provider),
-        read: () => Effect.die("Unexpected secret lookup for a local cache"),
-        invalidate: () => Effect.void,
-      }),
-      Layer.succeed(
-        HttpClient.HttpClient,
-        HttpClient.make(() => Effect.die("Unexpected network request for a local cache")),
+  TestClock.setTime(NOW).pipe(
+    Effect.andThen(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const temp = yield* fs.makeTempDirectoryScoped({ prefix: "t3-omp-usage-" });
+        const cachePath = path.join(temp, "agent.db");
+        seedOmpCache(cachePath, 0.2);
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const sourceId = UsageLimitSourceId.make("cache");
+        const config = {
+          kind: "omp",
+          managementKey: "",
+          enabled: true,
+        } as const;
+        yield* settings.updateSettings({
+          usageLimitSources: { [sourceId]: { ...config, url: cachePath } },
+        });
+        const sources = yield* UsageLimitSources.make;
+        yield* sources.refresh;
+        const [good] = yield* sources.current;
+        expect(good).toMatchObject({
+          kind: "omp",
+          quotaAccounts: [{ windows: [{ usedPercent: 20 }] }],
+        });
+        yield* fs.rename(cachePath, path.join(temp, "moved.db"));
+        yield* sources.refresh;
+        expect(yield* sources.current).toMatchObject([
+          { error: expect.any(String), quotaAccounts: good?.quotaAccounts },
+        ]);
+        yield* settings.updateSettings({
+          usageLimitSources: { [sourceId]: { ...config, url: path.join(temp, "other.db") } },
+        });
+        yield* sources.refresh;
+        const [retargeted] = yield* sources.current;
+        expect(retargeted?.error).toBeDefined();
+        expect(retargeted?.quotaAccounts).toBeUndefined();
+        expect(JSON.stringify(retargeted)).not.toContain(temp);
+      }).pipe(
+        Effect.provide([
+          ServerSettings.layerTest(),
+          layerIdleBackgroundPolicy,
+          Layer.succeed(SecretResolver.SecretResolver, {
+            label: (provider) => Effect.succeed(provider),
+            read: () => Effect.die("Unexpected secret lookup for a local cache"),
+            invalidate: () => Effect.void,
+          }),
+          Layer.succeed(
+            HttpClient.HttpClient,
+            HttpClient.make(() => Effect.die("Unexpected network request for a local cache")),
+          ),
+          EffectNodeCrypto.layer,
+          NodeServices.layer,
+        ]),
       ),
-      EffectNodeCrypto.layer,
-      NodeServices.layer,
-    ]),
+    ),
   ),
 );
 
@@ -2773,263 +2729,323 @@ const localOmpSourceLayer = Layer.mergeAll(
 );
 
 it.effect("dedupes OMP caches and retains last-good data for the same path only", () =>
-  Effect.gen(function* () {
-    yield* TestClock.setTime(NOW);
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-omp-usage-" });
-    const team = path.join(home, ".omp", "profiles", "team", "agent");
-    const custom = path.join(home, "custom");
-    const alias = path.join(home, "alias");
-    const teamDb = path.join(team, "agent.db");
-    const customDb = path.join(custom, "agent.db");
-    const linkedTeamDb = path.join(home, "team.db");
-    yield* fs.makeDirectory(team, { recursive: true });
-    yield* fs.makeDirectory(custom);
-    yield* fs.symlink(teamDb, linkedTeamDb);
-    yield* fs.symlink(custom, alias);
-    seedOmpCache(teamDb, 0.25);
-    seedOmpCache(customDb, 0.5);
+  TestClock.setTime(NOW).pipe(
+    Effect.andThen(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-omp-usage-" });
+        const team = path.join(home, ".omp", "profiles", "team", "agent");
+        const custom = path.join(home, "custom");
+        const alias = path.join(home, "alias");
+        const teamDb = path.join(team, "agent.db");
+        const customDb = path.join(custom, "agent.db");
+        const linkedTeamDb = path.join(home, "team.db");
+        yield* fs.makeDirectory(team, { recursive: true });
+        yield* fs.makeDirectory(custom);
+        yield* fs.symlink(teamDb, linkedTeamDb);
+        yield* fs.symlink(custom, alias);
+        seedOmpCache(teamDb, 0.25);
+        seedOmpCache(customDb, 0.5);
 
-    const settings = yield* ServerSettings.ServerSettingsService;
-    const manual = UsageLimitSourceId.make("manual");
-    const omp = { driver: ProviderDriverKind.make("omp"), enabled: true };
-    const manualSource = {
-      kind: "omp",
-      managementKey: "",
-      enabled: true,
-      url: linkedTeamDb,
-    } as const;
-    const customId = ProviderInstanceId.make("custom");
-    yield* settings.updateSettings({
-      usageLimitSources: { [manual]: manualSource },
-      providerInstances: {
-        [ProviderInstanceId.make("missing")]: omp,
-        [ProviderInstanceId.make("team")]: { ...omp, config: { launchArgs: "--profile=team" } },
-        [customId]: {
-          driver: omp.driver,
-          config: { enabled: true },
-          environment: [
-            {
-              name: ProviderInstanceEnvironmentVariableName.make("OMP_CODING_AGENT_DIR"),
-              value: "~/custom",
-              sensitive: false,
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const manual = UsageLimitSourceId.make("manual");
+        const omp = { driver: ProviderDriverKind.make("omp"), enabled: true };
+        const manualSource = {
+          kind: "omp",
+          managementKey: "",
+          enabled: true,
+          url: linkedTeamDb,
+        } as const;
+        const customId = ProviderInstanceId.make("custom");
+        yield* settings.updateSettings({
+          usageLimitSources: { [manual]: manualSource },
+          providerInstances: {
+            [ProviderInstanceId.make("missing")]: omp,
+            [ProviderInstanceId.make("team")]: { ...omp, config: { launchArgs: "--profile=team" } },
+            [customId]: {
+              driver: omp.driver,
+              config: { enabled: true },
+              environment: [
+                {
+                  name: ProviderInstanceEnvironmentVariableName.make("OMP_CODING_AGENT_DIR"),
+                  value: "~/custom",
+                  sensitive: false,
+                },
+              ],
             },
-          ],
-        },
-        [ProviderInstanceId.make("alias")]: { ...omp, config: { agentDir: alias } },
-      },
-    });
-    const sources = yield* UsageLimitSources.make.pipe(
-      Effect.provideService(HostProcess.HomeDirectory, home),
-      Effect.provideService(HostProcess.Environment, {
-        HOME: home,
-        USERPROFILE: home,
-        PI_CODING_AGENT_DIR: custom,
-      }),
-    );
-    yield* sources.refresh;
-    const initial = yield* sources.current;
-    expect(initial).toMatchObject([
-      { id: manual, kind: "omp", quotaAccounts: [{ windows: [{ usedPercent: 25 }] }] },
-      {
-        id: "omp-instance:custom",
-        kind: "omp",
-        label: "omp",
-        quotaAccounts: [{ windows: [{ usedPercent: 50 }] }],
-      },
-    ]);
-    expect(initial[1]?.quotaAccounts?.[0]?.providerInstanceId).toBeUndefined();
-    expect(yield* fs.exists(path.join(home, ".omp", "agent", "agent.db"))).toBe(false);
+            [ProviderInstanceId.make("alias")]: { ...omp, config: { agentDir: alias } },
+          },
+        });
+        const sources = yield* UsageLimitSources.make.pipe(
+          Effect.provideService(HostProcess.HomeDirectory, home),
+          Effect.provideService(HostProcess.Environment, {
+            HOME: home,
+            USERPROFILE: home,
+            PI_CODING_AGENT_DIR: custom,
+          }),
+        );
+        yield* sources.refresh;
+        const initial = yield* sources.current;
+        expect(initial).toMatchObject([
+          { id: manual, kind: "omp", quotaAccounts: [{ windows: [{ usedPercent: 25 }] }] },
+          {
+            id: "omp-instance:custom",
+            kind: "omp",
+            label: "omp",
+            quotaAccounts: [{ windows: [{ usedPercent: 50 }] }],
+          },
+        ]);
+        expect(initial[1]?.quotaAccounts?.[0]?.providerInstanceId).toBeUndefined();
+        expect(yield* fs.exists(path.join(home, ".omp", "agent", "agent.db"))).toBe(false);
 
-    yield* settings.updateSettings({
-      usageLimitSources: { [manual]: { ...manualSource, enabled: false } },
-    });
-    yield* fs.writeFileString(customDb, "corrupt cache");
-    yield* sources.refresh;
-    expect(yield* sources.current).toMatchObject([
-      {
-        id: "omp-instance:team",
-        label: "omp (team)",
-        quotaAccounts: [{ windows: [{ usedPercent: 25 }] }],
-      },
-      {
-        id: "omp-instance:custom",
-        error: expect.any(String),
-        quotaAccounts: initial[1]?.quotaAccounts,
-      },
-    ]);
+        yield* settings.updateSettings({
+          usageLimitSources: { [manual]: { ...manualSource, enabled: false } },
+        });
+        yield* fs.writeFileString(customDb, "corrupt cache");
+        yield* sources.refresh;
+        expect(yield* sources.current).toMatchObject([
+          {
+            id: "omp-instance:team",
+            label: "omp (team)",
+            quotaAccounts: [{ windows: [{ usedPercent: 25 }] }],
+          },
+          {
+            id: "omp-instance:custom",
+            error: expect.any(String),
+            quotaAccounts: initial[1]?.quotaAccounts,
+          },
+        ]);
 
-    const other = path.join(home, "other");
-    yield* fs.makeDirectory(other);
-    yield* fs.writeFileString(path.join(other, "agent.db"), "corrupt cache");
-    yield* settings.updateProviderInstance({
-      operation: "upsert",
-      instanceId: customId,
-      instance: { ...omp, config: { agentDir: other } },
-    });
-    yield* sources.refresh;
-    expect((yield* sources.current).map((entry) => entry.id)).toEqual([
-      "omp-instance:team",
-      "omp-instance:custom",
-      "omp-instance:alias",
-    ]);
-    expect((yield* sources.current)[1]?.quotaAccounts).toBeUndefined();
-  }).pipe(Effect.provide(localOmpSourceLayer)),
+        const other = path.join(home, "other");
+        yield* fs.makeDirectory(other);
+        yield* fs.writeFileString(path.join(other, "agent.db"), "corrupt cache");
+        yield* settings.updateProviderInstance({
+          operation: "upsert",
+          instanceId: customId,
+          instance: { ...omp, config: { agentDir: other } },
+        });
+        yield* sources.refresh;
+        expect((yield* sources.current).map((entry) => entry.id)).toEqual([
+          "omp-instance:team",
+          "omp-instance:custom",
+          "omp-instance:alias",
+        ]);
+        expect((yield* sources.current)[1]?.quotaAccounts).toBeUndefined();
+      }).pipe(Effect.provide(localOmpSourceLayer)),
+    ),
+  ),
 );
 
 it.effect("refreshes changed OMP instance settings and fences a disable during publication", () =>
-  Effect.gen(function* () {
-    yield* TestClock.setTime(NOW);
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-omp-settings-" });
-    const first = path.join(home, "first");
-    const second = path.join(home, "second");
-    yield* fs.makeDirectory(first);
-    yield* fs.makeDirectory(second);
-    seedOmpCache(path.join(first, "agent.db"), 0.2);
-    seedOmpCache(path.join(second, "agent.db"), 0.6);
+  TestClock.setTime(NOW).pipe(
+    Effect.andThen(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-omp-settings-" });
+        const first = path.join(home, "first");
+        const second = path.join(home, "second");
+        yield* fs.makeDirectory(first);
+        yield* fs.makeDirectory(second);
+        seedOmpCache(path.join(first, "agent.db"), 0.2);
+        seedOmpCache(path.join(second, "agent.db"), 0.6);
 
-    const settings = yield* ServerSettings.ServerSettingsService;
-    const instanceId = ProviderInstanceId.make("work");
-    const envName = ProviderInstanceEnvironmentVariableName.make("OMP_CODING_AGENT_DIR");
-    const instance = {
-      driver: ProviderDriverKind.make("omp"),
-      enabled: true,
-      environment: [{ name: envName, value: first, sensitive: false }],
-    };
-    const original = yield* settings.updateProviderInstance({
-      operation: "upsert",
-      instanceId,
-      instance,
-    });
-    const changes = yield* Effect.acquireRelease(
-      PubSub.unbounded<ServerSettingsModel>(),
-      PubSub.shutdown,
-    );
-    const subscription = yield* PubSub.subscribe(changes);
-    yield* PubSub.publish(changes, original);
-    const waitingOnSnapshot = yield* Deferred.make<void>();
-    const releaseSnapshot = yield* Deferred.make<void>();
-    let pauseNextSnapshot = false;
-    const sources = yield* UsageLimitSources.make.pipe(
-      Effect.provideService(ServerSettings.ServerSettingsService, {
-        ...settings,
-        streamChanges: Stream.fromSubscription(subscription),
-        subscribeChanges: Effect.succeed(Stream.fromSubscription(subscription)),
-        withSettingsSnapshot: (use) =>
-          Effect.suspend(() => {
-            if (!pauseNextSnapshot) return settings.withSettingsSnapshot(use);
-            pauseNextSnapshot = false;
-            return Deferred.succeed(waitingOnSnapshot, undefined).pipe(
-              Effect.andThen(Deferred.await(releaseSnapshot)),
-              Effect.andThen(settings.withSettingsSnapshot(use)),
-            );
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const instanceId = ProviderInstanceId.make("work");
+        const envName = ProviderInstanceEnvironmentVariableName.make("OMP_CODING_AGENT_DIR");
+        const instance = {
+          driver: ProviderDriverKind.make("omp"),
+          enabled: true,
+          environment: [{ name: envName, value: first, sensitive: false }],
+        };
+        const original = yield* settings.updateProviderInstance({
+          operation: "upsert",
+          instanceId,
+          instance,
+        });
+        const changes = yield* Effect.acquireRelease(
+          PubSub.unbounded<ServerSettingsModel>(),
+          PubSub.shutdown,
+        );
+        const subscription = yield* PubSub.subscribe(changes);
+        yield* PubSub.publish(changes, original);
+        const waitingOnSnapshot = yield* Deferred.make<void>();
+        const releaseSnapshot = yield* Deferred.make<void>();
+        let pauseNextSnapshot = false;
+        const sources = yield* UsageLimitSources.make.pipe(
+          Effect.provideService(ServerSettings.ServerSettingsService, {
+            ...settings,
+            streamChanges: Stream.fromSubscription(subscription),
+            subscribeChanges: Effect.succeed(Stream.fromSubscription(subscription)),
+            withSettingsSnapshot: (use) =>
+              Effect.suspend(() => {
+                if (!pauseNextSnapshot) return settings.withSettingsSnapshot(use);
+                pauseNextSnapshot = false;
+                return Deferred.succeed(waitingOnSnapshot, undefined).pipe(
+                  Effect.andThen(Deferred.await(releaseSnapshot)),
+                  Effect.andThen(settings.withSettingsSnapshot(use)),
+                );
+              }),
           }),
-      }),
-      Effect.provideService(HostProcess.HomeDirectory, home),
-      Effect.provideService(HostProcess.Environment, { HOME: home, USERPROFILE: home }),
-    );
-    const snapshotId = "omp-instance:work";
-    const waitForSnapshot = (usedPercent: number, label: string) =>
-      sources.streamChanges.pipe(
-        Stream.filter((snapshots) => {
-          const [snapshot] = snapshots;
-          return (
-            snapshot?.label === label &&
-            snapshot.quotaAccounts?.[0]?.windows[0]?.usedPercent === usedPercent
+          Effect.provideService(HostProcess.HomeDirectory, home),
+          Effect.provideService(HostProcess.Environment, { HOME: home, USERPROFILE: home }),
+        );
+        const snapshotId = "omp-instance:work";
+        const waitForSnapshot = (usedPercent: number, label: string) =>
+          sources.streamChanges.pipe(
+            Stream.filter((snapshots) => {
+              const [snapshot] = snapshots;
+              return (
+                snapshot?.label === label &&
+                snapshot.quotaAccounts?.[0]?.windows[0]?.usedPercent === usedPercent
+              );
+            }),
+            Stream.runHead,
+            Effect.flatMap(Effect.fromOption),
           );
-        }),
-        Stream.runHead,
-        Effect.flatMap(Effect.fromOption),
-      );
-    expect(yield* waitForSnapshot(20, "omp")).toMatchObject([{ id: snapshotId }]);
+        expect(yield* waitForSnapshot(20, "omp")).toMatchObject([{ id: snapshotId }]);
 
-    const renamedInstance = { ...instance, displayName: "Work" };
-    const renamed = yield* settings.updateProviderInstance({
-      operation: "upsert",
-      instanceId,
-      instance: renamedInstance,
-    });
-    yield* PubSub.publish(changes, renamed);
-    expect(yield* waitForSnapshot(20, "Work")).toMatchObject([{ id: snapshotId }]);
+        const renamedInstance = { ...instance, displayName: "Work" };
+        const renamed = yield* settings.updateProviderInstance({
+          operation: "upsert",
+          instanceId,
+          instance: renamedInstance,
+        });
+        yield* PubSub.publish(changes, renamed);
+        expect(yield* waitForSnapshot(20, "Work")).toMatchObject([{ id: snapshotId }]);
 
-    const retargetedInstance = {
-      ...renamedInstance,
-      environment: [{ name: envName, value: second, sensitive: false }],
-    };
-    const retargeted = yield* settings.updateProviderInstance({
-      operation: "upsert",
-      instanceId,
-      instance: retargetedInstance,
-    });
-    yield* PubSub.publish(changes, retargeted);
-    expect(yield* waitForSnapshot(60, "Work")).toMatchObject([{ id: snapshotId }]);
+        const retargetedInstance = {
+          ...renamedInstance,
+          environment: [{ name: envName, value: second, sensitive: false }],
+        };
+        const retargeted = yield* settings.updateProviderInstance({
+          operation: "upsert",
+          instanceId,
+          instance: retargetedInstance,
+        });
+        yield* PubSub.publish(changes, retargeted);
+        expect(yield* waitForSnapshot(60, "Work")).toMatchObject([{ id: snapshotId }]);
 
-    pauseNextSnapshot = true;
-    const poll = yield* Effect.forkChild(sources.refresh);
-    yield* Deferred.await(waitingOnSnapshot);
-    yield* settings.updateProviderInstance({
-      operation: "upsert",
-      instanceId,
-      instance: { ...retargetedInstance, enabled: false },
-    });
-    yield* Deferred.succeed(releaseSnapshot, undefined);
-    yield* Fiber.join(poll);
-    expect(yield* sources.current).toEqual([]);
-  }).pipe(Effect.provide(localOmpSourceLayer)),
+        pauseNextSnapshot = true;
+        const poll = yield* Effect.forkChild(sources.refresh);
+        yield* Deferred.await(waitingOnSnapshot);
+        yield* settings.updateProviderInstance({
+          operation: "upsert",
+          instanceId,
+          instance: { ...retargetedInstance, enabled: false },
+        });
+        yield* Deferred.succeed(releaseSnapshot, undefined);
+        yield* Fiber.join(poll);
+        expect(yield* sources.current).toEqual([]);
+      }).pipe(Effect.provide(localOmpSourceLayer)),
+    ),
+  ),
 );
 
-it.effect("names an anonymous HTTP quota source by its exact path", () =>
-  Effect.gen(function* () {
-    const sources = yield* UsageLimitSources.make;
-    yield* sources.refresh;
-    expect((yield* sources.current).map((source) => source.endpoint)).toEqual([
-      "https://quota.test/quota",
-      "https://quota.test/quota/",
-    ]);
+const countHttpQuotaReadsAfterProfileSwitch = (
+  from: "performance" | "battery-saver",
+  to: "performance" | "battery-saver",
+) => {
+  let requests = 0;
+  const client = HttpClient.make((request) =>
+    Effect.sync(() => {
+      requests += 1;
+      return HttpClientResponse.fromWeb(
+        request,
+        Response.json({
+          version: 1,
+          accounts: [
+            {
+              id: "account",
+              label: "External plan",
+              windows: [{ id: "monthly", kind: "monthly", label: "Monthly", usedPercent: 35 }],
+            },
+          ],
+        }),
+      );
+    }),
+  );
+  return Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
+    yield* backgroundPolicy.reportClientActivity(
+      AuthSessionId.make("session-1"),
+      RpcClientId.make(1),
+      {
+        clientId: "test-client",
+        clientKind: "web",
+        visible: true,
+        focused: true,
+        recentlyInteracted: true,
+        scopes: [{ type: "provider-status" }],
+        ttlMs: 120_000,
+        observedAt: yield* DateTime.now,
+      },
+    );
+    const updates = yield* Queue.unbounded<ServerSettingsValue>();
+    const seen = yield* Queue.unbounded<void>();
+    const select = (profile: "performance" | "battery-saver") =>
+      settings.updateSettings({ backgroundActivity: { profile, schemaVersion: 1, overrides: {} } });
+    yield* select(from);
+    const sources = yield* UsageLimitSources.make.pipe(
+      Effect.provideService(
+        ServerSettings.ServerSettingsService,
+        ServerSettings.ServerSettingsService.of({
+          ...settings,
+          subscribeChanges: Effect.succeed(
+            Stream.fromQueue(updates).pipe(Stream.tap(() => Queue.offer(seen, undefined))),
+          ),
+        }),
+      ),
+    );
+    yield* sources.streamChanges.pipe(
+      Stream.filter((rows) => rows.length > 0),
+      Stream.runHead,
+    );
+    yield* TestClock.adjust("10 seconds");
+    yield* Queue.offer(updates, yield* select(to));
+    yield* Queue.take(seen);
+    yield* TestClock.adjust("65 seconds");
+    return requests;
   }).pipe(
-    Effect.provide([
-      Layer.succeed(SecretResolver.SecretResolver, {
-        label: (provider) => Effect.succeed(provider),
-        read: (references) => Effect.succeed(references.map(() => undefined)),
-        invalidate: () => Effect.void,
-      }),
-      ServerSettings.layerTest({
-        usageLimitSources: {
-          [UsageLimitSourceId.make("bare")]: {
-            kind: "http",
-            url: "https://quota.test/quota",
-            managementKey: "",
-            enabled: true,
-          },
-          [UsageLimitSourceId.make("slash")]: {
-            kind: "http",
-            url: "https://quota.test/quota/",
-            managementKey: "",
-            enabled: true,
+    Effect.provide(
+      layerUsageTestEnv(
+        {
+          usageLimitSources: {
+            [UsageLimitSourceId.make("quota")]: {
+              kind: "http",
+              url: "https://quota.test/v1",
+              managementKey: "test-token",
+              enabled: true,
+            },
           },
         },
-      }),
-      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
-      }),
-      Layer.succeed(
-        HttpClient.HttpClient,
-        HttpClient.make((request) =>
-          Effect.succeed(
-            HttpClientResponse.fromWeb(
-              request,
-              new Response(JSON.stringify({ version: 1, accounts: [] })),
-            ),
-          ),
-        ),
+        client,
       ),
-      EffectNodeCrypto.layer,
-      NodeServices.layer,
-    ]),
-  ),
+    ),
+  );
+};
+
+it.effect.each([
+  {
+    name: "moves to the shorter interval when the profile speeds up",
+    // Battery Saver (15 min) to Performance (1 min) at 10s: the next read lands by 75s.
+    from: "battery-saver" as const,
+    to: "performance" as const,
+    expected: 2,
+  },
+  {
+    name: "drops the old shorter timer when the profile slows down",
+    // Performance to Battery Saver at 10s: the old one-minute timer must not read at 60s.
+    from: "performance" as const,
+    to: "battery-saver" as const,
+    expected: 1,
+  },
+])("an HTTP quota refresh $name", ({ from, to, expected }) =>
+  Effect.gen(function* () {
+    expect(yield* countHttpQuotaReadsAfterProfileSwitch(from, to)).toBe(expected);
+  }),
 );
 
 it.effect("reads a management key from its secret provider", () => {
@@ -3054,48 +3070,45 @@ it.effect("reads a management key from its secret provider", () => {
     ]);
     expect(authorizations).toEqual(["Bearer resolved-key"]);
   }).pipe(
-    Effect.provide([
-      ServerSettings.layerTest({
-        usageLimitSources: {
-          [UsageLimitSourceId.make("resolved-hub")]: {
-            kind: "cliproxy",
-            url: "https://resolved.test",
-            managementKey: keySource("cliproxy#key"),
-            enabled: true,
-          },
-          [UsageLimitSourceId.make("unresolved-hub")]: {
-            kind: "cliproxy",
-            url: "https://unresolved.test",
-            managementKey: keySource("missing#key"),
-            enabled: true,
+    Effect.provide(
+      layerUsageTestEnv(
+        {
+          usageLimitSources: {
+            [UsageLimitSourceId.make("resolved-hub")]: {
+              kind: "cliproxy",
+              url: "https://resolved.test",
+              managementKey: keySource("cliproxy#key"),
+              enabled: true,
+            },
+            [UsageLimitSourceId.make("unresolved-hub")]: {
+              kind: "cliproxy",
+              url: "https://unresolved.test",
+              managementKey: keySource("missing#key"),
+              enabled: true,
+            },
           },
         },
-      }),
-      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
-      }),
-      Layer.succeed(SecretResolver.SecretResolver, {
-        label: (provider) => Effect.succeed(provider),
-        read: (references) =>
-          Effect.succeed(
-            references.map((reference) =>
-              reference.reference === "cliproxy#key" ? "resolved-key" : undefined,
-            ),
-          ),
-        invalidate: () => Effect.void,
-      }),
-      Layer.succeed(
-        HttpClient.HttpClient,
         HttpClient.make((request) =>
           Effect.sync(() => {
             authorizations.push(request.headers.authorization);
             return HttpClientResponse.fromWeb(request, Response.json({ files: [] }));
           }),
         ),
+        Layer.succeed(
+          SecretResolver.SecretResolver,
+          SecretResolver.SecretResolver.of({
+            label: (provider) => Effect.succeed(provider),
+            read: (references) =>
+              Effect.succeed(
+                references.map((reference) =>
+                  reference.reference === "cliproxy#key" ? "resolved-key" : undefined,
+                ),
+              ),
+            invalidate: () => Effect.void,
+          }),
+        ),
       ),
-      EffectNodeCrypto.layer,
-      NodeServices.layer,
-    ]),
+    ),
   );
 });
 
@@ -3131,27 +3144,18 @@ it.effect("keeps an account's last good reading when the hub's next read of it i
     refused = true;
     expect(yield* read).toMatchObject({ windows: [], unavailable: { reason: "probeFailed" } });
   }).pipe(
-    Effect.provide([
-      ServerSettings.layerTest({
-        usageLimitSources: {
-          [UsageLimitSourceId.make("hub")]: {
-            kind: "cliproxy",
-            url: "http://hub.test:8317",
-            managementKey: "management-secret",
-            enabled: true,
+    Effect.provide(
+      layerUsageTestEnv(
+        {
+          usageLimitSources: {
+            [UsageLimitSourceId.make("hub")]: {
+              kind: "cliproxy",
+              url: "http://hub.test:8317",
+              managementKey: "management-secret",
+              enabled: true,
+            },
           },
         },
-      }),
-      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(false),
-      }),
-      Layer.succeed(SecretResolver.SecretResolver, {
-        label: (provider) => Effect.succeed(provider),
-        read: (references) => Effect.succeed(references.map(() => undefined)),
-        invalidate: () => Effect.void,
-      }),
-      Layer.succeed(
-        HttpClient.HttpClient,
         HttpClient.make((request) =>
           Effect.sync(() => {
             if (new URL(request.url).pathname.endsWith("/auth-files")) {
@@ -3195,9 +3199,7 @@ it.effect("keeps an account's last good reading when the hub's next read of it i
           }),
         ),
       ),
-      EffectNodeCrypto.layer,
-      NodeServices.layer,
-    ]),
+    ),
   );
 });
 
@@ -3258,13 +3260,13 @@ it.each([
     expected: null,
   },
   {
-    name: "unknown when a spent window has no reset or already reset",
+    name: "unknown when a spent window has no reset",
     accounts: [{ windows: [{ ...spent("five_hour", 1), resetsAt: undefined }] }],
     model: "claude-haiku-5-5",
     expected: null,
   },
   {
-    name: "a model-scoped weekly window blocks only its own model",
+    name: "a model-scoped weekly window does not block another model",
     accounts: [{ windows: [spent("seven_day_fable", 5)] }],
     model: "claude-haiku-5-5",
     expected: null,
@@ -3321,10 +3323,15 @@ it.effect("the reset fallback refreshes its hub, and a stalled hub cannot hold t
       Effect.provide(
         UsageLimitSources.layerResetFallback.pipe(
           Layer.provide(
-            Layer.mock(UsageLimitSources.UsageLimitSources)({
-              current: Effect.sync(() => current),
-              refresh: Effect.suspend(() => refresh),
-            }),
+            Layer.succeed(
+              UsageLimitSources.UsageLimitSources,
+              UsageLimitSources.UsageLimitSources.of({
+                current: Effect.sync(() => current),
+                refresh: Effect.suspend(() => refresh),
+                streamChanges: Stream.empty,
+                consumeResetCredit: () => Effect.die("unused"),
+              }),
+            ),
           ),
         ),
       ),
@@ -3342,161 +3349,166 @@ it.effect("the reset fallback refreshes its hub, and a stalled hub cannot hold t
 it.effect(
   "reads local claude-swap backup quotas only when opted in, excludes active Claude account, and prunes on disable",
   () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(NOW);
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-swap-home-" });
-      const configsDir = path.join(home, ".claude-swap-backup", "configs");
-      const cacheDir = path.join(home, ".claude-swap-backup", "cache");
-      yield* fs.makeDirectory(configsDir, { recursive: true });
-      yield* fs.makeDirectory(cacheDir, { recursive: true });
+    TestClock.setTime(NOW).pipe(
+      Effect.andThen(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-swap-home-" });
+          const configsDir = path.join(home, ".claude-swap-backup", "configs");
+          const cacheDir = path.join(home, ".claude-swap-backup", "cache");
+          yield* fs.makeDirectory(configsDir, { recursive: true });
+          yield* fs.makeDirectory(cacheDir, { recursive: true });
 
-      // Active account in ~/.claude.json (slot 1) must be excluded to prevent double-counting.
-      yield* fs.writeFileString(
-        path.join(home, ".claude.json"),
-        JSON.stringify({
-          oauthAccount: {
-            accountUuid: "acct-active",
-            organizationUuid: "org-active",
-            emailAddress: "active@example.com",
-          },
-        }),
-      );
-      yield* fs.writeFileString(
-        path.join(configsDir, ".claude-config-1-active@example.com.json"),
-        JSON.stringify({
-          oauthAccount: {
-            accountUuid: "acct-active",
-            organizationUuid: "org-active",
-            emailAddress: "active@example.com",
-            planDisplayName: "Max",
-          },
-        }),
-      );
-      yield* fs.writeFileString(
-        path.join(configsDir, ".claude-config-2-backup@example.com.json"),
-        JSON.stringify({
-          oauthAccount: {
-            accountUuid: "acct-backup",
-            organizationUuid: "org-backup",
-            emailAddress: "backup@example.com",
-            planDisplayName: "Pro",
-          },
-        }),
-      );
-      yield* fs.writeFileString(
-        path.join(cacheDir, "usage.json"),
-        JSON.stringify({
-          schemaVersion: 2,
-          accounts: {
-            "1": {
-              email: "active@example.com",
-              organizationUuid: "org-active",
-              fetchedAt: Math.floor((NOW - 10 * 60_000) / 1_000),
-              lastError: null,
-              lastGood: { five_hour: { pct: 50 } },
-            },
-            "2": {
-              email: "backup@example.com",
-              organizationUuid: "org-backup",
-              fetchedAt: Math.floor((NOW - 10 * 60_000) / 1_000),
-              lastError: "http-429",
-              lastGood: {
-                five_hour: { pct: 32, resets_at: at(3) },
-                seven_day: { pct: 18, resets_at: at(72) },
+          // Active account in ~/.claude.json (slot 1) must be excluded to prevent double-counting.
+          yield* fs.writeFileString(
+            path.join(home, ".claude.json"),
+            JSON.stringify({
+              oauthAccount: {
+                accountUuid: "acct-active",
+                organizationUuid: "org-active",
+                emailAddress: "active@example.com",
               },
-            },
-          },
-        }),
-      );
-
-      const settingsRef = yield* Ref.make<ServerSettingsModel>(DEFAULT_SERVER_SETTINGS);
-      const settingsChanges = yield* Effect.acquireRelease(
-        PubSub.unbounded<ServerSettingsModel>(),
-        PubSub.shutdown,
-      );
-      const writeLock = yield* Semaphore.make(1);
-      const settingsService: ServerSettings.ServerSettingsService["Service"] = {
-        start: Effect.void,
-        ready: Effect.void,
-        getSettings: Ref.get(settingsRef),
-        updateSettings: (patch) =>
-          writeLock.withPermits(1)(
-            Effect.gen(function* () {
-              const next = yield* Ref.updateAndGet(settingsRef, (current) =>
-                applyServerSettingsPatch(current, patch),
-              );
-              yield* PubSub.publish(settingsChanges, next);
-              return next;
             }),
-          ),
-        ...unsupportedSettingsMutations,
-        withSettingsSnapshot: (use) =>
-          writeLock.withPermits(1)(Ref.get(settingsRef).pipe(Effect.flatMap(use))),
-        streamChanges: Stream.fromPubSub(settingsChanges),
-        subscribeChanges: PubSub.subscribe(settingsChanges).pipe(
-          Effect.map((subscription) => Stream.fromSubscription(subscription)),
-        ),
-      };
-
-      const sources = yield* UsageLimitSources.make.pipe(
-        Effect.provide([
-          Layer.succeed(ServerSettings.ServerSettingsService, settingsService),
-          Layer.succeed(HostProcess.HomeDirectory, home),
-        ]),
-      );
-
-      // Default disabled: zero snapshots emitted.
-      yield* sources.refresh;
-      expect(yield* sources.current).toEqual([]);
-
-      // Enable claudeSwap: streamChanges triggers refresh and publishes ONLY inactive backup account.
-      yield* settingsService.updateSettings({ usageLocalHistorySources: { claudeSwap: true } });
-      const enabled = yield* sources.streamChanges.pipe(
-        Stream.filter((snapshots) => snapshots.length === 1),
-        Stream.runHead,
-        Effect.flatMap(Effect.fromOption),
-      );
-      expect(enabled).toMatchObject([
-        {
-          id: "claude-swap-local",
-          kind: "claudeSwap",
-          label: "claude-swap",
-          accounts: [
-            {
-              driver: "claudeAgent",
-              email: "backup@example.com",
-              workspaceId: "org-backup",
-              plan: "Pro",
-              usageLimits: {
-                windows: [
-                  { id: "five_hour", usedPercent: 32, resetsAt: at(3) },
-                  { id: "seven_day", usedPercent: 18, resetsAt: at(72) },
-                ],
-                serviceNotice: { message: "http-429", severity: "warning" },
+          );
+          yield* fs.writeFileString(
+            path.join(configsDir, ".claude-config-1-active@example.com.json"),
+            JSON.stringify({
+              oauthAccount: {
+                accountUuid: "acct-active",
+                organizationUuid: "org-active",
+                emailAddress: "active@example.com",
+                planDisplayName: "Max",
               },
-            },
-          ],
-        },
-      ]);
+            }),
+          );
+          yield* fs.writeFileString(
+            path.join(configsDir, ".claude-config-2-backup@example.com.json"),
+            JSON.stringify({
+              oauthAccount: {
+                accountUuid: "acct-backup",
+                organizationUuid: "org-backup",
+                emailAddress: "backup@example.com",
+                planDisplayName: "Pro",
+              },
+            }),
+          );
+          yield* fs.writeFileString(
+            path.join(cacheDir, "usage.json"),
+            JSON.stringify({
+              schemaVersion: 2,
+              accounts: {
+                "1": {
+                  email: "active@example.com",
+                  organizationUuid: "org-active",
+                  fetchedAt: Math.floor((NOW - 10 * 60_000) / 1_000),
+                  lastError: null,
+                  lastGood: { five_hour: { pct: 50 } },
+                },
+                "2": {
+                  email: "backup@example.com",
+                  organizationUuid: "org-backup",
+                  fetchedAt: Math.floor((NOW - 10 * 60_000) / 1_000),
+                  lastError: "http-429",
+                  lastGood: {
+                    five_hour: { pct: 32, resets_at: at(3) },
+                    seven_day: { pct: 18, resets_at: at(72) },
+                  },
+                },
+              },
+            }),
+          );
 
-      // Disable claudeSwap: streamChanges triggers refresh and immediately prunes snapshot.
-      yield* settingsService.updateSettings({ usageLocalHistorySources: { claudeSwap: false } });
-      const disabled = yield* sources.streamChanges.pipe(
-        Stream.filter((snapshots) => snapshots.length === 0),
-        Stream.runHead,
-        Effect.flatMap(Effect.fromOption),
-      );
-      expect(disabled).toEqual([]);
-    }).pipe(
-      Effect.provide([
-        externalSourceTestLayer,
-        Layer.succeed(
-          HttpClient.HttpClient,
-          HttpClient.make(() => Effect.die("Unexpected network request for local claude-swap")),
+          const settingsRef = yield* Ref.make<ServerSettingsModel>(DEFAULT_SERVER_SETTINGS);
+          const settingsChanges = yield* Effect.acquireRelease(
+            PubSub.unbounded<ServerSettingsModel>(),
+            PubSub.shutdown,
+          );
+          const writeLock = yield* Semaphore.make(1);
+          const settingsService: ServerSettings.ServerSettingsService["Service"] = {
+            start: Effect.void,
+            ready: Effect.void,
+            getSettings: Ref.get(settingsRef),
+            updateSettings: (patch) =>
+              writeLock.withPermits(1)(
+                Effect.gen(function* () {
+                  const next = yield* Ref.updateAndGet(settingsRef, (current) =>
+                    applyServerSettingsPatch(current, patch),
+                  );
+                  yield* PubSub.publish(settingsChanges, next);
+                  return next;
+                }),
+              ),
+            ...unsupportedSettingsMutations,
+            withSettingsSnapshot: (use) =>
+              writeLock.withPermits(1)(Ref.get(settingsRef).pipe(Effect.flatMap(use))),
+            streamChanges: Stream.fromPubSub(settingsChanges),
+            subscribeChanges: PubSub.subscribe(settingsChanges).pipe(
+              Effect.map((subscription) => Stream.fromSubscription(subscription)),
+            ),
+          };
+
+          const sources = yield* UsageLimitSources.make.pipe(
+            Effect.provide([
+              Layer.succeed(ServerSettings.ServerSettingsService, settingsService),
+              Layer.succeed(HostProcess.HomeDirectory, home),
+            ]),
+          );
+
+          // Default disabled: zero snapshots emitted.
+          yield* sources.refresh;
+          expect(yield* sources.current).toEqual([]);
+
+          // Enable claudeSwap: streamChanges triggers refresh and publishes ONLY inactive backup account.
+          yield* settingsService.updateSettings({ usageLocalHistorySources: { claudeSwap: true } });
+          const enabled = yield* sources.streamChanges.pipe(
+            Stream.filter((snapshots) => snapshots.length === 1),
+            Stream.runHead,
+            Effect.flatMap(Effect.fromOption),
+          );
+          expect(enabled).toMatchObject([
+            {
+              id: "claude-swap-local",
+              kind: "claudeSwap",
+              label: "claude-swap",
+              accounts: [
+                {
+                  driver: "claudeAgent",
+                  email: "backup@example.com",
+                  workspaceId: "org-backup",
+                  plan: "Pro",
+                  usageLimits: {
+                    windows: [
+                      { id: "five_hour", usedPercent: 32, resetsAt: at(3) },
+                      { id: "seven_day", usedPercent: 18, resetsAt: at(72) },
+                    ],
+                    serviceNotice: { message: "http-429", severity: "warning" },
+                  },
+                },
+              ],
+            },
+          ]);
+
+          // Disable claudeSwap: streamChanges triggers refresh and immediately prunes snapshot.
+          yield* settingsService.updateSettings({
+            usageLocalHistorySources: { claudeSwap: false },
+          });
+          const disabled = yield* sources.streamChanges.pipe(
+            Stream.filter((snapshots) => snapshots.length === 0),
+            Stream.runHead,
+            Effect.flatMap(Effect.fromOption),
+          );
+          expect(disabled).toEqual([]);
+        }).pipe(
+          Effect.provide([
+            externalSourceTestLayer,
+            Layer.succeed(
+              HttpClient.HttpClient,
+              HttpClient.make(() => Effect.die("Unexpected network request for local claude-swap")),
+            ),
+          ]),
         ),
-      ]),
+      ),
     ),
 );
 
@@ -3542,15 +3554,12 @@ it.effect(
         );
       }),
     );
-    const hubSettings: ServerSettingsValue = {
-      ...DEFAULT_SERVER_SETTINGS,
-      usageLimitSources: {
-        [UsageLimitSourceId.make("hub")]: {
-          kind: "cliproxy",
-          url: "http://hub.test:8317",
-          managementKey: "management-secret",
-          enabled: true,
-        },
+    const usageLimitSources = {
+      [UsageLimitSourceId.make("hub")]: {
+        kind: "cliproxy" as const,
+        url: "http://hub.test:8317",
+        managementKey: "management-secret",
+        enabled: true,
       },
     };
     const otherEnvironmentProvider = (checkedAt: string): ServerProvider => ({
@@ -3572,110 +3581,107 @@ it.effect(
     });
     return Effect.gen(function* () {
       yield* TestClock.setTime(NOW);
-      const settingsChanges = yield* Queue.unbounded<ServerSettingsValue>();
-      const settingsPulled = yield* Queue.unbounded<void>();
-      const settingsLayer = Layer.mock(ServerSettings.ServerSettingsService)({
-        getSettings: Effect.succeed(hubSettings),
-        withSettingsSnapshot: (use) => use(hubSettings),
-        subscribeChanges: Effect.succeed(
-          Stream.fromQueue(settingsChanges).pipe(
-            Stream.tap(() => Queue.offer(settingsPulled, undefined)),
+      yield* Effect.gen(function* () {
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const hubSettings = yield* settings.getSettings;
+        const settingsChanges = yield* Queue.unbounded<ServerSettingsValue>();
+        const settingsPulled = yield* Queue.unbounded<void>();
+        const sources = yield* UsageLimitSources.make.pipe(
+          Effect.provideService(
+            ServerSettings.ServerSettingsService,
+            ServerSettings.ServerSettingsService.of({
+              ...settings,
+              subscribeChanges: Effect.succeed(
+                Stream.fromQueue(settingsChanges).pipe(
+                  Stream.tap(() => Queue.offer(settingsPulled, undefined)),
+                ),
+              ),
+            }),
           ),
-        ),
-      });
-      const sources = yield* UsageLimitSources.make.pipe(Effect.provide(settingsLayer));
-
-      const emissions = yield* Queue.unbounded<ReadonlyArray<UsageLimitSourceSnapshot>>();
-      yield* sources.streamChanges.pipe(
-        Stream.filter((snapshot) => snapshot.length > 0),
-        Stream.runForEach((snapshot) => Queue.offer(emissions, snapshot)),
-        Effect.forkScoped,
-      );
-      // Wait for the startup refresh to settle before exercising subsequent refreshes and settings edits.
-      const initial = yield* Queue.take(emissions);
-      expect(initial[0]?.accounts[0]?.usageLimits.windows[0]?.usedPercent).toBe(35);
-      const initialCheckedAt = initial[0]!.checkedAt;
-      const peerCheckedAt = DateTime.formatIso(DateTime.makeUnsafe(NOW + 60_000));
-      const expectedRefreshedAt = DateTime.formatIso(DateTime.makeUnsafe(NOW + 120_000));
-
-      const hubEnv = EnvironmentId.make("env-hub");
-      const peerEnv = EnvironmentId.make("env-peer");
-      const pooledFor = (hubSources: ReadonlyArray<UsageLimitSourceSnapshot>) =>
-        collectLimitAccounts(
-          new Map([
-            [
-              hubEnv,
-              {
-                entry: { target: { label: "Hub" } },
-                serverConfig: { providers: [], usageLimitSources: hubSources },
-              },
-            ],
-            [
-              peerEnv,
-              {
-                entry: { target: { label: "Peer" } },
-                serverConfig: { providers: [otherEnvironmentProvider(peerCheckedAt)] },
-              },
-            ],
-          ]),
         );
 
-      // Before the hub re-polls, the peer's newer reading wins.
-      expect(pooledFor(initial)[0]?.limits.windows[0]?.usedPercent).toBe(60);
+        const emissions = yield* Queue.unbounded<ReadonlyArray<UsageLimitSourceSnapshot>>();
+        yield* sources.streamChanges.pipe(
+          Stream.filter((snapshot) => snapshot.length > 0),
+          Stream.runForEach((snapshot) => Queue.offer(emissions, snapshot)),
+          Effect.forkScoped,
+        );
+        // Wait for the startup refresh to settle before exercising subsequent refreshes and settings edits.
+        const initial = yield* Queue.take(emissions);
+        expect(initial[0]?.accounts[0]?.usageLimits.windows[0]?.usedPercent).toBe(35);
+        const initialCheckedAt = initial[0]!.checkedAt;
+        const peerCheckedAt = DateTime.formatIso(DateTime.makeUnsafe(NOW + 60_000));
+        const expectedRefreshedAt = DateTime.formatIso(DateTime.makeUnsafe(NOW + 120_000));
 
-      // A successful hub poll with unchanged quota advances checkedAt so the hub wins again.
-      yield* TestClock.adjust("2 minutes");
-      yield* sources.refresh;
-      const refreshed = yield* Queue.take(emissions);
-      const refreshedCheckedAt = refreshed[0]!.checkedAt;
-      expect(refreshedCheckedAt).toBe(expectedRefreshedAt);
-      expect(refreshedCheckedAt > initialCheckedAt).toBe(true);
-      expect((yield* sources.current)[0]?.checkedAt).toBe(refreshedCheckedAt);
+        const hubEnv = EnvironmentId.make("env-hub");
+        const peerEnv = EnvironmentId.make("env-peer");
+        const pooledFor = (hubSources: ReadonlyArray<UsageLimitSourceSnapshot>) =>
+          collectLimitAccounts(
+            new Map([
+              [
+                hubEnv,
+                {
+                  entry: { target: { label: "Hub" } },
+                  serverConfig: { providers: [], usageLimitSources: hubSources },
+                },
+              ],
+              [
+                peerEnv,
+                {
+                  entry: { target: { label: "Peer" } },
+                  serverConfig: { providers: [otherEnvironmentProvider(peerCheckedAt)] },
+                },
+              ],
+            ]),
+          );
 
-      // Applying only the compact check-stamp delta keeps the pooled hub reading freshest.
-      const stamps = usageLimitSourceCheckStamps(initial, refreshed);
-      const clientSources = applyUsageLimitSourceCheckStamps(initial, stamps);
-      expect(pooledFor(clientSources)[0]?.limits.checkedAt).toBe(expectedRefreshedAt);
-      expect(pooledFor(clientSources)[0]?.limits.windows[0]?.usedPercent).toBe(35);
+        // Before the hub re-polls, the peer's newer reading wins.
+        expect(pooledFor(initial)[0]?.limits.windows[0]?.usedPercent).toBe(60);
 
-      // Unrelated settings edits with structurally identical usageLimitSources do not trigger a poll.
-      const pollsBeforeSettingsEdit = pollCount;
-      yield* Queue.offer(settingsChanges, {
-        ...hubSettings,
-        defaultAutoPull: !hubSettings.defaultAutoPull,
-        usageLimitSources: structuredClone(hubSettings.usageLimitSources),
-      });
-      yield* Queue.take(settingsPulled);
-      yield* Queue.offer(settingsChanges, {
-        ...hubSettings,
-        defaultAutoPull: hubSettings.defaultAutoPull,
-        usageLimitSources: structuredClone(hubSettings.usageLimitSources),
-      });
-      yield* Queue.take(settingsPulled);
-      yield* Effect.yieldNow;
-      expect(pollCount).toBe(pollsBeforeSettingsEdit);
+        // A successful hub poll with unchanged quota advances checkedAt so the hub wins again.
+        yield* TestClock.adjust("2 minutes");
+        yield* sources.refresh;
+        const refreshed = yield* Queue.take(emissions);
+        const refreshedCheckedAt = refreshed[0]!.checkedAt;
+        expect(refreshedCheckedAt).toBe(expectedRefreshedAt);
+        expect(refreshedCheckedAt > initialCheckedAt).toBe(true);
+        expect((yield* sources.current)[0]?.checkedAt).toBe(refreshedCheckedAt);
 
-      // A real quota change publishes immediately as the very next stream item.
-      usedPercent = 52;
-      yield* TestClock.adjust("1 minute");
-      yield* sources.refresh;
-      const updated = yield* Queue.take(emissions);
-      expect(updated[0]?.accounts[0]?.usageLimits.windows[0]?.usedPercent).toBe(52);
-    }).pipe(
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        Layer.succeed(SecretResolver.SecretResolver, {
-          label: (provider) => Effect.succeed(provider),
-          read: (references) => Effect.succeed(references.map(() => undefined)),
-          invalidate: () => Effect.void,
-        }),
-        Layer.succeed(HttpClient.HttpClient, client),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
-    );
+        // Applying only the compact check-stamp delta keeps the pooled hub reading freshest.
+        const stamps = usageLimitSourceCheckStamps(initial, refreshed);
+        const clientSources = applyUsageLimitSourceCheckStamps(initial, stamps);
+        expect(pooledFor(clientSources)[0]?.limits.checkedAt).toBe(expectedRefreshedAt);
+        expect(pooledFor(clientSources)[0]?.limits.windows[0]?.usedPercent).toBe(35);
+
+        // Unrelated settings edits with structurally identical usageLimitSources do not trigger a poll.
+        const pollsBeforeSettingsEdit = pollCount;
+        const toggled = yield* settings.updateSettings({
+          defaultAutoPull: !hubSettings.defaultAutoPull,
+        });
+        yield* Queue.offer(settingsChanges, {
+          ...toggled,
+          usageLimitSources: structuredClone(toggled.usageLimitSources),
+        });
+        yield* Queue.take(settingsPulled);
+        const restored = yield* settings.updateSettings({
+          defaultAutoPull: hubSettings.defaultAutoPull,
+        });
+        yield* Queue.offer(settingsChanges, {
+          ...restored,
+          usageLimitSources: structuredClone(restored.usageLimitSources),
+        });
+        yield* Queue.take(settingsPulled);
+        yield* Effect.yieldNow;
+        expect(pollCount).toBe(pollsBeforeSettingsEdit);
+
+        // A real quota change publishes immediately as the very next stream item.
+        usedPercent = 52;
+        yield* TestClock.adjust("1 minute");
+        yield* sources.refresh;
+        const updated = yield* Queue.take(emissions);
+        expect(updated[0]?.accounts[0]?.usageLimits.windows[0]?.usedPercent).toBe(52);
+      }).pipe(Effect.provide(layerUsageTestEnv({ usageLimitSources }, client)));
+    });
   },
 );
 
@@ -3703,67 +3709,60 @@ it.effect(
     );
     return Effect.gen(function* () {
       yield* TestClock.setTime(NOW);
-      const changesPubSub = yield* PubSub.unbounded<ServerSettingsValue>();
-      const releaseInitialReads = yield* Deferred.make<void>();
-      const allInitialReadsStarted = yield* Deferred.make<void>();
-      let initialPhase = true;
-      let waitingInitialReads = 0;
-      let currentSettings: ServerSettingsValue = DEFAULT_SERVER_SETTINGS;
+      yield* Effect.gen(function* () {
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const changesPubSub = yield* PubSub.unbounded<ServerSettingsValue>();
+        const releaseInitialReads = yield* Deferred.make<void>();
+        const allInitialReadsStarted = yield* Deferred.make<void>();
+        let initialPhase = true;
+        let waitingInitialReads = 0;
+        let currentSettings: ServerSettingsValue = DEFAULT_SERVER_SETTINGS;
 
-      const settingsLayer = Layer.mock(ServerSettings.ServerSettingsService)({
-        getSettings: Effect.suspend(() => {
-          // Hold startup getSettings reads (watcher, interval, initial refresh) while an edit lands.
-          if (initialPhase) {
-            waitingInitialReads += 1;
-            const notify =
-              waitingInitialReads === 3
-                ? Deferred.succeed(allInitialReadsStarted, undefined)
-                : Effect.void;
-            return notify.pipe(
-              Effect.andThen(Deferred.await(releaseInitialReads)),
-              Effect.as(DEFAULT_SERVER_SETTINGS),
-            );
-          }
-          return Effect.sync(() => currentSettings);
-        }),
-        withSettingsSnapshot: (use) => Effect.suspend(() => use(currentSettings)),
-        subscribeChanges: PubSub.subscribe(changesPubSub).pipe(
-          Effect.map((subscription) => Stream.fromSubscription(subscription)),
-        ),
-      });
+        const sources = yield* UsageLimitSources.make.pipe(
+          Effect.provideService(
+            ServerSettings.ServerSettingsService,
+            ServerSettings.ServerSettingsService.of({
+              ...settings,
+              getSettings: Effect.suspend(() => {
+                // Hold startup getSettings reads (watcher, interval, initial refresh) while an edit lands.
+                if (initialPhase) {
+                  waitingInitialReads += 1;
+                  const notify =
+                    waitingInitialReads === 3
+                      ? Deferred.succeed(allInitialReadsStarted, undefined)
+                      : Effect.void;
+                  return notify.pipe(
+                    Effect.andThen(Deferred.await(releaseInitialReads)),
+                    Effect.as(DEFAULT_SERVER_SETTINGS),
+                  );
+                }
+                return Effect.sync(() => currentSettings);
+              }),
+              withSettingsSnapshot: (use) => Effect.suspend(() => use(currentSettings)),
+              subscribeChanges: PubSub.subscribe(changesPubSub).pipe(
+                Effect.map((subscription) => Stream.fromSubscription(subscription)),
+              ),
+            }),
+          ),
+        );
+        const emissions = yield* Queue.unbounded<ReadonlyArray<UsageLimitSourceSnapshot>>();
+        yield* sources.streamChanges.pipe(
+          Stream.filter((snapshot) => snapshot.length > 0),
+          Stream.runForEach((snapshot) => Queue.offer(emissions, snapshot)),
+          Effect.forkScoped,
+        );
 
-      const sources = yield* UsageLimitSources.make.pipe(Effect.provide(settingsLayer));
-      const emissions = yield* Queue.unbounded<ReadonlyArray<UsageLimitSourceSnapshot>>();
-      yield* sources.streamChanges.pipe(
-        Stream.filter((snapshot) => snapshot.length > 0),
-        Stream.runForEach((snapshot) => Queue.offer(emissions, snapshot)),
-        Effect.forkScoped,
-      );
+        yield* Deferred.await(allInitialReadsStarted);
+        // Publish the new source while the watcher's initial getSettings is still in flight.
+        initialPhase = false;
+        currentSettings = addedSettings;
+        yield* PubSub.publish(changesPubSub, addedSettings);
+        yield* Deferred.succeed(releaseInitialReads, undefined);
 
-      yield* Deferred.await(allInitialReadsStarted);
-      // Publish the new source while the watcher's initial getSettings is still in flight.
-      initialPhase = false;
-      currentSettings = addedSettings;
-      yield* PubSub.publish(changesPubSub, addedSettings);
-      yield* Deferred.succeed(releaseInitialReads, undefined);
-
-      const snapshots = yield* Queue.take(emissions);
-      expect(snapshots.map((source) => source.id)).toEqual(["late-hub"]);
-    }).pipe(
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        Layer.succeed(SecretResolver.SecretResolver, {
-          label: (provider) => Effect.succeed(provider),
-          read: (references) => Effect.succeed(references.map(() => undefined)),
-          invalidate: () => Effect.void,
-        }),
-        Layer.succeed(HttpClient.HttpClient, client),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
-    );
+        const snapshots = yield* Queue.take(emissions);
+        expect(snapshots.map((source) => source.id)).toEqual(["late-hub"]);
+      }).pipe(Effect.provide(layerUsageTestEnv({}, client)));
+    });
   },
 );
 
@@ -3773,15 +3772,12 @@ it.effect(
     let secretReady = false;
     let pollCount = 0;
     const providerId = SecretProviderId.make("homelab");
-    const initialSettings: ServerSettingsValue = {
-      ...DEFAULT_SERVER_SETTINGS,
-      usageLimitSources: {
-        [UsageLimitSourceId.make("hub")]: {
-          kind: "cliproxy",
-          url: "http://hub.test:8317",
-          managementKey: { provider: providerId, reference: "hub-key" },
-          enabled: true,
-        },
+    const usageLimitSources = {
+      [UsageLimitSourceId.make("hub")]: {
+        kind: "cliproxy" as const,
+        url: "http://hub.test:8317",
+        managementKey: { provider: providerId, reference: "hub-key" },
+        enabled: true,
       },
     };
     const client = HttpClient.make((request) =>
@@ -3795,72 +3791,83 @@ it.effect(
     );
     return Effect.gen(function* () {
       yield* TestClock.setTime(NOW);
-      let currentSettings = initialSettings;
-      const settingsChanges = yield* Queue.unbounded<ServerSettingsValue>();
-      const settingsPulled = yield* Queue.unbounded<void>();
-      const settingsLayer = Layer.mock(ServerSettings.ServerSettingsService)({
-        getSettings: Effect.sync(() => currentSettings),
-        withSettingsSnapshot: (use) => Effect.suspend(() => use(currentSettings)),
-        subscribeChanges: Effect.succeed(
-          Stream.fromQueue(settingsChanges).pipe(
-            Stream.tap(() => Queue.offer(settingsPulled, undefined)),
+      yield* Effect.gen(function* () {
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const settingsChanges = yield* Queue.unbounded<ServerSettingsValue>();
+        const settingsPulled = yield* Queue.unbounded<void>();
+        const sources = yield* UsageLimitSources.make.pipe(
+          Effect.provideService(
+            ServerSettings.ServerSettingsService,
+            ServerSettings.ServerSettingsService.of({
+              ...settings,
+              subscribeChanges: Effect.succeed(
+                Stream.fromQueue(settingsChanges).pipe(
+                  Stream.tap(() => Queue.offer(settingsPulled, undefined)),
+                ),
+              ),
+            }),
+          ),
+        );
+
+        const emissions = yield* Queue.unbounded<ReadonlyArray<UsageLimitSourceSnapshot>>();
+        yield* sources.streamChanges.pipe(
+          Stream.filter((snapshot) => snapshot.length > 0),
+          Stream.runForEach((snapshot) => Queue.offer(emissions, snapshot)),
+          Effect.forkScoped,
+        );
+        const initial = yield* Queue.take(emissions);
+        expect(initial[0]?.error).toBe(
+          "Could not read the management key from its secret provider.",
+        );
+        expect(pollCount).toBe(0);
+
+        const currentSettings = yield* settings.getSettings;
+        const unrelated = yield* settings.updateSettings({
+          defaultAutoPull: !currentSettings.defaultAutoPull,
+        });
+        yield* Queue.offer(settingsChanges, {
+          ...unrelated,
+          usageLimitSources: structuredClone(unrelated.usageLimitSources),
+          secretProviders: structuredClone(unrelated.secretProviders),
+        });
+        yield* Queue.take(settingsPulled);
+        yield* Effect.yieldNow;
+        expect(pollCount).toBe(0);
+
+        secretReady = true;
+        const withProvider = yield* settings.updateSettings({
+          secretProviders: {
+            [providerId]: {
+              kind: SecretProviderKind.make("vault"),
+              label: "Homelab",
+              config: { url: "https://vault.test" },
+            },
+          },
+        });
+        yield* Queue.offer(settingsChanges, withProvider);
+        yield* Queue.take(settingsPulled);
+        const recovered = yield* Queue.take(emissions);
+        expect(recovered[0]?.error).toBeUndefined();
+        expect(pollCount).toBe(1);
+      }).pipe(
+        Effect.provide(
+          layerUsageTestEnv(
+            { usageLimitSources },
+            client,
+            Layer.succeed(
+              SecretResolver.SecretResolver,
+              SecretResolver.SecretResolver.of({
+                label: (provider) => Effect.succeed(provider),
+                read: (references) =>
+                  Effect.succeed(
+                    references.map(() => (secretReady ? "resolved-secret" : undefined)),
+                  ),
+                invalidate: () => Effect.void,
+              }),
+            ),
           ),
         ),
-      });
-      const sources = yield* UsageLimitSources.make.pipe(Effect.provide(settingsLayer));
-
-      const emissions = yield* Queue.unbounded<ReadonlyArray<UsageLimitSourceSnapshot>>();
-      yield* sources.streamChanges.pipe(
-        Stream.filter((snapshot) => snapshot.length > 0),
-        Stream.runForEach((snapshot) => Queue.offer(emissions, snapshot)),
-        Effect.forkScoped,
       );
-      const initial = yield* Queue.take(emissions);
-      expect(initial[0]?.error).toBe("Could not read the management key from its secret provider.");
-      expect(pollCount).toBe(0);
-
-      currentSettings = {
-        ...currentSettings,
-        defaultAutoPull: !currentSettings.defaultAutoPull,
-        usageLimitSources: structuredClone(currentSettings.usageLimitSources),
-        secretProviders: structuredClone(currentSettings.secretProviders),
-      };
-      yield* Queue.offer(settingsChanges, currentSettings);
-      yield* Queue.take(settingsPulled);
-      yield* Effect.yieldNow;
-      expect(pollCount).toBe(0);
-
-      secretReady = true;
-      currentSettings = {
-        ...currentSettings,
-        secretProviders: {
-          [providerId]: {
-            kind: SecretProviderKind.make("vault"),
-            label: "Homelab",
-            config: { url: "https://vault.test" },
-          },
-        },
-      };
-      yield* Queue.offer(settingsChanges, currentSettings);
-      yield* Queue.take(settingsPulled);
-      const recovered = yield* Queue.take(emissions);
-      expect(recovered[0]?.error).toBeUndefined();
-      expect(pollCount).toBe(1);
-    }).pipe(
-      Effect.provide([
-        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-          shouldRunScopeWork: () => Effect.succeed(false),
-        }),
-        Layer.succeed(SecretResolver.SecretResolver, {
-          label: (provider) => Effect.succeed(provider),
-          read: (references) =>
-            Effect.succeed(references.map(() => (secretReady ? "resolved-secret" : undefined))),
-          invalidate: () => Effect.void,
-        }),
-        Layer.succeed(HttpClient.HttpClient, client),
-        EffectNodeCrypto.layer,
-        NodeServices.layer,
-      ]),
-    );
+    });
   },
 );

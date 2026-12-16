@@ -19,6 +19,7 @@ function run(cmd, args, { cwd, allowFail = false } = {}) {
     return NodeChildProcess.execFileSync(cmd, args, {
       cwd,
       encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
   } catch (error) {

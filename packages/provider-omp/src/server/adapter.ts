@@ -8,7 +8,7 @@ import { ProviderAdapterThreadInUseError } from "@t3tools/provider-core/server/P
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { makePiAdapterV2, type PiAdapterV2DriverEnv } from "@t3tools/provider-pi/server/adapter";
+import { makePiAdapter, type PiAdapterDriverEnv } from "@t3tools/provider-pi/server/adapter";
 import {
   parsePiDiscoveredCommands,
   type PiDiscoveredCommands,
@@ -121,7 +121,7 @@ export const OmpAdapterV2Driver = {
       const { env, launchArgs } = yield* ompInstanceEnvironment(input.config, input.environment);
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
-      return yield* makePiAdapterV2({
+      return yield* makePiAdapter({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
         environment: env,
@@ -227,4 +227,4 @@ export const OmpAdapterV2Driver = {
         ),
       ),
   ),
-} satisfies ProviderAdapterDriver<OmpSettings, PiAdapterV2DriverEnv>;
+} satisfies ProviderAdapterDriver<OmpSettings, PiAdapterDriverEnv>;

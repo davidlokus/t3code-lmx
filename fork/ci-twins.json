@@ -20,7 +20,7 @@
         "packages/provider-omp/src/server/protocol.ts",
         "packages/provider-omp/src/server/toolProjection.ts"
       ],
-      "tests": ["apps/server/src/orchestration-v2/testkit/OmpReplayFixtures.integration.test.ts"]
+      "tests": ["apps/server/replays/Omp.replay.test.ts"]
     },
     {
       "id": "pi-rpc-replay",
@@ -29,10 +29,7 @@
         "packages/provider-pi/src/server/adapter.ts",
         "packages/provider-pi/src/server/rpc.ts"
       ],
-      "tests": [
-        "apps/server/src/orchestration-v2/testkit/PiReplayFixtures.integration.test.ts",
-        "apps/server/src/orchestration-v2/testkit/OmpReplayFixtures.integration.test.ts"
-      ]
+      "tests": ["apps/server/replays/Pi.replay.test.ts", "apps/server/replays/Omp.replay.test.ts"]
     },
     {
       "id": "fork-brand-name",

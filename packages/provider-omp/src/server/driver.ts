@@ -30,7 +30,7 @@ import {
   type ProviderSnapshotSettings,
 } from "@t3tools/provider-core/server/snapshotSettings";
 import { enrichPiSnapshot } from "@t3tools/provider-pi/server/status";
-import type { PiAdapterV2DriverEnv } from "@t3tools/provider-pi/server/adapter";
+import type { PiAdapterDriverEnv } from "@t3tools/provider-pi/server/adapter";
 import {
   withPiBuiltinSlashCommands,
   type PiDiscoveredCommands,
@@ -53,7 +53,7 @@ import { ompUsageReader } from "./usage.ts";
 const decodeOmpSettings = Schema.decodeSync(OmpSettings);
 
 export type OmpDriverEnv =
-  | PiAdapterV2DriverEnv
+  | PiAdapterDriverEnv
   | ProviderHost.ProviderHost
   | ChildProcessSpawner.ChildProcessSpawner
   | FileSystem.FileSystem
