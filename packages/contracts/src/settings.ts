@@ -2062,8 +2062,8 @@ export const providerInstanceConfigEnabledFlag = (config: unknown): boolean | un
 
 // Must match each driver's enabled decoding default.
 const DEFAULT_DISABLED_PROVIDER_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
-  // fork: omp is opt-in like Pi.
-  ["cursor", "fx", "kiro", "muse", "pi", "omp", "opencode", "antigravity"].map((driver) =>
+  // fork: omp and mcode are opt-in like Pi.
+  ["cursor", "fx", "kiro", "mcode", "muse", "pi", "omp", "opencode", "antigravity"].map((driver) =>
     ProviderDriverKind.make(driver),
   ),
 );

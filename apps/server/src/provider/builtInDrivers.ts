@@ -9,6 +9,7 @@ import { CursorDriver, type CursorDriverEnv } from "@t3tools/provider-cursor/ser
 import { FxDriver, type FxDriverEnv } from "@t3tools/provider-fx/server";
 import { OpenCodeDriver, type OpenCodeDriverEnv } from "@t3tools/provider-opencode/server";
 import { MuseDriver, type MuseDriverEnv } from "@t3tools/provider-muse/server";
+import { McodeDriver, type McodeDriverEnv } from "@t3tools/provider-mcode/server"; // fork:
 import { OmpDriver, type OmpDriverEnv } from "@t3tools/provider-omp/server"; // fork:
 import { PiDriver, type PiDriverEnv } from "@t3tools/provider-pi/server";
 import type {
@@ -28,6 +29,7 @@ export type BuiltInDriversEnv =
   | OpenCodeDriverEnv
   | PiDriverEnv
   | OmpDriverEnv // fork:
+  | McodeDriverEnv // fork:
   | MuseDriverEnv;
 
 export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv>> = [
@@ -40,6 +42,7 @@ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv
   KiroDriver,
   PiDriver,
   OmpDriver, // fork:
+  McodeDriver, // fork:
   MuseDriver,
   AcpRegistryDriver,
 ];

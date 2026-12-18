@@ -59,6 +59,22 @@
         "apps/server/src/provider/AntigravityProvider.ts"
       ],
       "tests": ["apps/server/src/provider/Drivers/AntigravityRuntimeHealth.test.ts"]
+    },
+    {
+      "id": "mcode-acp-adapter",
+      "description": "The MiniMax Code replay suite pins real mcode 0.8.9 ACP wire frames (extensions v1, process-scoped permissionMode, plan_update, cache-exclusive PromptResponse.usage, mcode/session/steer, elicitation __other, session/fork) across provider-mcode and provider-acp.",
+      "sources": [
+        "packages/provider-acp/src/server/adapter.ts",
+        "packages/provider-mcode/src/server/acpSupport.ts",
+        "packages/provider-mcode/src/server/adapter.ts",
+        "packages/provider-mcode/src/server/elicitation.ts",
+        "packages/provider-mcode/src/server/modelCatalog.ts",
+        "packages/provider-mcode/src/server/paths.ts"
+      ],
+      "tests": [
+        "apps/server/replays/Mcode.replay.test.ts",
+        "packages/provider-mcode/src/server/adapter.test.ts"
+      ]
     }
   ]
 }

@@ -89,6 +89,7 @@ import {
   getProviderVersionLabel,
   providerAuthLabel,
 } from "./providerStatus";
+import { packageFieldText } from "./ProviderSettingsForm";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const ENVIRONMENT_VARIABLE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
@@ -376,11 +377,21 @@ function ProviderEnvironmentFieldRow(props: {
   const gt = useGT();
   const inputId = `${props.idPrefix}-environment-${props.field.name}`;
   const value = props.variable?.valueRedacted ? "" : (props.variable?.value ?? "");
+  // fork: localize package-authored environment field copy registered in PACKAGE_FIELD_TEXT.
+  const fieldLabel = packageFieldText(props.field.label, gt);
+  const fieldDescription =
+    props.field.description === undefined
+      ? undefined
+      : packageFieldText(props.field.description, gt);
+  const fieldPlaceholder =
+    props.field.placeholder === undefined
+      ? undefined
+      : packageFieldText(props.field.placeholder, gt);
 
   return (
     <SettingsRow
-      title={<label htmlFor={inputId}>{props.field.label}</label>}
-      description={props.field.description}
+      title={<label htmlFor={inputId}>{fieldLabel}</label>}
+      description={fieldDescription}
       managed={props.managedReason}
       control={
         <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-56">
@@ -392,7 +403,7 @@ function ProviderEnvironmentFieldRow(props: {
               autoComplete="off"
               value={typeof value === "string" ? value : ""}
               onCommit={(next) => props.onCommit(props.field, next)}
-              placeholder={props.field.placeholder}
+              placeholder={fieldPlaceholder}
               spellCheck={false}
             />
           ) : (
@@ -402,10 +413,10 @@ function ProviderEnvironmentFieldRow(props: {
               className="min-w-0 flex-1"
               value={value}
               onCommit={(next) => props.onCommit(props.field, next)}
-              placeholder={props.field.placeholder}
+              placeholder={fieldPlaceholder}
               configured={props.variable?.valueRedacted === true}
               spellCheck={false}
-              aria-label={props.field.label}
+              aria-label={fieldLabel}
               sources={props.secretSources}
               environmentId={props.environmentId}
               onSecretChange={(secret) => props.onSecretChange(props.field, secret)}
@@ -417,7 +428,7 @@ function ProviderEnvironmentFieldRow(props: {
               size="icon-sm"
               variant="ghost-destructive"
               onClick={() => props.onRemove(props.field)}
-              aria-label={gt`Clear ${{ field: props.field.label }}`}
+              aria-label={gt`Clear ${{ field: fieldLabel }}`}
             >
               <XIcon className="size-3.5" />
             </Button>
