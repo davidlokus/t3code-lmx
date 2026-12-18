@@ -21,6 +21,7 @@ import { cursorClient } from "@t3tools/provider-cursor/client";
 import { kiroClient } from "@t3tools/provider-kiro/client";
 import { museClient } from "@t3tools/provider-muse/client";
 import { openCodeClient } from "@t3tools/provider-opencode/client";
+import { mcodeClient } from "@t3tools/provider-mcode/client"; // fork:
 import { ompClient } from "@t3tools/provider-omp/client"; // fork:
 import { piClient } from "@t3tools/provider-pi/client";
 import {
@@ -43,6 +44,7 @@ const providerSecretFields = new Map([
     openCodeClient,
     piClient,
     ompClient, // fork:
+    mcodeClient, // fork:
     acpRegistryClient,
   ].map(
     (definition) =>

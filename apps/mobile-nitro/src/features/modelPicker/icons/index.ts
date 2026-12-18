@@ -15,8 +15,12 @@ import grokLight from "./grok-light.svg";
 import grokDark from "./grok-dark.svg";
 import kiroLight from "./kiro-light.svg";
 import kiroDark from "./kiro-dark.svg";
+import mcodeLight from "./mcode-light.svg";
+import mcodeDark from "./mcode-dark.svg";
 import museLight from "./muse-light.svg";
 import museDark from "./muse-dark.svg";
+import ompLight from "./omp-light.svg";
+import ompDark from "./omp-dark.svg";
 import opencodeLight from "./opencode-light.svg";
 import opencodeDark from "./opencode-dark.svg";
 import openrouterLight from "./openrouter-light.svg";
@@ -33,7 +37,9 @@ export const providerIcons: Record<string, { light: ImageLoader; dark: ImageLoad
   fx: { light: fxLight, dark: fxDark },
   grok: { light: grokLight, dark: grokDark },
   kiro: { light: kiroLight, dark: kiroDark },
+  mcode: { light: mcodeLight, dark: mcodeDark },
   muse: { light: museLight, dark: museDark },
+  omp: { light: ompLight, dark: ompDark },
   opencode: { light: opencodeLight, dark: opencodeDark },
   openrouter: { light: openrouterLight, dark: openrouterDark },
   pi: { light: piLight, dark: piDark },

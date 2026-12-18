@@ -307,9 +307,40 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     msg("Stop a run after this duration in seconds or with s, m, or h units (--max-time)."),
   ],
   ["e.g. 30m", msg("e.g. 30m")],
+  // fork: MiniMax Code Wave 1 settings labels, descriptions, and options
+  ["Path to the MiniMax Code CLI binary.", msg("Path to the MiniMax Code CLI binary.")],
+  [
+    "Named MiniMax Code profile (~/.minimax-NAME). Leave empty or use default for ~/.minimax.",
+    msg("Named MiniMax Code profile (~/.minimax-NAME). Leave empty or use default for ~/.minimax."),
+  ],
+  ["Programmatic tool calling", msg("Programmatic tool calling")],
+  [
+    "Override MiniMax Code PTC mode (--ptc or --no-ptc) for this instance.",
+    msg("Override MiniMax Code PTC mode (--ptc or --no-ptc) for this instance."),
+  ],
+  ["Follow config", msg("Follow config")],
+  ["Enabled (--ptc)", msg("Enabled (--ptc)")],
+  ["Disabled (--no-ptc)", msg("Disabled (--no-ptc)")],
+  ["API key region", msg("API key region")],
+  [
+    "When MCODE_PROVIDER_API_KEY is set on this instance, signs in via MiniMax Code's ACP authenticate method and saves the key into this profile.",
+    msg(
+      "When MCODE_PROVIDER_API_KEY is set on this instance, signs in via MiniMax Code's ACP authenticate method and saves the key into this profile.",
+    ),
+  ],
+  ["Disabled (CLI login)", msg("Disabled (CLI login)")],
+  ["Mainland China (saves key to profile)", msg("Mainland China (saves key to profile)")],
+  ["Global (saves key to profile)", msg("Global (saves key to profile)")],
+  ["MiniMax API key", msg("MiniMax API key")],
+  [
+    "Optional. Requires API key region; authenticates and saves the key into this profile.",
+    msg("Optional. Requires API key region; authenticates and saves the key into this profile."),
+  ],
+  ["Paste API key", msg("Paste API key")],
 ]);
 
-function packageFieldText(text: string, resolve: MessageResolver): string {
+// fork: shared with ProviderInstanceCard so environment-variable field text is localized too.
+export function packageFieldText(text: string, resolve: MessageResolver): string {
   const entry = PACKAGE_FIELD_TEXT.get(text);
   return entry === undefined ? text : resolve(entry);
 }

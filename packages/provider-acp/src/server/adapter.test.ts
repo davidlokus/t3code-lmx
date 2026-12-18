@@ -2,7 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { EnvironmentId, McpServerName, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 
-import { acpMcpContext, acpUnnamedTextEndsInsideCode } from "./adapter.ts";
+import {
+  acpMcpContext,
+  acpUnnamedTextEndsInsideCode,
+  resolveAcpTurnTokenUsage,
+} from "./adapter.ts";
 
 describe("acpMcpContext", () => {
   it("reaches gateway-routed servers over the stdio bridge when the agent takes no HTTP", () => {
@@ -62,5 +66,61 @@ describe("acpUnnamedTextEndsInsideCode", () => {
     expect(acpUnnamedTextEndsInsideCode("I'll search **/*.ts for usages.")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("Checking")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("")).toBe(false);
+  });
+});
+
+describe("resolveAcpTurnTokenUsage", () => {
+  it("delegates to flavor.mapPromptUsage when provided and preserves acpPerTurnPromptUsage otherwise", () => {
+    const sampleUsage = {
+      totalTokens: 25_059,
+      inputTokens: 21_470,
+      outputTokens: 17,
+      cachedReadTokens: 3_072,
+      cachedWriteTokens: 500,
+    };
+    const sampleResponses = [
+      {
+        stopReason: "end_turn" as const,
+        usage: sampleUsage,
+        _meta: { "minimax-code/turn": { usageIncomplete: true } },
+      },
+    ];
+
+    const custom = resolveAcpTurnTokenUsage(
+      {
+        mapPromptUsage: (usage, responses, hasSubagents, status) => ({
+          usageScope: "main_agent",
+          usageStatus: responses.length > 0 && status === "completed" ? "partial" : "unavailable",
+          hasSubagents,
+          inputTokens:
+            (usage?.inputTokens ?? 0) +
+            (usage?.cachedReadTokens ?? 0) +
+            (usage?.cachedWriteTokens ?? 0),
+          outputTokens: usage?.outputTokens ?? 0,
+        }),
+      },
+      sampleUsage,
+      sampleResponses,
+      false,
+      "completed",
+    );
+    expect(custom).toEqual({
+      usageScope: "main_agent",
+      usageStatus: "partial",
+      hasSubagents: false,
+      inputTokens: 25_042,
+      outputTokens: 17,
+    });
+
+    const fallback = resolveAcpTurnTokenUsage({}, sampleUsage, sampleResponses, true, "completed");
+    expect(fallback).toEqual({
+      usageScope: "main_agent",
+      usageStatus: "complete",
+      hasSubagents: true,
+      inputTokens: 21_470,
+      outputTokens: 17,
+      cachedInputTokens: 3_072,
+      cacheCreationTokens: 500,
+    });
   });
 });

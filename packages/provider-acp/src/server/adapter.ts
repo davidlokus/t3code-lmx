@@ -447,6 +447,20 @@ export function acpPerTurnPromptUsage(
   };
 }
 
+// fork: resolves per-turn TurnTokenUsage using a flavor's mapPromptUsage hook when present, falling back to acpPerTurnPromptUsage.
+export function resolveAcpTurnTokenUsage(
+  flavor: Pick<AcpAdapterFlavor, "mapPromptUsage" | "geminiPromptUsage">,
+  usage: EffectAcpSchema.Usage | null | undefined,
+  promptResponses: ReadonlyArray<EffectAcpSchema.PromptResponse>,
+  hasSubagents: boolean,
+  terminalStatus: OrchestrationV2ProviderTurn["status"],
+): TurnTokenUsage {
+  if (flavor.mapPromptUsage !== undefined) {
+    return flavor.mapPromptUsage(usage, promptResponses, hasSubagents, terminalStatus);
+  }
+  return acpPerTurnPromptUsage(usage, hasSubagents, terminalStatus, flavor.geminiPromptUsage);
+}
+
 /** Work the agent runs outside the turn's own tools and subagents. */
 export interface AcpPromptBackgroundActivity {
   /** Work is running now, so the deadline waits even when no progress token is new. */
@@ -720,12 +734,18 @@ export interface AcpAdapterFlavor {
    * No id means the running turn reads the message once the agent accepts it.
    */
   readonly steering?: {
+    // fork: allows flavors to gate native steering on initializeResult extensions (e.g. mcode/session/steer).
+    readonly supported?: (
+      initializeResult: AcpSessionRuntime.AcpSessionRuntimeStartResult["initializeResult"],
+    ) => boolean;
     readonly send: (
       runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
       sessionId: string,
       text: string,
       images: ReadonlyArray<EffectAcpSchema.ContentBlock>,
     ) => Effect.Effect<string | undefined, EffectAcpErrors.AcpError>;
+    // fork: maps transient agent turn-settlement refusals to ProviderAdapterSteerDeclinedError so orchestration queues the follow-up.
+    readonly isSteerDeclined?: (error: EffectAcpErrors.AcpError) => boolean;
     readonly injectedSteerId?: (
       notification: EffectAcpSchema.SessionNotification,
     ) => string | undefined;
@@ -861,6 +881,13 @@ export interface AcpAdapterFlavor {
   readonly reportsPerTurnPromptUsage?: boolean;
   /** Antigravity 1.5+ usage: inputTokens leaves out cachedReadTokens, while outputTokens already includes thoughtTokens. */
   readonly geminiPromptUsage?: boolean;
+  // fork: allows flavors whose PromptResponse.usage excludes cache tokens or carries incomplete flags to map TurnTokenUsage precisely.
+  readonly mapPromptUsage?: (
+    usage: EffectAcpSchema.Usage | null | undefined,
+    promptResponses: ReadonlyArray<EffectAcpSchema.PromptResponse>,
+    hasSubagents: boolean,
+    terminalStatus: OrchestrationV2ProviderTurn["status"],
+  ) => TurnTokenUsage;
   /**
    * Fails a dispatched prompt after this long with no update for its session while no
    * agent request, tool or subagent is open, and replaces the agent before the next turn.
@@ -1246,6 +1273,7 @@ function negotiatedCapabilities(
   modelOptionArrivesLate: boolean,
   forksFromTurn: boolean,
   steersWithPrompt: boolean,
+  nativeSteeringSupported: boolean,
 ): OrchestrationV2ProviderCapabilities {
   const agent = started.initializeResult.agentCapabilities ?? {};
   const session = agent.sessionCapabilities;
@@ -1268,7 +1296,8 @@ function negotiatedCapabilities(
     },
     turns: {
       ...base.turns,
-      supportsActiveSteering: base.turns.supportsActiveSteering || steersWithPrompt,
+      supportsActiveSteering:
+        (base.turns.supportsActiveSteering && nativeSteeringSupported) || steersWithPrompt,
     },
     tools: {
       ...base.tools,
@@ -2236,6 +2265,7 @@ interface ActiveAcpTurn {
   /** Completed when an update after dispatch matches `cancelAfterPromptStarts.isStart`. */
   readonly promptStarted: Deferred.Deferred<void, never>;
   promptUsage: EffectAcpSchema.Usage | undefined;
+  promptResponses: Array<EffectAcpSchema.PromptResponse>; // fork:
   backgroundFinalizeGeneration: number;
   unsettledReplyVerifyGeneration: number;
   unsettledReplyVerifyFiber: Fiber.Fiber<void> | undefined;
@@ -10734,12 +10764,18 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         rememberTerminalEnvironment(started.sessionId, yield* readMcpContext(input.threadId));
         yield* runtime.drainEvents;
         const steersWithPrompt = flavor.steersWithPrompt?.(started.initializeResult) === true;
+        // fork: honor steering.supported when a flavor negotiates extension steering on initialize.
+        const nativeSteeringSupported =
+          flavor.steering?.supported === undefined
+            ? true
+            : flavor.steering.supported(started.initializeResult);
         const capabilities = negotiatedCapabilities(
           yield* readCapabilities,
           started,
           flavor.modelOptionArrivesLate === true,
           flavor.forkFromTurn?.supported(started.initializeResult) === true,
           steersWithPrompt,
+          nativeSteeringSupported,
         );
         const canLoadSession = started.initializeResult.agentCapabilities?.loadSession === true;
         const canResumeSession =
@@ -11221,11 +11257,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             : {
                 // The prompt tap only captures usage for flavors that declared
                 // per-turn counters, so undeclared agents stay unavailable here.
-                turnTokenUsage: acpPerTurnPromptUsage(
+                turnTokenUsage: resolveAcpTurnTokenUsage(
+                  flavor,
                   context.promptUsage,
+                  context.promptResponses,
                   context.subagents.size > 0,
                   status,
-                  flavor.geminiPromptUsage,
                 ),
               }),
         });
@@ -12422,8 +12459,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             // response must not flip a settled turn.
             Effect.tap((result) =>
               Effect.suspend(() => {
-                if (flavor.reportsPerTurnPromptUsage === true && !context.finalized) {
+                if (
+                  (flavor.reportsPerTurnPromptUsage === true ||
+                    flavor.mapPromptUsage !== undefined) &&
+                  !context.finalized
+                ) {
                   context.promptUsage = addAcpUsage(context.promptUsage, result.usage);
+                  if (flavor.mapPromptUsage !== undefined) {
+                    context.promptResponses.push(result); // fork:
+                  }
                 }
                 return superseded()
                   ? Effect.void
@@ -12939,6 +12983,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               promptSentAt: null,
               promptStarted,
               promptUsage: undefined,
+              promptResponses: [], // fork:
               backgroundFinalizeGeneration: 0,
               unsettledReplyVerifyGeneration: 0,
               unsettledReplyVerifyFiber: undefined,
@@ -13833,6 +13878,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               // A text-only steer leaves attachments to the orchestrator's restart.
               if (
                 steering === undefined ||
+                !nativeSteeringSupported ||
                 (turnInput.message.attachments.length > 0 &&
                   flavor.capabilities.turns.activeSteeringAcceptsAttachments === false)
               ) {
@@ -13886,12 +13932,21 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     : appContextEntries.map(formatAcpAppContextEntry).join("\n");
               const appContextSequence =
                 appContextEntries.length === 0 ? 0 : ++context.appContextSequence;
-              const steerId = yield* steering.send(
-                runtime,
-                context.nativeThreadId,
-                steerText,
-                images,
-              );
+              const steerId = yield* steering
+                .send(runtime, context.nativeThreadId, steerText, images)
+                .pipe(
+                  Effect.catchIf(
+                    (error) => steering.isSteerDeclined?.(error) === true,
+                    () =>
+                      Effect.fail(
+                        new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                          driver,
+                          providerThreadId: turnInput.providerThread.id,
+                          providerTurnId: turnInput.providerTurnId,
+                        }),
+                      ),
+                  ),
+                );
               let steerConfirmed = true;
               if (steerId !== undefined) {
                 const injected = steerInjection(steerId);

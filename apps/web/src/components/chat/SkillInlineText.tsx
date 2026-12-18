@@ -115,7 +115,8 @@ export function skillInstructionsOpener(
   threadRef: ScopedThreadRef | null | undefined,
   skill: Pick<ServerProviderSkill, "path"> | undefined,
 ) {
-  if (!threadRef || !skill?.path) return undefined;
+  // fork: synthetic ACP skills (`acp://...`) are not workspace files and cannot open in the file preview.
+  if (!threadRef || !skill?.path || skill.path.startsWith("acp://")) return undefined;
   return () => useRightPanelStore.getState().openFile(threadRef, skill.path);
 }
 

@@ -279,6 +279,12 @@ const shouldRetainMissingProviderModels = (provider: ServerProvider): boolean =>
     return true;
   }
 
+  if (provider.driver === ProviderDriverKind.make("mcode")) {
+    // fork: retain cached MiniMax Code models during passive probes (modelsIncomplete === true)
+    // or error/warning probes, but allow removed models to drop after an authoritative refresh.
+    return provider.status !== "ready" || provider.modelsIncomplete === true;
+  }
+
   if (provider.driver === ProviderDriverKind.make("claudeAgent")) {
     // Claude Code keeps one gateway model cache per Claude home, for one base URL at a time, so a
     // ready probe can omit this instance's gateway models after another instance or a terminal
@@ -1190,7 +1196,10 @@ export const layer = Layer.effect(
               const providers = previousProviders.map((provider) => {
                 if (!rebuiltInstanceIds.has(provider.instanceId)) return provider;
                 const { workspaceSnapshots: _workspaceSnapshots, ...machineSnapshot } = provider;
-                return machineSnapshot;
+                // fork: clear cached mcode models when an instance is rebuilt (e.g. profile/binary changed).
+                return provider.driver === ProviderDriverKind.make("mcode")
+                  ? { ...machineSnapshot, models: [] }
+                  : machineSnapshot;
               });
               return [[previousProviders, providers] as const, providers];
             },
