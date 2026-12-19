@@ -1,3 +1,4 @@
+import type { WorkEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { type ToolActivityIcon } from "@t3tools/contracts";
 import { toolActivityFaviconUrl } from "@t3tools/shared/favicon";
@@ -37,34 +38,7 @@ export function toolIconAcceptsTint(toolIcon: ToolActivityIcon | undefined): boo
   return toolIcon === undefined;
 }
 
-export type WorkEntryIconName =
-  | "bot"
-  | "brain"
-  | "browser"
-  | "check"
-  | "list-todo"
-  | "circle-alert"
-  | "computer"
-  | "code"
-  | "device"
-  | "eye"
-  | "globe"
-  | "hammer"
-  | "message-circle"
-  | "search"
-  // fork: OMP semantic icons.
-  | "book-open"
-  | "folder"
-  | "clock"
-  | "bookmark"
-  | "square-pen"
-  | "terminal"
-  | "pull-request"
-  | "t3-code"
-  | "wrench"
-  | "x"
-  | "zap";
-
+export type { WorkEntryIconName };
 function BrowserAppIcon({ className }: { className: string }) {
   return (
     <svg

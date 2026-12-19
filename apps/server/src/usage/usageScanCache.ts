@@ -10,8 +10,8 @@ import { CLAUDE_SYNTHETIC_MODEL } from "../provider/Drivers/claudeUsage.ts";
 import { mergeUsageCopies } from "./usageAggregation.ts";
 import { GUARD_LENGTH, type TranscriptParsePosition } from "./usageTranscriptReader.ts";
 
-// fork: bump to v21 so upstream v20 (baseId + delta without cwd) never collides with fork v20 (cwd + thinking).
-const USAGE_SCAN_CACHE_VERSION = 21 as const;
+// fork: bump to v22 so upstream v21 (grokTurnFallback without cwd) never collides with fork v21 (cwd without grokTurnFallback).
+const USAGE_SCAN_CACHE_VERSION = 22 as const;
 const SPEED_COMPATIBLE_SINCE_VERSION = 4;
 
 /**
@@ -19,9 +19,14 @@ const SPEED_COMPATIBLE_SINCE_VERSION = 4;
  * replace it, dropping saved usage for deleted transcripts. Separate files keep
  * the newer one; older files are removed once it is saved.
  */
-export const SCAN_CACHE_FILE_NAME = "usage-scan-cache-v21.json";
-export const LEGACY_SCAN_CACHE_FILE_NAMES = [
+export const SCAN_CACHE_FILE_NAME = "usage-scan-cache-v22.json";
+/** Older versions that saved a `.changes` file next to their snapshot. */
+export const LEGACY_SCAN_CACHE_FILE_NAMES_WITH_CHANGES = [
+  "usage-scan-cache-v21.json",
   "usage-scan-cache-v20.json",
+] as const;
+export const LEGACY_SCAN_CACHE_FILE_NAMES = [
+  ...LEGACY_SCAN_CACHE_FILE_NAMES_WITH_CHANGES,
   "usage-scan-cache-v19.json",
   "usage-scan-cache-v18.json",
   "usage-scan-cache-v17.json",
@@ -93,6 +98,7 @@ interface SerializedFile {
 }
 
 interface SerializedCache {
+  readonly grokTurnFallback?: boolean;
   readonly version: number;
   readonly models: readonly string[];
   readonly sessions: readonly string[];
@@ -196,6 +202,7 @@ export function makeScanCacheWriter(): (
     const tail = JSON.stringify({
       ...extra,
       version: USAGE_SCAN_CACHE_VERSION,
+      grokTurnFallback: true,
       models: tables.models,
       sessions: tables.sessions,
       ...(tables.cwds.length === 0 ? {} : { cwds: tables.cwds }),
@@ -436,16 +443,16 @@ export function decodeScanCache(
     ) {
       continue;
     }
-    // Keep history for deleted rollouts, but re-parse incompatible reducer state:
-    // v13–v17 format/ledger changes, v18 fork cwd vs upstream Grok modelCalls,
-    // v19 fork cwd+modelCalls vs upstream Claude thinking tokens,
-    // v20 fork cwd+thinking vs upstream baseId/delta without cwd, v21 unified.
+    // Keep deleted-rollout history, but re-parse incompatible reducer or cwd state:
+    // v14-v15 Codex, v17-v18 Grok, v18-v21 fork/upstream cwd splits, v21 `grokTurnFallback`, v22 unified.
     const legacy =
-      (entry.p === "claude" && (version < 20 || (version === 20 && cwds === undefined))) ||
-      ((version < 18 || (version <= 20 && cwds === undefined)) &&
+      (entry.p === "claude" && (version < 20 || (version <= 21 && cwds === undefined))) ||
+      ((version < 18 || (version <= 21 && cwds === undefined)) &&
         (entry.p === "codex" || entry.p === "omp" || entry.p === "pi")) ||
-      (entry.p === "grok" && (version < 18 || isLegacyForkV18)) ||
-      (format.state !== undefined && version < 6);
+      (entry.p === "grok" && (version < 21 || isLegacyForkV18 || root.grokTurnFallback !== true)) ||
+      (format.state !== undefined &&
+        (version < 6 ||
+          (entry.p === "codex" && (version < 14 || (version < 15 && malformedCount > 0)))));
     // A corrupt state disqualifies the entry: resuming with it would attach
     // appended usage to the wrong model or replay fork-copied history.
     if (!legacy && !isValidState.get(entry.p)?.(entry.cs)) continue;

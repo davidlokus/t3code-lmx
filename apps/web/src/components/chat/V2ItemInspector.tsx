@@ -398,7 +398,7 @@ function ToolCallBody(
           copyLabel={gt`Copy command`}
           scroll="input"
         >
-          <ShellCommandBlock command={call.command} />
+          <ShellCommandBlock command={call.command}>{null}</ShellCommandBlock>
         </ToolDetailSection>
       ) : null}
       {call.args ? (
@@ -529,10 +529,14 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       threadId={props.projectedItem.sourceThreadId}
       itemId={props.projectedItem.sourceItemId}
       source={props.source?.commandOutput}
+      resizable="full"
     />
   ) : undefined;
   return (
-    <div className="space-y-2 text-xs" data-v2-item-inspector={item.type}>
+    <div
+      className={cn("space-y-2 text-xs", item.type === "command_execution" && "pt-1")}
+      data-v2-item-inspector={item.type}
+    >
       {item.type === "reasoning" && (item.text || outputState.pending || outputState.error) ? (
         <div className="space-y-1.5">
           {item.text ? (

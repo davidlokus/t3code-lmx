@@ -48,14 +48,17 @@ import {
   matchesServerUpdateReadyEvent,
   mergeIncrementalDiagnosticsBuckets,
   nudgeReconnectDuringUpdateRestart,
-  recordFetchedWorkspaceSnapshot,
-  resolveServerConfigValue,
   resolveServerUpdateProgressResult,
   serverUpdateStateAtom,
   validateServerUpdateReadyEvent,
   waitForDesktopUpdateTarget,
-  withFetchedWorkspaceSnapshots,
 } from "./server.ts";
+import {
+  EnvironmentServers,
+  recordFetchedWorkspaceSnapshot,
+  resolveServerConfigValue,
+  withFetchedWorkspaceSnapshots,
+} from "./environmentServers.ts";
 
 const CONFIG = {
   availableEditors: [],
@@ -126,12 +129,13 @@ describe("omp live control reads against an older server", () => {
           Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
       } as EnvironmentRegistry.EnvironmentRegistry["Service"]);
       const runtime = Atom.runtime(
-        Layer.merge(
+        Layer.mergeAll(
           Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environments),
           Layer.succeed(
             Persistence.EnvironmentCacheStore,
             {} as Persistence.EnvironmentCacheStore["Service"],
           ),
+          Layer.succeed(EnvironmentServers, {} as EnvironmentServers["Service"]),
         ),
       );
       const atoms = createServerEnvironmentAtoms(runtime, {

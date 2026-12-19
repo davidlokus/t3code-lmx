@@ -28,7 +28,7 @@ import {
 import { OmpSettings } from "@t3tools/provider-omp/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
-import { hubRoutes } from "@t3tools/shared/usageLimits";
+import { hubRoutes, windowLimitsModel } from "@t3tools/shared/usageLimits";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
@@ -53,7 +53,6 @@ import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretReso
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { resolveSettingsSecrets } from "../secrets/settingsSecretValue.ts";
 import * as Settings from "../serverSettings.ts";
-import { windowLimitsModel } from "../provider/claudeUsageLimits.ts";
 import { makeCliproxyApi, normalizeCliproxyHubUrl } from "./cliproxyApi.ts";
 // fork: Opt-in read-only local claude-swap quota cache reader.
 import { readClaudeSwapUsage } from "./localSources/claudeSwap.ts";
@@ -478,6 +477,9 @@ function ollamaCacheTarget(path: string, keyIdentity: string | undefined): strin
   return `${path}\0${keyIdentity ?? "unresolved"}`;
 }
 
+// Each hub read makes management calls for every account, so minute-long health checks read it less often.
+const HUB_AUTOMATIC_READ_INTERVAL_MS = 5 * 60_000;
+
 /** @public */
 export const make = Effect.gen(function* () {
   const api = yield* makeCliproxyApi;
@@ -740,239 +742,265 @@ export const make = Effect.gen(function* () {
 
   // Serialize refreshes so slow old-settings reads cannot resurrect removed sources after newer refreshes.
   const refreshLock = yield* Semaphore.make(1);
-  const refresh = Effect.gen(function* () {
-    const settings = yield* settingsService.getSettings.pipe(
-      Effect.orElseSucceed((): ServerSettings | null => null),
-    );
-    const entries = Object.entries(settings?.usageLimitSources ?? {}).filter(
-      ([, config]) => config.enabled,
-    );
-    const ompSources = settings === null ? [] : yield* resolveOmpSources(settings);
-    const ompReadings = yield* Effect.forEach(
-      settings === null ? [] : selectOmpSources(settings, ompSources),
-      ([id, { target, label }]) =>
-        Effect.gen(function* () {
-          const checkedAt = DateTime.formatIso(yield* DateTime.now);
-          const reading = yield* readOmpUsage(target);
-          return {
-            target,
-            snapshot: { id, kind: "omp", label, checkedAt, ...reading },
-          } satisfies SourceReading;
-        }),
-    );
-    const results = yield* Effect.forEach(
-      entries,
-      ([id, config]) =>
-        readSource(id as UsageLimitSourceId, config).pipe(
-          Effect.map((reading) => ({ id, config, reading })),
-        ),
-      { concurrency: "unbounded" },
-    );
-    // fork: Only read local claude-swap backup cache when explicitly opted in via server settings.
-    let claudeSwapReading: SourceReading | undefined;
-    if (settings?.usageLocalHistorySources.claudeSwap === true) {
-      const now = yield* DateTime.now;
-      const nowMs = DateTime.toEpochMillis(now);
-      const accounts = yield* Effect.tryPromise({
-        try: () => readClaudeSwapUsage({ home: homeDirectory, nowMs }),
-        catch: () => undefined,
-      }).pipe(Effect.orElseSucceed(() => [] as const));
-      if (accounts.length > 0) {
-        claudeSwapReading = {
-          target: `claudeSwap:${homeDirectory}`,
-          snapshot: {
-            id: CLAUDE_SWAP_SOURCE_ID,
-            kind: "claudeSwap",
-            label: "claude-swap",
-            checkedAt: DateTime.formatIso(now),
-            accounts,
-          },
-        };
-      }
-    }
-    // Resolve latest effective auth identity outside the settings write lock so vault lookups
-    // never block settings writes, then revalidate configs/provider bindings and publish atomically.
-    const latest = yield* settingsService.getSettings.pipe(
-      Effect.orElseSucceed((): ServerSettings | null => null),
-    );
-    if (latest === null) return;
-    const candidates = (yield* Effect.forEach(results, ({ id, reading }) =>
-      Effect.gen(function* () {
-        const sourceId = id as UsageLimitSourceId;
-        const checkedConfig = latest.usageLimitSources[sourceId];
-        if (
-          !checkedConfig ||
-          !checkedConfig.enabled ||
-          checkedConfig.kind !== reading.snapshot.kind
-        ) {
-          return undefined;
-        }
-        const checkedReference = managementKeyReference(checkedConfig);
-        const checkedProvider =
-          checkedReference === undefined
-            ? undefined
-            : latest.secretProviders[checkedReference.provider];
-        let checkedOllamaPath: string | undefined;
-        let checkedOllamaGeneration: string | undefined;
-        let checkedRevision: string | undefined;
-        let afterRevision: string | undefined;
-        if (checkedConfig.kind === "ollama") {
-          checkedOllamaPath = resolveEndpoint(checkedConfig).target;
-          const generationBefore = readOllamaKeyGenerationSync(checkedOllamaPath);
-          const latestTarget = yield* resolveCacheTarget(checkedConfig);
-          const generationAfter = readOllamaKeyGenerationSync(checkedOllamaPath);
-          if (generationBefore !== generationAfter || latestTarget !== reading.target) {
-            return undefined;
-          }
-          checkedOllamaGeneration = generationAfter;
-        } else {
-          checkedRevision = yield* readSecretRevision(checkedReference);
-          let latestTarget = yield* resolveCacheTarget(checkedConfig);
-          afterRevision = yield* readSecretRevision(checkedReference);
-          // A same-key refill after invalidate bumps the cache revision once; recheck on the warm
-          // cache so checkedRevision pairs with the resolved target without dropping last-good data.
-          if (afterRevision !== checkedRevision && latestTarget === reading.target) {
-            checkedRevision = afterRevision;
-            latestTarget = yield* resolveCacheTarget(checkedConfig);
-            afterRevision = yield* readSecretRevision(checkedReference);
-          }
-          if (latestTarget !== reading.target) {
-            return undefined;
-          }
-        }
-        return {
-          id: sourceId,
-          checkedConfig,
-          checkedProvider,
-          checkedRevision,
-          checkedOllamaPath,
-          checkedOllamaGeneration,
-          revisionStable: afterRevision === checkedRevision,
-          reading,
-        };
-      }),
-    )).filter((candidate) => candidate !== undefined);
-
-    yield* settingsService
-      .withSettingsSnapshot((committed) =>
-        Effect.gen(function* () {
-          const currentOmpSources =
-            ompReadings.length === 0
-              ? []
-              : settings?.providerInstances === committed.providerInstances
-                ? ompSources
-                : yield* resolveOmpSources(committed);
-          // Only custom test stubs without revisionSync need an Effect-level revision lookup;
-          // real SecretResolver instances expose revisionSync so final validation + commit run in one Effect.sync.
-          let fallbackRevisions: Map<string, string | undefined> | undefined;
-          if (secrets.revisionSync === undefined && secrets.revision !== undefined) {
-            fallbackRevisions = new Map();
-            for (const candidate of candidates) {
-              const current = committed.usageLimitSources[candidate.id];
-              const ref = current ? managementKeyReference(current) : undefined;
-              if (!ref) continue;
-              const key = `${ref.provider}\u0000${ref.reference}`;
-              if (!fallbackRevisions.has(key)) {
-                fallbackRevisions.set(key, yield* readSecretRevision(ref));
+  const refreshSources = Effect.fn("UsageLimitSources.refresh")(
+    function* (automatic: boolean) {
+      const settings = yield* settingsService.getSettings.pipe(
+        Effect.orElseSucceed((): ServerSettings | null => null),
+      );
+      const entries = Object.entries(settings?.usageLimitSources ?? {}).filter(
+        ([, config]) => config.enabled,
+      );
+      const ompSources = settings === null ? [] : yield* resolveOmpSources(settings);
+      const ompReadings = yield* Effect.forEach(
+        settings === null ? [] : selectOmpSources(settings, ompSources),
+        ([id, { target, label }]) =>
+          Effect.gen(function* () {
+            const checkedAt = DateTime.formatIso(yield* DateTime.now);
+            const reading = yield* readOmpUsage(target);
+            return {
+              target,
+              snapshot: { id, kind: "omp", label, checkedAt, ...reading },
+            } satisfies SourceReading;
+          }),
+      );
+      const previousReadings = state.readings;
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+      const results = yield* Effect.forEach(
+        entries,
+        ([id, config]) =>
+          Effect.gen(function* () {
+            const sourceId = id as UsageLimitSourceId;
+            if (automatic && config.kind === "cliproxy") {
+              const currentTarget = yield* resolveCacheTarget(config);
+              const last = previousReadings.find(
+                (entry) => entry.snapshot.id === sourceId && entry.target === currentTarget,
+              );
+              if (
+                last !== undefined &&
+                nowMs - Date.parse(last.snapshot.checkedAt) < HUB_AUTOMATIC_READ_INTERVAL_MS
+              ) {
+                return { id, config, reading: last };
               }
             }
+            const reading = yield* readSource(sourceId, config);
+            return { id, config, reading };
+          }),
+        { concurrency: "unbounded" },
+      );
+      // fork: Only read local claude-swap backup cache when explicitly opted in via server settings.
+      let claudeSwapReading: SourceReading | undefined;
+      if (settings?.usageLocalHistorySources.claudeSwap === true) {
+        const now = yield* DateTime.now;
+        const claudeSwapNowMs = DateTime.toEpochMillis(now);
+        const accounts = yield* Effect.tryPromise({
+          try: () => readClaudeSwapUsage({ home: homeDirectory, nowMs: claudeSwapNowMs }),
+          catch: () => undefined,
+        }).pipe(Effect.orElseSucceed(() => [] as const));
+        if (accounts.length > 0) {
+          claudeSwapReading = {
+            target: `claudeSwap:${homeDirectory}`,
+            snapshot: {
+              id: CLAUDE_SWAP_SOURCE_ID,
+              kind: "claudeSwap",
+              label: "claude-swap",
+              checkedAt: DateTime.formatIso(now),
+              accounts,
+            },
+          };
+        }
+      }
+      // Resolve latest effective auth identity outside the settings write lock so vault lookups
+      // never block settings writes, then revalidate configs/provider bindings and publish atomically.
+      const latest = yield* settingsService.getSettings.pipe(
+        Effect.orElseSucceed((): ServerSettings | null => null),
+      );
+      if (latest === null) return;
+      const candidates = (yield* Effect.forEach(results, ({ id, reading }) =>
+        Effect.gen(function* () {
+          const sourceId = id as UsageLimitSourceId;
+          const checkedConfig = latest.usageLimitSources[sourceId];
+          if (
+            !checkedConfig ||
+            !checkedConfig.enabled ||
+            checkedConfig.kind !== reading.snapshot.kind
+          ) {
+            return undefined;
           }
-          // Run final validation and state commit in ONE synchronous section with zero Effect
-          // yields so Effect's fiber scheduler cannot preempt between early candidates and commit.
-          const nextToPublish = yield* Effect.sync(() => {
-            const previous = state.readings;
-            const visible: SourceReading[] = [];
-            const visibleIds = new Set<UsageLimitSourceId>();
-            const unverifiedSecretIds = new Set<UsageLimitSourceId>();
-            for (const candidate of candidates) {
-              const current = committed.usageLimitSources[candidate.id];
-              if (!current || !current.enabled) continue;
-              if (
-                candidate.checkedConfig.kind !== current.kind ||
-                resolveEndpoint(candidate.checkedConfig).target !==
-                  resolveEndpoint(current).target ||
-                !sameSecretField(candidate.checkedConfig.managementKey, current.managementKey)
-              ) {
-                continue;
+          const checkedReference = managementKeyReference(checkedConfig);
+          const checkedProvider =
+            checkedReference === undefined
+              ? undefined
+              : latest.secretProviders[checkedReference.provider];
+          let checkedOllamaPath: string | undefined;
+          let checkedOllamaGeneration: string | undefined;
+          let checkedRevision: string | undefined;
+          let afterRevision: string | undefined;
+          if (checkedConfig.kind === "ollama") {
+            checkedOllamaPath = resolveEndpoint(checkedConfig).target;
+            const generationBefore = readOllamaKeyGenerationSync(checkedOllamaPath);
+            const latestTarget = yield* resolveCacheTarget(checkedConfig);
+            const generationAfter = readOllamaKeyGenerationSync(checkedOllamaPath);
+            if (generationBefore !== generationAfter || latestTarget !== reading.target) {
+              return undefined;
+            }
+            checkedOllamaGeneration = generationAfter;
+          } else {
+            checkedRevision = yield* readSecretRevision(checkedReference);
+            let latestTarget = yield* resolveCacheTarget(checkedConfig);
+            afterRevision = yield* readSecretRevision(checkedReference);
+            // A same-key refill after invalidate bumps the cache revision once; recheck on the warm
+            // cache so checkedRevision pairs with the resolved target without dropping last-good data.
+            if (afterRevision !== checkedRevision && latestTarget === reading.target) {
+              checkedRevision = afterRevision;
+              latestTarget = yield* resolveCacheTarget(checkedConfig);
+              afterRevision = yield* readSecretRevision(checkedReference);
+            }
+            if (latestTarget !== reading.target) {
+              return undefined;
+            }
+          }
+          return {
+            id: sourceId,
+            checkedConfig,
+            checkedProvider,
+            checkedRevision,
+            checkedOllamaPath,
+            checkedOllamaGeneration,
+            revisionStable: afterRevision === checkedRevision,
+            reading,
+          };
+        }),
+      )).filter((candidate) => candidate !== undefined);
+
+      yield* settingsService
+        .withSettingsSnapshot((committed) =>
+          Effect.gen(function* () {
+            const currentOmpSources =
+              ompReadings.length === 0
+                ? []
+                : settings?.providerInstances === committed.providerInstances
+                  ? ompSources
+                  : yield* resolveOmpSources(committed);
+            // Only custom test stubs without revisionSync need an Effect-level revision lookup;
+            // real SecretResolver instances expose revisionSync so final validation + commit run in one Effect.sync.
+            let fallbackRevisions: Map<string, string | undefined> | undefined;
+            if (secrets.revisionSync === undefined && secrets.revision !== undefined) {
+              fallbackRevisions = new Map();
+              for (const candidate of candidates) {
+                const current = committed.usageLimitSources[candidate.id];
+                const ref = current ? managementKeyReference(current) : undefined;
+                if (!ref) continue;
+                const key = `${ref.provider}\u0000${ref.reference}`;
+                if (!fallbackRevisions.has(key)) {
+                  fallbackRevisions.set(key, yield* readSecretRevision(ref));
+                }
               }
-              if (current.kind === "ollama") {
+            }
+            // Run final validation and state commit in ONE synchronous section with zero Effect
+            // yields so Effect's fiber scheduler cannot preempt between early candidates and commit.
+            const nextToPublish = yield* Effect.sync(() => {
+              const previous = state.readings;
+              const visible: SourceReading[] = [];
+              const visibleIds = new Set<UsageLimitSourceId>();
+              const unverifiedSecretIds = new Set<UsageLimitSourceId>();
+              for (const candidate of candidates) {
+                const current = committed.usageLimitSources[candidate.id];
+                if (!current || !current.enabled) continue;
                 if (
-                  candidate.checkedOllamaPath === undefined ||
-                  readOllamaKeyGenerationSync(candidate.checkedOllamaPath) !==
-                    candidate.checkedOllamaGeneration
+                  candidate.checkedConfig.kind !== current.kind ||
+                  resolveEndpoint(candidate.checkedConfig).target !==
+                    resolveEndpoint(current).target ||
+                  !sameSecretField(candidate.checkedConfig.managementKey, current.managementKey)
                 ) {
                   continue;
                 }
-              }
-              const committedReference = managementKeyReference(current);
-              if (committedReference) {
-                const committedProvider = committed.secretProviders[committedReference.provider];
-                if (!sameJsonValue(committedProvider, candidate.checkedProvider)) continue;
-                const committedRevision =
-                  secrets.revisionSync !== undefined
-                    ? secrets.revisionSync(committedReference)
-                    : fallbackRevisions?.get(
-                        `${committedReference.provider}\u0000${committedReference.reference}`,
-                      );
-                if (!candidate.revisionStable || committedRevision !== candidate.checkedRevision) {
-                  // Keep publication fail-closed, but keep the prior reading keyed by target+digest
-                  // so a subsequent refresh can restore last-good only if it proves the same key.
-                  unverifiedSecretIds.add(candidate.id);
-                  continue;
+                if (current.kind === "ollama") {
+                  if (
+                    candidate.checkedOllamaPath === undefined ||
+                    readOllamaKeyGenerationSync(candidate.checkedOllamaPath) !==
+                      candidate.checkedOllamaGeneration
+                  ) {
+                    continue;
+                  }
                 }
+                const committedReference = managementKeyReference(current);
+                if (committedReference) {
+                  const committedProvider = committed.secretProviders[committedReference.provider];
+                  if (!sameJsonValue(committedProvider, candidate.checkedProvider)) continue;
+                  const committedRevision =
+                    secrets.revisionSync !== undefined
+                      ? secrets.revisionSync(committedReference)
+                      : fallbackRevisions?.get(
+                          `${committedReference.provider}\u0000${committedReference.reference}`,
+                        );
+                  if (
+                    !candidate.revisionStable ||
+                    committedRevision !== candidate.checkedRevision
+                  ) {
+                    // Keep publication fail-closed, but keep the prior reading keyed by target+digest
+                    // so a subsequent refresh can restore last-good only if it proves the same key.
+                    unverifiedSecretIds.add(candidate.id);
+                    continue;
+                  }
+                }
+                const latestLabel = sourceLabel(candidate.id, current);
+                visibleIds.add(candidate.id);
+                visible.push(
+                  latestLabel === candidate.reading.snapshot.label
+                    ? candidate.reading
+                    : {
+                        ...candidate.reading,
+                        snapshot: { ...candidate.reading.snapshot, label: latestLabel },
+                      },
+                );
               }
-              const latestLabel = sourceLabel(candidate.id, current);
-              visibleIds.add(candidate.id);
-              visible.push(
-                latestLabel === candidate.reading.snapshot.label
-                  ? candidate.reading
-                  : {
-                      ...candidate.reading,
-                      snapshot: { ...candidate.reading.snapshot, label: latestLabel },
-                    },
+              const selectedOmpSources = selectOmpSources(committed, currentOmpSources);
+              for (const reading of ompReadings) {
+                const { id, label } = reading.snapshot;
+                const current = selectedOmpSources.get(id);
+                if (current?.target !== reading.target) continue;
+                visibleIds.add(id);
+                visible.push(
+                  current.label === label
+                    ? reading
+                    : { ...reading, snapshot: { ...reading.snapshot, label: current.label } },
+                );
+              }
+              // fork: Include opt-in claude-swap snapshot only if still enabled in committed settings.
+              if (
+                claudeSwapReading !== undefined &&
+                committed.usageLocalHistorySources.claudeSwap === true &&
+                !(CLAUDE_SWAP_SOURCE_ID in committed.usageLimitSources)
+              ) {
+                visibleIds.add(CLAUDE_SWAP_SOURCE_ID);
+                visible.push(claudeSwapReading);
+              }
+              const nextVisible = keepLastGoodReadings(previous, visible);
+              const retained = [
+                ...nextVisible,
+                ...previous.filter(
+                  (entry) =>
+                    !visibleIds.has(entry.snapshot.id) &&
+                    unverifiedSecretIds.has(entry.snapshot.id),
+                ),
+              ];
+              return commitState(
+                nextVisible.map((reading) => reading.snapshot),
+                retained,
               );
+            });
+            if (nextToPublish !== undefined) {
+              yield* PubSub.publish(changes, nextToPublish);
             }
-            const selectedOmpSources = selectOmpSources(committed, currentOmpSources);
-            for (const reading of ompReadings) {
-              const { id, label } = reading.snapshot;
-              const current = selectedOmpSources.get(id);
-              if (current?.target !== reading.target) continue;
-              visibleIds.add(id);
-              visible.push(
-                current.label === label
-                  ? reading
-                  : { ...reading, snapshot: { ...reading.snapshot, label: current.label } },
-              );
-            }
-            // fork: Include opt-in claude-swap snapshot only if still enabled in committed settings.
-            if (
-              claudeSwapReading !== undefined &&
-              committed.usageLocalHistorySources.claudeSwap === true &&
-              !(CLAUDE_SWAP_SOURCE_ID in committed.usageLimitSources)
-            ) {
-              visibleIds.add(CLAUDE_SWAP_SOURCE_ID);
-              visible.push(claudeSwapReading);
-            }
-            const nextVisible = keepLastGoodReadings(previous, visible);
-            const retained = [
-              ...nextVisible,
-              ...previous.filter(
-                (entry) =>
-                  !visibleIds.has(entry.snapshot.id) && unverifiedSecretIds.has(entry.snapshot.id),
-              ),
-            ];
-            return commitState(
-              nextVisible.map((reading) => reading.snapshot),
-              retained,
-            );
-          });
-          if (nextToPublish !== undefined) {
-            yield* PubSub.publish(changes, nextToPublish);
-          }
-        }),
-      )
-      .pipe(Effect.ignoreCause({ log: true }));
-  }).pipe(refreshLock.withPermits(1), Effect.ignoreCause({ log: true }));
+          }),
+        )
+        .pipe(Effect.ignoreCause({ log: true }));
+    },
+    refreshLock.withPermits(1),
+    Effect.ignoreCause({ log: true }),
+  );
+  const refresh = refreshSources(false);
+  const automaticRefresh = refreshSources(true);
 
   // Shares the refresh lock so a stale in-flight read cannot overwrite a redemption.
   const consumeResetCredit = Effect.fn("UsageLimitSources.consumeResetCredit")(function* (
@@ -1080,7 +1108,7 @@ export const make = Effect.gen(function* () {
           ? backgroundPolicy.shouldRunScopeWork({ type: "provider-status" })
           : Effect.succeed(false),
       ),
-      Effect.flatMap((shouldRun) => (shouldRun ? refresh : Effect.void)),
+      Effect.flatMap((shouldRun) => (shouldRun ? automaticRefresh : Effect.void)),
       Effect.ignoreCause({ log: true }),
     ),
   ).pipe(Effect.forkScoped);

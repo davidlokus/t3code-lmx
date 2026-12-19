@@ -502,7 +502,7 @@ describe("scan cache round trip", () => {
     expect(restoredUpstream.get("/codex.jsonl")?.position.resumeOffset).toBe(0);
   });
 
-  it("migrates fork v20 caches to v21 while re-parsing upstream v20 caches that lack cwd", () => {
+  it("migrates fork v20 caches to v22 while re-parsing upstream v20 caches that lack cwd", () => {
     const forkV20 = {
       version: 20,
       models: ["claude-fable-5", "gpt-6-astra"],
@@ -578,6 +578,124 @@ describe("scan cache round trip", () => {
     expect(restoredUpstream.get("/claude.jsonl")?.position.resumeOffset).toBe(0);
     expect(restoredUpstream.get("/codex.jsonl")?.size).toBe(-1);
     expect(restoredUpstream.get("/codex.jsonl")?.position.resumeOffset).toBe(0);
+  });
+
+  it("migrates fork v21 caches to v22 (keeping cwd-bearing Claude/Codex warm while re-parsing Grok without grokTurnFallback and upstream v21 without cwd)", () => {
+    const forkV21 = {
+      version: 21,
+      models: ["claude-fable-5", "gpt-6-astra", "grok-4.5"],
+      sessions: ["session-a"],
+      cwds: ["/work/repo"],
+      files: {
+        "/claude.jsonl": {
+          s: 400,
+          m: 200,
+          p: "claude",
+          r: [[1_786_000_000_000, 0, 0, 2, 3, 4, 5, 1, null, 0.02, 0, null, null, 0, 1, 0]],
+          t: [],
+          mr: 0,
+          o: 200,
+          gl: 64,
+          gh: 0xdeadbeef,
+          cs: null,
+        },
+        "/codex.jsonl": {
+          s: 400,
+          m: 200,
+          p: "codex",
+          r: [[1_786_000_000_000, 1, 0, 2, 3, 4, 5, 1, null, 0.02, 0, null, null, 0, 1, 0]],
+          t: [],
+          mr: 0,
+          o: 200,
+          gl: 64,
+          gh: 0xdeadbeef,
+          cs: { ...initialCodexScanState(), model: "gpt-6-astra" },
+        },
+        "/grok.jsonl": {
+          s: 400,
+          m: 200,
+          p: "grok",
+          r: [[1_786_000_000_000, 2, 0, 2, 3, 4, 5, 1, null, 0.02, 0, null, null, 0, 1]],
+          t: [],
+          mr: 0,
+          o: 200,
+          gl: 64,
+          gh: 0xdeadbeef,
+          cs: null,
+        },
+      },
+    };
+    const restoredFork = decodeScanCache(forkV21, TEST_FORMAT_MAP);
+    expect(restoredFork.get("/claude.jsonl")?.size).toBe(400);
+    expect(restoredFork.get("/claude.jsonl")?.records[0]?.cwd).toBe("/work/repo");
+    expect(restoredFork.get("/codex.jsonl")?.size).toBe(400);
+    expect(restoredFork.get("/codex.jsonl")?.records[0]?.cwd).toBe("/work/repo");
+    expect(restoredFork.get("/grok.jsonl")?.size).toBe(-1);
+    expect(restoredFork.get("/grok.jsonl")?.position.resumeOffset).toBe(0);
+
+    const upstreamV21 = {
+      version: 21,
+      grokTurnFallback: true,
+      models: ["claude-fable-5", "gpt-6-astra"],
+      sessions: ["session-a"],
+      files: {
+        "/claude.jsonl": {
+          s: 400,
+          m: 200,
+          p: "claude",
+          r: [[1_786_000_000_000, 0, 0, 2, 3, 4, 5, 1, null, 0.02, 0, null, null, 0, 1]],
+          t: [],
+          mr: 0,
+          o: 200,
+          gl: 64,
+          gh: 0xdeadbeef,
+          cs: null,
+        },
+        "/codex.jsonl": {
+          s: 400,
+          m: 200,
+          p: "codex",
+          r: [[1_786_000_000_000, 1, 0, 2, 3, 4, 5, 1, null, 0.02, 0, null, null, 0, 1]],
+          t: [],
+          mr: 0,
+          o: 200,
+          gl: 64,
+          gh: 0xdeadbeef,
+          cs: { ...initialCodexScanState(), model: "gpt-6-astra" },
+        },
+      },
+    };
+    const restoredUpstream = decodeScanCache(upstreamV21, TEST_FORMAT_MAP);
+    expect(restoredUpstream.get("/claude.jsonl")?.size).toBe(-1);
+    expect(restoredUpstream.get("/claude.jsonl")?.position.resumeOffset).toBe(0);
+    expect(restoredUpstream.get("/codex.jsonl")?.size).toBe(-1);
+    expect(restoredUpstream.get("/codex.jsonl")?.position.resumeOffset).toBe(0);
+  });
+
+  it.each([20, 21])("re-parses v%i Grok transcripts and keeps their saved usage", (version) => {
+    const original = cacheWith([
+      ["/grok/updates.jsonl", 100, [record({ provider: "grok", model: "grok-4.5" })]],
+    ]);
+    original.set("/grok/updates.jsonl", {
+      ...original.get("/grok/updates.jsonl")!,
+      provider: "grok",
+    });
+    const encoded = parse(makeScanCacheWriter()(original, {}));
+    expect(
+      decodeScanCache({ ...encoded, version, grokTurnFallback: undefined }, TEST_FORMAT_MAP),
+    ).toEqual(
+      new Map([
+        [
+          "/grok/updates.jsonl",
+          {
+            ...original.get("/grok/updates.jsonl"),
+            size: -1,
+            position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
+          },
+        ],
+      ]),
+    );
+    expect(decodeScanCache(encoded, TEST_FORMAT_MAP)).toEqual(original);
   });
 
   it("rewrites only changed entries and still restores the whole cache", () => {

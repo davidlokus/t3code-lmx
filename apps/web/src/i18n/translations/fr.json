@@ -413,6 +413,7 @@
   "041b79d69a47936f": "Réorienter avec un message en file d’attente",
   "041ee8b4635da2e2": ["Toutes les machines connectées sont déjà sur ", ["label"], "."],
   "0424f7ef1bbd30f8": "Limites",
+  "04251538afa1eaf4": "Propriétaire",
   "042a5d9dbed3bfac": [
     [
       "count",
@@ -536,21 +537,7 @@
   "0550e4adbe79adcf": "Impossible de déplacer le message en file d’attente vers le stash",
   "055175efd7248ab4": "Prêt. Continuez pour choisir votre raccourci.",
   "05551b9025b8ab75": "ex. 30m",
-  "41c88d2196c9d61f": "Chemin vers le binaire CLI MiniMax Code.",
-  "ee0e11c83c8de2d9": "Profil nommé MiniMax Code (~/.minimax-NAME). Laissez vide ou utilisez default pour ~/.minimax.",
-  "30759a0f3c0f1d86": "Appel programmatique d'outils",
-  "8d9727b9ebf16e8b": "Remplace le mode PTC de MiniMax Code (--ptc ou --no-ptc) pour cette instance.",
-  "8325235d07cd8450": "Suivre la configuration",
-  "20837e9a00e1ffce": "Activé (--ptc)",
-  "0dae42162d22c511": "Désactivé (--no-ptc)",
-  "9ba2c8b938f1a242": "Région de la clé API",
-  "4541ec69d5bd2d10": "Lorsque MCODE_PROVIDER_API_KEY est définie sur cette instance, la connexion passe par la méthode ACP authenticate de MiniMax Code et enregistre la clé dans ce profil.",
-  "b860fb2235e1cc42": "Désactivé (connexion CLI)",
-  "3f8e2de872f9abe8": "Chine continentale (enregistre la clé dans le profil)",
-  "b14b4c5cbf82794d": "Mondial (enregistre la clé dans le profil)",
-  "3a2cd1f3cbe597d8": "Clé API MiniMax",
-  "4ca73b9412f5e2c8": "Facultatif. Nécessite une région de clé API ; authentifie et enregistre la clé dans ce profil.",
-  "7564fa8f97d6c805": "Coller la clé API",
+  "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "05687ad16a38bd2d": "pull request fusion squash rebase dernière sélection",
   "0571a101175a0207": [
     "Clôture annulée pour ",
@@ -702,6 +689,7 @@
   ],
   "072c44b1534e2f1d": "Les plus téléchargés",
   "073385b60f0e5c2c": "Les limites d’utilisation ne sont pas disponibles pour ce fournisseur",
+  "07376fb60aafbb40": ["Refusé · ", ["path"]],
   "0739a81c1e02a6b3": "Connecté.",
   "073ad21690501dcf": "Mettez à jour l’app de bureau pour utiliser les captures.",
   "074575109bd1da8b": "Chemin de la clé de signature (facultatif)",
@@ -710,6 +698,7 @@
   "074d225fd9ccdd66": "Version actuelle de l’application.",
   "074ed33cf9045725": "Appareils Android",
   "075398ac562d74b0": "Déconnecter la session de l’agent",
+  "0754bbb9be3c7dbc": "Coller tel quel",
   "0757781b553d5bb3": "Réouverture...",
   "075797c48575b7e8": "Afficher la source Markdown",
   "075d29f5f2849178": "Les apps qui exigent leur propre ID client ne peuvent pas se connecter.",
@@ -1003,6 +992,7 @@
   ],
   "0a1e46afca4b6be6": "Rouvrir",
   "0a2326251bc61828": "Modifier les détails",
+  "0a29678f5952bd2d": "droite latéral panneau diff modifications navigateur redimensionner taille chaque tous fils",
   "0a2a434b57753764": "Impossible d’activer la fusion automatique",
   "0a390286be34ef82": "Enregistrement",
   "0a3b48e9d137869d": "Raccourci enregistré",
@@ -1344,6 +1334,7 @@
   "0da7f2a3e3669f32": "Mémoire recherchée",
   "0da9ccb93c61fcf6": "Variation sur la période",
   "0dada1421f88967c": "Jeudi",
+  "0dae42162d22c511": "Désactivé (--no-ptc)",
   "0dba2de5d251a13e": [
     {
       "i": 1,
@@ -1511,6 +1502,7 @@
   "0f8308bcf13f9677": "Ouvrir le transfert de contexte dans cette discussion",
   "0f8bee1d8602ddf7": "Se reconnecter",
   "0f8bf9c96f5dc5c4": [["count"], " actifs"],
+  "0f8f5455c3cd666f": ["Fichier créé · ", ["label"]],
   "0f9626425493a0bf": "Aucun modèle vocal n’est chargé.",
   "0f9749e966e8230f": "Inchangé",
   "0f9de8001f153304": "Automatique (mixte)",
@@ -1585,6 +1577,7 @@
   "1076a1951e6b3b7a": "L’écriture dans ce gestionnaire de tickets nécessite l’autorisation d’écriture sur la gestion de versions.",
   "1076a32182269155": "Conserve les modifications et les fichiers non suivis. Supprime les fichiers ignorés, y compris .env.",
   "1077226a93f293de": "Ajoutez un projet pour démarrer votre premier fil.",
+  "107939c6a1f8b95e": "Vous devez faire un choix. Vérifiez les clés collées dans votre brouillon après avoir répondu.",
   "107d55e916a9cd30": ["Marquer ", ["label"], " comme terminé"],
   "107f6f2346d8a602": [
     "Impossible de copier le lien de la ",
@@ -2132,7 +2125,6 @@
       }
     ]
   ],
-  "16dc67f5429d8bae": "Travail en arrière-plan",
   "16dce40186d05bc8": [
     ["target"],
     " ne peut pas s’associer en retour : Environnements associés y est désactivé."
@@ -2164,6 +2156,7 @@
   "173850a5699262fc": "Aperçu : réinitialiser le zoom",
   "1739c231b22644c5": "Ce fichier n’est pas du texte UTF-8. Ouvrez-le dans une autre application pour afficher son contenu.",
   "173bb3a942561a0e": "Nouvelle session",
+  "173fd40dfa216f55": "Fil : tour suivant",
   "173fdc5b4643db9d": "Non installé sur cette machine.",
   "1740c3938dd7faa9": "Nombre d’exécutions ignorées que chaque workflow conserve dans son historique. Les exécutions ignorées plus anciennes sont supprimées ; celles qui ont fait quelque chose sont toujours conservées.",
   "17465962a6b31078": "Aucun fil archivé correspondant",
@@ -2172,6 +2165,7 @@
   "1764defd1d3b1deb": "Appareil",
   "17705d2a5c2f4986": "actualiser disponibilité versions état d’authentification modèles sondes en arrière-plan secondes désactivé",
   "1772cf06f647b1bf": "L’enregistrement vocal a été interrompu.",
+  "1774ab1bf4f8947d": "Largeur de panneau partagée",
   "17767b6a57f72117": [
     "Ligne ",
     {
@@ -2203,6 +2197,7 @@
   "17cac761b50ad02a": "Faute d’orthographe",
   "17cd422cc04c96ad": [["name"], " manque de mémoire"],
   "17d60a07476eb42f": "Relecteurs",
+  "17fa2f20e4ca5c3f": "Certaines tâches attendent la fin des lectures ou écritures sur le disque.",
   "1802ae99e5708939": ["Utiliser ", ["name"], " pour la dictée ?"],
   "18040c4f55f3b533": "Version",
   "181100a4197f076c": "Retour",
@@ -2237,6 +2232,7 @@
     ]
   ],
   "1860144bdea16f13": "Délai dépassé pour la liste des environnements du relais.",
+  "18617c48ad63b6fb": "Créer un fork depuis la dernière réponse",
   "186789c94ac9930b": "Utilisation : période : 7 jours",
   "186de0880630db0b": "Ouvrir l’aperçu automatiquement quand cette action s’exécute",
   "1871a0edd72a3bcc": "Contenu du message tronqué à la limite de 32 Ko de l'observateur.",
@@ -2618,6 +2614,7 @@
   "1c5bd1c48e01c189": "Identification de l’environnement",
   "1c5d25b5c3efcf91": "Transport SSE",
   "1c62465168172651": "Synchroniser la branche",
+  "1c62629150f90c20": "Tous les dépôts de ce propriétaire",
   "1c6364f171ad0ff0": "Ajoute cette discussion annexe au prochain message du fil principal.",
   "1c63acc81dd47294": "Le manifeste de cette extension Open VSX est trop volumineux.",
   "1c683ad0ce1116f0": "Autorisé",
@@ -2803,6 +2800,7 @@
     " » sera retiré de ce compte."
   ],
   "1e7d2b8d44b85e9a": "Rechercher des raccourcis clavier",
+  "1e8399e4f616e26d": "E/S disque",
   "1e849a5eb5bbdb8f": "Mettre à jour la branche",
   "1e873c0ae926ec7a": [
     [
@@ -3001,6 +2999,7 @@
   ],
   "2079b62d3aa8498a": "Démarrage des outils d’appareil…",
   "207c38a9d85f6d9a": "Une erreur de routage inattendue s’est produite.",
+  "20837e9a00e1ffce": "Activé (--ptc)",
   "2088f1033f6d45d1": "Terminal : nouveau",
   "208b09bf47d09af2": "HEAD détachée : basculez sur une branche avant de pousser.",
   "2090e0aba7b85fdf": "Livré",
@@ -3039,6 +3038,7 @@
   "20ff7cde5d7004c3": "Saisissez un intervalle d’au moins une minute.",
   "21038ca17de5679a": ["Feuille ", ["page"], " sur ", ["count"]],
   "210dff9981bcb3dc": "Impossible de déplacer l’onglet du navigateur",
+  "21143872c444ccc5": "Impossible de charger les artefacts",
   "211599bb644d7351": ["Association de ", ["source"], " vers ", ["target"], " : ", ["summary"]],
   "211f4177cb17f2f2": "Orienter ce sous-agent…",
   "213b53c88df4d94d": "Ce classeur dépasse la limite d’aperçu : 250 000 lignes.",
@@ -3978,6 +3978,7 @@
   "2b820a4804d61410": "L’hôte a refusé la fusion. Vérifiez que vous avez l’accès en écriture, que les checks requis sont passés et que la branche n’est pas en conflit.",
   "2b8428279389cdb2": "Impossible de connecter l’environnement",
   "2b8a379e9acdadd9": ["Le SDK Android et l’émulateur sont disponibles sur ", ["host"], "."],
+  "2b918a120ee107fa": "streaming partage écran confidentialité secrets",
   "2b93a48530141456": "Impossible de copier la commande de checkout",
   "2b998f08a74ca924": "Échec du flux.",
   "2b9999cdd82a2860": ["Utilisez ", ["version"], " pour une prise en charge complète."],
@@ -4025,6 +4026,7 @@
   "2c283e575bd29741": "Médias",
   "2c2a108aee32383b": ["Téléchargement de ", ["name"]],
   "2c2b437431e4cd1d": "Aucun fournisseur disponible",
+  "2c35be7a859941f0": ["Création de ", ["label"]],
   "2c3e0ec0fbb00819": "Copier le SHA du commit",
   "2c451ef753d87b29": "Vérifier l’accès avant d’enregistrer",
   "2c50aed59a4f08c7": [["value"], " min"],
@@ -4469,6 +4471,7 @@
   "306998211e8d0b54": "E/S applicatives instrumentées",
   "306dc7a7b3d1ea18": [["host"], " a été figé pendant ", ["seconds"], " s"],
   "30744965b7824336": "Désactivé",
+  "30759a0f3c0f1d86": "Appel programmatique d'outils",
   "3077560fdab78024": "Gérer les tâches planifiées",
   "3086508951da85a5": "Extraire les fichiers",
   "3086b6040d9dca6a": "Que peut faire l’app ?",
@@ -4602,6 +4605,7 @@
   "320abbac2c297ca3": "Activer l’accès réseau ?",
   "320bac1830ec4217": "Les commentaires plus anciens n’ont pas pu être lus",
   "321120c0a178f99f": "Froid",
+  "32137d14e14a2f21": "Protégez ou supprimez les clés en attente avant l’envoi.",
   "322059d6f238fa35": "Connecté, mais le jeton enregistré ci-dessous est utilisé tant qu’il peut être lu.",
   "322ac4ef68a717f0": "Varie selon les machines sélectionnées",
   "3237699bd13dd4bb": "Arrêter le sous-agent",
@@ -5145,6 +5149,7 @@
   "370ab0d10ab2b0a8": ["Téléchargement : ", ["downloaded"], " Mo sur ", ["total"], "."],
   "370ee4a7337dd7e0": "Par défaut",
   "3711f35d0ee40449": "Ajout du contexte joint à ce message en cours.",
+  "371d90deafc56de4": ["Compte ", ["label"], " pour ", ["repository"], " sur ", ["host"]],
   "37217296b2d03faf": "Déplacer vers un projet…",
   "372cde75448ab688": "Fusion automatique (merge)",
   "372fde79e43bc745": [
@@ -5242,6 +5247,10 @@
   "38227f5b6b4c543f": "Ouvrir ce prompt",
   "382b5d1725db7488": ["Progression du téléchargement de ", ["name"]],
   "3831e254f13d33ea": "Rétablir les défauts",
+  "3835b3c7433ed636": [
+    ["variable"],
+    " est défini sur le serveur et remplace ce choix tant qu’il n’est pas supprimé."
+  ],
   "3836976622328d61": "Ce que les agents d’ici peuvent faire là-bas",
   "383ec0d25615ca90": ["Utilisez une référence 1Password comme ", ["example"], "."],
   "383fb443fa6bb964": "Cet environnement publie l’activité des agents vers vos clients mobiles.",
@@ -5501,6 +5510,7 @@
   "3a22d6e521b377c5": "Démarré à la main",
   "3a274eb447a7dc3c": "Bande TIFF non valide.",
   "3a2b18e2a6d3e203": "Impossible de charger les événements antérieurs",
+  "3a2cd1f3cbe597d8": "Clé API MiniMax",
   "3a3b74e78a9cdfbb": "Vérification de la demande de connexion",
   "3a3df3695edb8fe1": [
     "Impossible de dissocier la ",
@@ -6158,6 +6168,7 @@
   ],
   "3f88500d7601f8a7": "Ce fichier nécessite un mot de passe.",
   "3f8d665962f5a2a4": "Non ajouté",
+  "3f8e2de872f9abe8": "Chine continentale (enregistre la clé dans le profil)",
   "3f9563182b529c14": "Impossible de signer la preuve DPoP.",
   "3f9d4ab9bd078285": "Inclut le texte et les contrôles quand l’app les rend disponibles.",
   "3fa51936e068fcb4": "Identique sur toutes les machines",
@@ -6357,6 +6368,7 @@
   "41ac21fdaa637d6d": "L’annotation a été conservée sans la capture d’écran.",
   "41b6d988e2415a3f": "Aperçu limité au premier Mo. Enregistrez le fichier pour le lire en entier.",
   "41c31c6ea26aba37": "Organiser",
+  "41c88d2196c9d61f": "Chemin vers le binaire CLI MiniMax Code.",
   "41c978af6006ea19": "Plus d’agents dans l’ACP Registry",
   "41d6c5d93adb0138": ["La disponibilité du fournisseur ", ["provider"], " est limitée."],
   "41d8d2d3dbd01588": "Réinitialiser l’activité en arrière-plan à la valeur par défaut",
@@ -6741,6 +6753,7 @@
       "v": "v"
     }
   ],
+  "4541ec69d5bd2d10": "Lorsque MCODE_PROVIDER_API_KEY est définie sur cette instance, la connexion passe par la méthode ACP authenticate de MiniMax Code et enregistre la clé dans ce profil.",
   "454bb336dd9f898e": "Retour",
   "455002c606a67b6d": "Sélectionnez un serveur local actif pour l’ouvrir dans cet onglet du navigateur.",
   "455a49ba1fb24aef": "Nouveau terminal",
@@ -6764,6 +6777,7 @@
   ],
   "459bdd06ca72b5c2": "Aucun modèle n’est disponible pour ce fournisseur.",
   "45a0bc211c695e67": "Hôte Simlock non enregistré partout",
+  "45b09710cf223ed7": "Masquer à l’écran les adresses e-mail, les adresses IP et les clés API détectées. Certaines informations peuvent rester visibles. Le texte envoyé et copié reste inchangé.",
   "45b380abd2784dcd": [
     "Vérifié il y a",
     " ",
@@ -7396,6 +7410,7 @@
   ],
   "4aff6a945816a99f": "Noms et termes à orthographier à votre façon, enregistrés sur cet appareil.",
   "4b06ecc433d44388": "Aucune personne ayant accès ne correspond.",
+  "4b0d04596075e4c8": "Chaque dépôt utilise le compte par défaut. Ajoutez un remplacement pour utiliser un autre identifiant pour un propriétaire ou un dépôt.",
   "4b10b8051f6dc93d": "Liste",
   "4b13408f82da728d": "Étape précédente",
   "4b158536bcdefb51": "Le relais a rejeté le jeton de session cloud.",
@@ -7576,8 +7591,10 @@
   "4c5d7f43d007883d": "Sortie",
   "4c5ece9751576cc4": ["Clé API ", ["company"]],
   "4c6daf4dc3fc84a8": "Démarrer un tour avec ce message",
+  "4c87b38125336ea7": "Attente modérée",
   "4c8ea77eacdadebb": [["rate"], "/1M tok"],
   "4c9d23857ae8ff93": "Artefacts et journaux",
+  "4ca73b9412f5e2c8": "Facultatif. Nécessite une région de clé API ; authentifie et enregistre la clé dans ce profil.",
   "4ca87c4e87b59c95": [
     "Mettre à jour « ",
     {
@@ -7689,6 +7706,7 @@
   "4e00c150291d7944": "Envoyer des fichiers vers le navigateur d’aperçu",
   "4e039697e2ab9f67": "Projet pour les fournisseurs ACP",
   "4e0710d19dfc2e7e": "Envoyer ce rapport à l'équipe T3 ?",
+  "4e15e440ba9dc3f5": "Dépôts",
   "4e1b110c75783939": "Effacer la personnalisation",
   "4e1e3ca19a39d805": ["Nouvel appareil connecté à ", ["environmentLabel"]],
   "4e224d52b9ff3685": "Espace de travail",
@@ -7699,7 +7717,6 @@
   "4e35f20768655e8d": "La session de l’environnement a expiré.",
   "4e3651869ea68676": "Progression de la configuration",
   "4e36ecfa529e06a6": "Approbation",
-  "4e3942af3dfcf2dc": "Synchroniser la minicarte avec le son du système",
   "4e3d361728cb9b37": "Lecture seule",
   "4e4aef4304d3d46b": "Revenir à la fenêtre principale",
   "4e4c2216dece760d": "Activation...",
@@ -7758,6 +7775,7 @@
   "4ee5dc198fa1142b": "Régler l’apparence du navigateur d’aperçu",
   "4ee6b4e9f9d6e111": "Modifiez le nom, l’icône et la couleur du groupe.",
   "4ee96a892dc0c0d9": "Ouvre l’app hébergée, sans installation",
+  "4eee0e126aaba815": "Ignorer la notification Réveillé",
   "4ef02a5c2b548f20": ["Impossible de supprimer les refs VCS : ", ["cause"]],
   "4ef14ea53a1ee0ae": "moniteur",
   "4f22714726648d59": [
@@ -8334,6 +8352,7 @@
   "5451a0d045f37c9c": ["OpenViking ", ["operation"]],
   "5453c9d3ccf6a49b": "Sortie et raisonnement",
   "545fbb6c34bab39b": "Aucune activité de projet correspondante sur cette période.",
+  "54603e12d94d2b7d": ["Compte ", ["label"], " · ", ["environment"]],
   "54604e3f4e62f601": ["Désépingler le groupe « ", ["name"], " » ?"],
   "54621b78c1154894": [
     [
@@ -8420,6 +8439,7 @@
   "552052a11ae4c14c": "Inactif",
   "5528dc2da8d80128": "Secret",
   "5529e66f8d55eb10": "Choisir une icône de projet",
+  "552a619e54d5a384": "Aucun artefact pour cette révision",
   "552cd1d8b82c5688": "Onglets de la pull request",
   "552e139c0166cffe": "Dans le rythme",
   "552e6bb504844616": "Chargement des projets et des fils depuis l’environnement enregistré.",
@@ -8783,6 +8803,7 @@
       }
     ]
   ],
+  "5941295d99a5750d": ["Attente des E/S disque sur ", ["count"], " machines"],
   "5941315e5a7107f4": "Ouvrez T3 Code dans l’app desktop pour utiliser l’aperçu intégré.",
   "594d9397399d80fc": [
     {
@@ -9270,6 +9291,7 @@
   "5ea671b718c8311f": ["Développer ", ["name"]],
   "5eb790ca0f90e09a": "Autoriser le tunnel d’aperçu",
   "5eb79586e806cb85": "Compacter maintenant",
+  "5eb8c8980296dbfb": "Suivant",
   "5ec39810fe974f5c": ["T3 Connect n’a pas pu joindre le tunnel de ", ["host"]],
   "5ecf4ad2b003c0c6": "Garder ouvert",
   "5ed25b84783d8069": "Ces coches sont conservées ici, pas sur l’hôte",
@@ -9282,6 +9304,7 @@
   "5eeb203080dd342c": "Ajouter un commentaire à la citation",
   "5eec9a47686ed263": "arrêtée",
   "5ef0be7c2a4fb9e0": "Intervalle d’énergie de l’hôte inactif en secondes",
+  "5ef0f0c490befdec": ["Refusé · ", ["label"]],
   "5efa21c55ba2ac54": "Cette connexion peut créer des liens d’accès, mais ne peut pas voir les clients autorisés.",
   "5efc72c86adec3f5": "Cette connexion ne peut pas contrôler les terminaux.",
   "5f029a6440de2840": "Éléments associés indisponibles",
@@ -9680,6 +9703,7 @@
   "637fd187f565bc6f": "échecs",
   "63863985398eafbb": "Rechercher dans toutes les icônes Lucide",
   "638e14382e89a758": "sous-agent discussion annexe fil associé clic panneau droit panneau latéral vue principale commande ctrl clic du milieu",
+  "639231705b9eebf8": "L’identifiant choisi n’est plus connecté, le compte par défaut est donc utilisé.",
   "6392f9e0f61ae70c": "Pas encore de projet",
   "639eca5ec1a73f26": "Un risque à juger",
   "63a53ebbfb2181da": ["Un thème nommé « ", ["label"], " » est déjà installé."],
@@ -9870,6 +9894,7 @@
   "658e08b27c9e0eeb": "Dernière exécution",
   "658f0fb266dfb29d": "Impossible d’ouvrir le fil parent",
   "6594b013f63d2a3a": "Vu",
+  "6595ad358d877e28": "Filtrer les environnements",
   "659c3e2a86becef7": "Vérifier les tickets associés",
   "659c9447469750cf": [
     [
@@ -10593,6 +10618,7 @@
   "6bef6b3ce8acf496": "Actif",
   "6bf1a44aeca7a170": ["Approuver la commande ", ["kind"]],
   "6bf2a0fd092728b2": "Des éléments d’accessibilité structurés ont été inclus, mais ils n’ont aucun nom ni aucune valeur lisible.",
+  "6bf3499c98fc67f2": "Réveillé",
   "6bf6b4a1004d24fa": [
     [
       "count",
@@ -10986,6 +11012,7 @@
   "6f2675f0185e0a7c": "Enregistrer à nouveau",
   "6f3a7b3922cc79e5": "Déjà sollicité",
   "6f4272e7afbf800a": "Journal capturé",
+  "6f4555929091e289": "Protéger la clé",
   "6f4b0e797341e214": "Configuration en arrière-plan",
   "6f4cb98b3a822d5c": [
     [
@@ -11312,6 +11339,7 @@
   "72ed38b42795f9db": [["used"], " tunnels utilisés sur ", ["limit"]],
   "72f8e14b1246d224": "Répondre à cette réponse",
   "72ff7998c0bc5796": "Extraction des fichiers",
+  "73002d07c97d5cdf": "Réinitialiser la largeur de panneau partagée à la valeur par défaut",
   "730483f0d07d3c11": "La zone de saisie est occupée ; réessayez quand elle sera prête.",
   "730765790c9965e2": "La page demande un fichier.",
   "73076e4b1abe7154": "Modèle OpenRouter",
@@ -11381,7 +11409,6 @@
   "73b40c54f292b3df": "Pas encore de pull request sur cette branche.",
   "73b5306b70c02abc": "Chargement des pull requests…",
   "73b730302b8f5dda": "Ce livre numérique nécessite une liseuse compatible avec son DRM.",
-  "73b77a70fe8f8de2": "Quand la minicarte est visible, elle suit automatiquement tous les sons de cet appareil, y compris les appels et les alertes. L’accès à l’écran est requis au démarrage. La vidéo s’arrête immédiatement. Le son reste sur cet appareil et n’est jamais enregistré.",
   "73bdcde8e15c5551": "Sélection indisponible",
   "73c1c19ec2b2398d": "Espace disque presque plein",
   "73c7d011dc4a1460": "Système",
@@ -11599,6 +11626,7 @@
   "754ba940c1d26125": "Fil plus disponible",
   "754eed5f716dcb87": "Activez la capture pour continuer",
   "75564189a4660dd1": "Rechercher dans le terminal",
+  "7564fa8f97d6c805": "Coller la clé API",
   "756a1dc784ba21da": "Trouvez des thèmes open source sur Open VSX.",
   "756cd5b9680a8ab3": "L’objectif a atteint une limite d’utilisation",
   "75824e151ce4baeb": "Police du prompt",
@@ -11656,7 +11684,9 @@
       }
     ]
   ],
+  "7617d40445b3d64c": "Utiliser la même largeur de panneau de droite dans chaque fil",
   "76182af1ca82e194": "Approuvée",
+  "761dcc4ab9495a43": "Attente des E/S disque",
   "7620ccd8545bfb0d": "Accordez chaque autorisation, puis continuez.",
   "7622fc5f36567f48": "Poser une question annexe dans une nouvelle discussion annexe",
   "7629a52e715e3b44": "Ajouter à la revue",
@@ -12054,7 +12084,6 @@
   "79b4b9784e2e167c": "Impossible de copier le lien dans le presse-papiers.",
   "79bd76f73cb78738": ["Ajouter un mot ou une expression au ", ["label"]],
   "79be67c8885af022": "Se reconnecter",
-  "79c1175191d93fb9": "Le travail attend un processeur libre la plupart du temps, les agents et les builds sont donc lents.",
   "79c3a186139f8c86": "Mode Fast activé",
   "79c878a421ba4f25": "Choisissez comment les branches des nouveaux worktrees sont nommées à partir de votre premier message.",
   "79cc709a153be9b7": "utilisation quota limite de débit réinitialisation réveil récupérer continuer",
@@ -12148,6 +12177,7 @@
     ]
   ],
   "7a14fd27fb7d2023": "Workflow",
+  "7a223883fd320bba": ["Attente des E/S disque sur ", ["name"]],
   "7a2b539828c691b0": "installation impossible",
   "7a2d510eac9e4587": "Lien invité expiré",
   "7a33b77a76b6f518": [
@@ -12768,8 +12798,6 @@
     },
     ")"
   ],
-  "4eee0e126aaba815": "Ignorer la notification Réveillé",
-  "6bf3499c98fc67f2": "Réveillé",
   "806f44c2bf6a1aa6": "Outils T3 Code",
   "8083855caa76e0e9": "Connexion d’un agent",
   "8085d385a04ac120": "Enregistré sans T3 Connect",
@@ -12918,7 +12946,6 @@
   "822b2e379e3b5146": "Élevé",
   "823183498188b1a1": "Fil d'Ariane AutoSwarm",
   "8235cb84aab88fdf": "Chapitre suivant",
-  "823d3d690f50920d": "Impossible de démarrer la synchronisation avec l’audio du système. Vérifiez les autorisations d’accès à l’écran et à l’audio du système.",
   "82410ee7e0b0a43f": "Aucune adresse joignable par une autre machine",
   "82421569f3db4125": "Approbation refusée. Votre message a changé, il n’a donc pas été envoyé.",
   "8244be81de37ed4b": ["Exporter ", ["label"]],
@@ -13013,6 +13040,8 @@
   "830cff6cd71685a3": "Manuel uniquement",
   "8315d9aff8b15b04": "Aucune parole reconnue. Réessayez.",
   "8321ff20c739dafb": "Ce fichier ne peut pas être affiché ici",
+  "8322e484448eb9c1": "Remplacer la clé existante",
+  "8325235d07cd8450": "Suivre la configuration",
   "8326e47bb151a3ea": "Clé API administrateur",
   "83297c79d5753217": "Cet environnement n’est pas connecté.",
   "832b284d4c15ebee": "Guides de revue (bêta)",
@@ -13122,7 +13151,6 @@
   "849be05c37ee95a4": "Déposer des dossiers nécessite l’app de bureau",
   "849d98121b8e81c5": [["host"], " n’est pas connecté."],
   "84a51776fda6da9b": "L’agent contrôle activement ces navigateurs. Les fermer peut interrompre les actions en cours.",
-  "84abaaf04253aea5": "Le travail attend un processeur libre ou le disque, les agents sont donc lents.",
   "84b2fe140aecc2ea": [
     [
       "count",
@@ -13701,6 +13729,7 @@
     ["detail"]
   ],
   "8a180a194cd718f9": "Orientation",
+  "8a1f9bbe21d7c3c8": "Précédent",
   "8a239b0b1a372440": "Impossible de copier l’URL du webhook dans le presse-papiers.",
   "8a24ec2ea7eeb8de": "Impossible de se connecter à l’environnement du relais :",
   "8a26eab2f53bfc4e": "Chemin",
@@ -13897,6 +13926,7 @@
   "8c4d63afc3ec27fc": "Espace disque faible",
   "8c50f508a32ef536": "Chemin du binaire Muse Code sur cet environnement. Connectez-vous avec muse login sur cet hôte.",
   "8c543c73a3b7c3f5": "Retirer un serveur MCP",
+  "8c55d525001ecbb6": "Propriétaires de dépôts",
   "8c5e9c0debffcc50": "Échec de la connexion du flux de l’appareil. Reconnexion…",
   "8c5f332ff347a550": "Checkout prêt",
   "8c71758430c45dfe": "Réduisez le contenu du presse-papiers ou enregistrez un extrait plus court dans un fichier.",
@@ -13923,6 +13953,7 @@
       }
     ]
   ],
+  "8cbef9d49220e19b": "Nom de clé en double",
   "8cd610fb84e1ef86": [
     [
       "status",
@@ -13999,6 +14030,7 @@
   "8d8ea0e6429a03f8": ["Fusionner #", ["number"]],
   "8d9150851ebc6c50": "Les autres clients appairés auront besoin d’un nouveau lien d’appairage avant de se reconnecter.",
   "8d962e28492f3fd6": [["minutes"], " min"],
+  "8d9727b9ebf16e8b": "Remplace le mode PTC de MiniMax Code (--ptc ou --no-ptc) pour cette instance.",
   "8da6d26f2524bdc3": [
     [
       "count",
@@ -14111,6 +14143,7 @@
   "8ecce321b138f497": "Pendant 1 heure",
   "8edea18701ee8b41": "Mettre à jour la clé garde la dictée activée.",
   "8ee0c7ef7b01eb58": ["Afficher ", ["count"], " ignorés"],
+  "8ee720af9d54a762": "Aperçu indisponible",
   "8ee7d7ae0ae8d019": "Utilisé pour les nouveaux fils quand le fournisseur du modèle par défaut a épuisé son utilisation.",
   "8eebb69fcd317398": "git sous-module init récursif premier niveau aucun worktree t3.json",
   "8ef0298ad4b4bc51": "L’aperçu ne peut pas ouvrir les fichiers utilisant ce chiffrement.",
@@ -14259,6 +14292,14 @@
   "90678cefd1e1704a": "Continuer vers la connexion",
   "906832fadf58ded8": ["P90 ", ["duration"]],
   "906ff163a619191c": "Utiliser plutôt un code d’appairage",
+  "9074ac3bf0bf490a": [
+    "Cet identifiant n’est plus connecté, ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " utilise donc le compte par défaut."
+  ],
   "9079cb6102d596dd": "Ce profil de navigateur n’existe plus.",
   "907b5ce7da231235": "Données binaires non valides dans le texte enrichi.",
   "908211dc25baaa25": "Réessayez. Si l’échec persiste, copiez les diagnostics.",
@@ -14962,6 +15003,14 @@
   "984c25ffcae69300": "Ajouter le backend",
   "984d1a8ef47aef2a": "Aucun modèle ne correspond.",
   "98523561eba124b7": "Gérer les messages en file d’attente",
+  "9853fc48123a72bc": ["Échec · ", ["label"]],
+  "985671631c3dd1db": [
+    "Installé dans WSL (",
+    ["distro"],
+    ") dans ",
+    ["path"],
+    ". Ouvrez un nouveau terminal WSL pour l’utiliser."
+  ],
   "9857884318f5d36c": ["Exécute ", ["run"]],
   "985e9f1dac7c604e": "Rechercher des projets",
   "9864e63ca4ff358a": "Fermer la zone de saisie",
@@ -15212,6 +15261,7 @@
   "9b0bc9933df21dd0": "L’accès réseau de l’app desktop n’est pas disponible.",
   "9b1326a11cfe3308": "Pas encore de session de terminal pour ce fil.",
   "9b207e808b17bba9": "Dissocier des pull requests par état",
+  "9b20df3e21a3d401": "Renommer",
   "9b2c37550a7641c3": "L’envoi n’a pas pu démarrer",
   "9b383f94f8f2773c": ["En semaine à ", ["time"]],
   "9b43664a04147b5d": "L’ACP n’a pas pu être préparé.",
@@ -15243,6 +15293,7 @@
   "9b9672d6ded3e4fd": ["×", ["count"]],
   "9b9e4718603d7ee4": "Changer le modèle de réponse de ce fil",
   "9ba158c21ceeef36": "Chemin racine AutoSwarm indisponible",
+  "9ba2c8b938f1a242": "Région de la clé API",
   "9ba436dab2b1d109": "Filtre",
   "9bae66086b8f8021": "perplexe",
   "9bb84864bf7631b3": ["Réduire ", ["path"]],
@@ -15263,6 +15314,16 @@
   "9bd6e73a2b1ac6a1": "Matériel de transcription et déchargement du modèle",
   "9bdfe3b2dfeb36f3": "Reconnexion à l’environnement. Réessayez une fois la connexion établie.",
   "9be2f7b6831b596e": "Tokens par type",
+  "9be4e622660e62f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " exécution en cours"],
+        "other": [["count"], " exécutions en cours"]
+      }
+    ]
+  ],
   "9bede76932d0f612": "Enregistré, mais il ne s’exécute pas encore.",
   "9bf7e48e6694d2cf": ["Vérifiez que ", ["host"], " est allumé et en ligne."],
   "9bfa3edd7d46d7a7": "Profil omp nommé (~/.omp/profiles/NAME/agent). A la priorité sur le répertoire de l’agent.",
@@ -15373,6 +15434,7 @@
   "9cd43fd92dc4b511": "Échec",
   "9cdd66bcf2496b9b": ["Zoom ", ["percent"], " %"],
   "9cdd790f59a62a8e": "Variables d’environnement",
+  "9cdef6d684681d39": "Par mois",
   "9ce3c5d5f38998ec": "Cet environnement est disponible via T3 Connect.",
   "9ce864da2f04844a": "pouce levé",
   "9cefa5dfa4dcf375": "Critique",
@@ -15911,6 +15973,7 @@
   "a2095e1dd5ceb0a2": "Max",
   "a20baba0c6f9c47f": "Connecter un environnement",
   "a20c235845dc6f7e": "Idées et statut",
+  "a21254b9f28477f8": ["Compte ", ["label"], " pour ", ["repository"]],
   "a21b972592cbd8b3": "typographie texte niveaux de gris anticrénelage macos fin",
   "a21dc78925a16ea3": "L’app de bureau a repris sans installer la mise à jour préparée.",
   "a225a064cdcfc41a": [["target"], " n’a pas encore approuvé cet appareil."],
@@ -16024,6 +16087,7 @@
   "a2e88c6000ce259f": "L’API Presse-papiers n’est pas disponible pour lire le texte.",
   "a2eb529ac5a42547": "Ce document de texte enrichi est trop profondément imbriqué.",
   "a2ec16acb81847b5": ["Envoyer dans le tour en cours (", ["shortcut"], ")"],
+  "a2ef71d438eccb33": "Certaines tâches attendent qu’un processeur se libère.",
   "a2f4d7c36423bbe5": "Aucun modèle de transcription ne correspond.",
   "a2fbf8687257120c": "parole voix clavier raccourci maintenir basculer auto",
   "a2ffa16af33852b3": [
@@ -16113,6 +16177,7 @@
   "a39d28427152ff07": "Ce Device Hub ne fournit pas de flux d’affichage Duo fixes.",
   "a39fc2719a7760d6": ["La mise à jour t3@", ["version"], " a été validée."],
   "a3a314ba1c5a1eb1": "Statut",
+  "a3a757da09429992": "Travail en arrière-plan",
   "a3b693fb7ca3174e": "Arguments CLI supplémentaires passés au démarrage de la session.",
   "a3bb3a0a88263cca": ["Reconnecté sur t3@", ["version"], "."],
   "a3bbbf319e38df99": "Choisissez une option ci-dessus",
@@ -16288,6 +16353,7 @@
     ]
   ],
   "a5352b78d2b927b7": "Appareils sur le même réseau",
+  "a53fb5c2c4ea1862": "Compte par défaut",
   "a54148101058f077": "Aucune tâche ne correspond à cet environnement et à ce projet.",
   "a5437760533707ed": "Impossible d’ouvrir une nouvelle zone de saisie",
   "a54a9f0d562e75b2": "Récursif",
@@ -16374,7 +16440,6 @@
     ["sha"],
     "."
   ],
-  "a6932d527b6e3772": "Le travail attend la plupart du temps des lectures et écritures disque, les agents sont donc lents.",
   "a6979d1580d6e58e": "Recherche des modèles du projet...",
   "a69a73702723349c": "Impossible de désinscrire l’appareil mobile du relais.",
   "a69eb07b7056a217": "Impossible de terminer",
@@ -16552,6 +16617,7 @@
   "a807787449ddd55c": "Impossible de décoder cette image.",
   "a80be162a9d3b484": "Filtrage du silence",
   "a815cf9061406c28": "Développer tous les fichiers",
+  "a81738c75c1f0847": "Mode diffusion",
   "a8175464e9a87042": "Plus d’options d’approbation",
   "a824388ecd1a8b4d": [
     [
@@ -16848,6 +16914,7 @@
     ["url"]
   ],
   "aaa8d2ef5b9ce1ab": "Enregistrer la vidéo",
+  "aaa9c9ba42349d8f": ["Supprimer le remplacement pour ", ["name"]],
   "aaab386121a03a5d": "Démarrage de l’appareil…",
   "aaaf9d1c347e7d96": "Échec de l’épinglage du fil",
   "aaafb6a4f3355d07": "Diviser le terminal horizontalement",
@@ -16878,6 +16945,7 @@
   "ab55ccd558b789f0": "Contenu de l’archive",
   "ab5a2a5731282a75": "Désactiver",
   "ab5f392a477e78d2": "Abandonner le brouillon",
+  "ab679a5ba95bf9b2": ["Échec de la création de ", ["label"]],
   "ab6c5c4ec7614435": "Le push est actuellement indisponible.",
   "ab72d114d0d156a9": "Enregistrer",
   "ab732b0fa2fbcd09": "Transcription en continu",
@@ -17354,6 +17422,7 @@
   "afeb64b247fd2852": "Créer et cloner",
   "aff5dac41c1f2c66": "Attendre un fil T3",
   "aff8be65739d9246": "Arrêter l’enregistrement",
+  "affaa9baf4210546": "Par défaut",
   "b008411ac60dead5": "Exécuter la distribution WSL sélectionnée en parallèle de Windows. Les projets restent sur leur système de fichiers actuel.",
   "b00acc791a8e0a29": "En avance sur le rythme",
   "b016de90ff290505": "Écouter Clic",
@@ -17442,7 +17511,6 @@
   "b0e78051d0f50f7d": ["La mise à jour t3@", ["version"], " a échoué."],
   "b0ee53f27b5d15c8": ["Nouveau fil sur ", ["branch"]],
   "b0f02ddec2025ee5": "S’ouvre via SSH. Nécessite votre clé sur cette machine",
-  "b0f0eb1ac68d5dc8": "API Presse-papiers indisponible.",
   "b0f0f2b36ca5227b": "Disposition des pools",
   "b0f535667fb1e651": "Reconnecter ChatGPT",
   "b0ffaf688e9721b9": "Secret partagé",
@@ -17485,6 +17553,7 @@
   ],
   "b13e56adb444baa7": "Par défaut, Kimi Code",
   "b1452506ac0b94fd": "Ajoutez t3code sous mcp_servers dans ~/.hermes/config.yaml, avec l’URL et auth: oauth.",
+  "b14b4c5cbf82794d": "Mondial (enregistre la clé dans le profil)",
   "b14f3ea04823081f": "à l’instant",
   "b153ba11b13829e6": [
     "Approuvez cet appareil sur ",
@@ -17778,7 +17847,6 @@
     ]
   ],
   "b3b403f3da9bdafa": "Échec du changement de ref.",
-  "b3b574a4fc90cc14": [["items"], " et ", ["last"]],
   "b3b5c78be4707aad": "Outils",
   "b3b936a1193b1c0d": "Taille de police du code",
   "b3c32a92bdd14224": [["action"], " (Enter)"],
@@ -17798,6 +17866,7 @@
     ]
   ],
   "b3ef59c48894e675": ["Que peut faire ", ["app"], " ?"],
+  "b3f11f03195b5d6b": "Par semaine",
   "b3f6e86612461e0c": [
     "Les listes ",
     ["first"],
@@ -17860,6 +17929,7 @@
     ["stage"],
     "."
   ],
+  "b4761d662bed1fc9": "Impossible de créer un fork depuis la dernière réponse.",
   "b47832a8d13fc324": ["Impossible d’installer ", ["command"]],
   "b47f9ea4d37a84da": [
     [
@@ -17987,7 +18057,6 @@
       }
     ]
   ],
-  "b587ba15d20394a8": [["count"], " exécutions en cours"],
   "b58f60b69a5979a0": "Connectez un environnement pour observer ses sessions AutoSwarm.",
   "b5943dd2cffc2eaa": "Ce soir",
   "b5971dabf86941ef": "Saisissez plutôt le chemin du dossier avec @.",
@@ -18010,6 +18079,13 @@
         "v": "v"
       }
     }
+  ],
+  "b5de56eab5cea1d8": [
+    "Installé dans WSL (",
+    ["distro"],
+    ") dans ",
+    ["path"],
+    ", qui n’est pas encore dans votre PATH. Ajoutez son dossier à votre PATH pour exécuter `t3`."
   ],
   "b5e89aa812a44aa8": "Si T3 Code ne se rouvre pas après le redémarrage, ouvrez-le à nouveau.",
   "b5efb85b6c107222": "Annuler le nouveau raccourci clavier",
@@ -18136,6 +18212,7 @@
   "b77bc7ec08065beb": "T3 Code n’a pas pu lire le chemin du dossier.",
   "b780399197ca41d0": "Terminer la configuration du raccourci",
   "b7820a37d8ff1918": "Les dépôts situés dans ce dossier font partie du projet dès qu’ils s’y trouvent. Ajoutez un dossier pour en intégrer un situé ailleurs.",
+  "b782e83d7a9d58a7": "Utilise la même largeur de panneau de droite dans chaque fil. Si désactivé, chaque fil conserve sa propre largeur.",
   "b7839c9072cf0aa7": "Ajouter une route",
   "b787aa9ced655c64": "Ordinateur portable",
   "b7a347c64e32125e": [
@@ -18167,6 +18244,7 @@
   "b811b5f23bd8c714": ["Les autorisations de ", ["label"], " ont changé"],
   "b8133cbddabf812f": "Émettre et révoquer des identifiants pour d’autres clients.",
   "b81daff902d87761": "Question précédente",
+  "b81f5fc9003057ee": "Fil : tour précédent",
   "b8202934a70c3f04": "Appairez un autre environnement à ce client.",
   "b820d1850204d197": "Confirmer la fermeture ?",
   "b827f227bca31cd9": "Inaccessible",
@@ -18186,6 +18264,7 @@
   "b84fcf0d52765fd5": "Rendre l’appareil au pool",
   "b85b2b5b53c9a874": "Un autre environnement a répondu",
   "b85ba380508d8652": [["model"], " détecte automatiquement la langue."],
+  "b860fb2235e1cc42": "Désactivé (connexion CLI)",
   "b8699141a765d996": "Diapositive masquée",
   "b86e4d5a4bc96353": "Lignes suivantes",
   "b86eb469cfb03009": [
@@ -19098,6 +19177,7 @@
   ],
   "c25af012d8b60677": "Ouverte",
   "c269e209043238c5": "Afficher plus",
+  "c26bcadea290b1d5": ["Tout protéger (", ["count"], ")"],
   "c27287920a7628e6": ["Connecté · ", ["ms"], " ms"],
   "c275e5918cdc607e": "Actualisation...",
   "c275e8272e382a4b": "Supprimer un projet",
@@ -19142,6 +19222,7 @@
   "c2f635b894a95b7a": "Étape 1 sur 2 : ouvrir l’appareil",
   "c301d61dac5c8752": ["Ouvert dans ", ["editor"]],
   "c3117cc485d775d5": "Regardez un simulateur iOS ou un émulateur Android.",
+  "c317fa79a76d4963": "Code source",
   "c318521a16601632": "Cet environnement est injoignable pour le moment. Réessaie une fois qu’il est reconnecté.",
   "c3190af064a382a4": "Arrêté par l'utilisateur",
   "c31989ee70eaa0d1": "En cours",
@@ -19422,6 +19503,7 @@
   "c60676440f8e2566": "Il a peut-être été supprimé là-bas.",
   "c60e1bdea6022614": "Ce commit n’est pas dans l’espace de travail du fil",
   "c613b9c5d54f3c91": "Actualiser les microphones",
+  "c626556267b04869": "La dictée n’a pas été envoyée. Sécurisez ou retirez les clés du brouillon d’origine, puis renvoyez-le.",
   "c6287747d6866166": [
     [
       "count",
@@ -20269,6 +20351,13 @@
   "cdda050d769e26c1": "Afficher/masquer le panneau des détails du fil",
   "cddc988a3dec56bf": "Utilise le dernier commit de la branche distante suivie par la branche de base, même si son nom diffère. Sinon, utilise la branche du même nom sur origin. Utilise votre branche locale si cette branche distante n’existe pas.",
   "cddefc89c74b753c": "Échec des mises à jour des fournisseurs",
+  "cdea84304882e4b6": [
+    "L’identifiant avec lequel les pull requests de ",
+    ["repository"],
+    " sont lues et écrites. Par défaut suit le propriétaire ",
+    ["owner"],
+    " dans les réglages de Gestion de versions."
+  ],
   "cdf3d054142d3cdc": [
     ["label"],
     " : ",
@@ -20385,6 +20474,7 @@
   "ceadee7225c4cd7f": ["Impossible d’effacer les refs VCS : ", ["cause"]],
   "ceaff808ba0d18b9": ["Revue de la PR #", ["number"]],
   "ceb04aa7bec4922a": "La modification des libellés nécessite un accès de triage sur ce gestionnaire de tickets.",
+  "ceb38970ff933095": "Certaines clés n’ont pas pu être protégées. Réessayez.",
   "ceb444e5e6a5e6f0": "Ouvrir dans le navigateur du système",
   "ceb45e2895196b36": [
     "Exposé sur toutes les interfaces. Les liens d’appairage utilisent ",
@@ -21037,6 +21127,7 @@
   ],
   "d46fa2743ebbb495": ["Mise à jour de ", ["providers"], " en cours."],
   "d4703b165d6e7c97": "Personnalisé…",
+  "d474542c17ada902": "Ajouter un remplacement",
   "d475af445162f952": ["Port ", ["port"], " redirigé"],
   "d476966d0432c477": ["Réinitialisé ", ["time"]],
   "d485924edc843cf7": "Impossible de démarrer sans projet",
@@ -21627,6 +21718,7 @@
   "d9b3505a36a2138e": "Suggestion",
   "d9bb5198dee0cfb9": "Masquer les modifications d’espaces",
   "d9bbb9ad8b910a4f": "Votre prochain message redémarre l’agent. Cette conversation est conservée.",
+  "d9d03bb9f1e156ab": ["Compte ", ["label"]],
   "d9d8a9c7240fe119": ["Alertes activées pour : ", ["alerts"], "."],
   "d9d94f6262580527": [["actionRequired"], " sur ", ["total"], " en attente d’action"],
   "d9d985895fec59a3": "Vos paramètres Claude désactivent le mode Auto.",
@@ -21753,6 +21845,7 @@
   ],
   "db6a463e0ab588d4": ["Extraction de ", ["name"], "."],
   "db71c0643c33a4eb": "L'exécution sélectionnée",
+  "db7510b9fd01d062": "Remplacements",
   "db8a12ebaa37d796": "Plus de 1 Mo",
   "db8f903a7fe7f4bc": "Ce paquet d’extension ne correspond pas à la licence annoncée.",
   "db949852ac5b4c41": "Ça aide vraiment T3 Code à grandir.",
@@ -21895,8 +21988,6 @@
     "."
   ],
   "dcd56cb8b2a3dd75": "5h",
-  "b3f11f03195b5d6b": "Par semaine",
-  "9cdef6d684681d39": "Par mois",
   "dcd6d2153897f9d9": "Message de l’utilisateur",
   "dcdd052a4b37a041": "Sortie",
   "dce129cd3f56619c": [["provider"], " n’est pas authentifié"],
@@ -21938,6 +22029,7 @@
   "dd67785d7253cec3": "Renvoyer à la ligne le code, les diffs et les aperçus de fichiers par défaut",
   "dd6d9503934ab707": "Mettre à jour l’existant",
   "dd7535564926eee7": "Installez l’assistant de capture pour continuer",
+  "dd7a0e610bf902ea": ["Arrêté · ", ["label"]],
   "dd81334a29f184d5": "Moniteur de l’hôte inactif",
   "dd875ef79956ae6a": "Révoquer les autres",
   "dd89d1ad1667ec1e": ["Connecté depuis ", ["duration"]],
@@ -22443,6 +22535,7 @@
   "e3349eb2353ee27c": "L’approbation des nouveaux appareils est désactivée : un appareil révoqué connecté à votre compte T3 Connect peut donc se reconnecter de lui-même.",
   "e339939e626a458a": "Confirmation de la suppression",
   "e339f34bb2e4ad66": "Tous",
+  "e33b2780c2056117": ["Fichier modifié · ", ["label"]],
   "e33d29764623062b": "Modèle principal",
   "e33e526a47f7ef55": "Branche",
   "e3423ee388bf3849": "Réinitialiser le modèle par défaut à la valeur par défaut",
@@ -22786,6 +22879,7 @@
   "e77138751ebb3336": "Skill du projet",
   "e772edf928e3cf7f": "Impossible de lire les labels.",
   "e78e2b3c49707388": "Non connecté",
+  "e78f574e0e98f656": "Masquer le terminal",
   "e79128045796685d": "Panneau latéral",
   "e7948a6f2bea1555": "Échec de l’annulation de l’archivage",
   "e79772e814ec4365": [
@@ -22882,8 +22976,10 @@
   "e889ecd4b86eec0d": ["Réduire ", ["title"]],
   "e89641b1ab544173": "Cette feuille n’a pas pu être ouverte.",
   "e89974d6fdbe5552": "Retirer de ce fil",
+  "e899a947a2091ee6": "Nom de la clé",
   "e89f7d6b263386e0": "Que construit-on ?",
   "e8a547c694121ff3": ["Auto (", ["language"], ")"],
+  "e8b1eff0331c7115": "Attente importante",
   "e8b66ff2206124b3": "Réorienter",
   "e8cf331376ab432d": "Mode du raccourci de dictée",
   "e8d82adfda357fd2": "Filtrer par nom",
@@ -23403,6 +23499,7 @@
       }
     ]
   ],
+  "ecc1823f3b7b99dc": ["Compte ", ["label"], " pour ", ["owner"], " sur ", ["host"]],
   "ecc34acb8b61856f": "Modifier un message en file d’attente",
   "ecc35ea624018864": [
     [
@@ -23555,6 +23652,7 @@
   "ee07a37a7d4fa36f": "Le chargement de la page suivante a échoué.",
   "ee07cdc25d1562d0": "Mettre à jour Codex",
   "ee09132fd00f7052": "en cours",
+  "ee0e11c83c8de2d9": "Profil nommé MiniMax Code (~/.minimax-NAME). Laissez vide ou utilisez default pour ~/.minimax.",
   "ee0fa654072fd5eb": "Le brouillon a refusé cette pièce jointe (doublon ou limite de pièces jointes atteinte).",
   "ee21fef822c4f18b": "Nom affiché",
   "ee22957b5fbb641a": "Cette connexion ne peut pas rechercher dans les fichiers de l’hôte.",
@@ -23586,6 +23684,14 @@
   "ee5d862ffd61e2f0": "Sortie",
   "ee651b1d47da38e8": "Inclut le texte et les contrôles de l’app capturée.",
   "ee67cef9360aadab": "Le raccourci clavier n’a pas été enregistré.",
+  "ee6b90e6f14ca6b5": [
+    "Par défaut (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "ee6bc2d35d8ee040": [
     "Collez ceci dans ",
     ["block"],
@@ -24049,6 +24155,7 @@
   ],
   "f3722f25e8b86480": "Supprimer le commentaire",
   "f37363c9cbd5debf": "Vous pouvez utiliser l’une ou l’autre plateforme. Corriger une plateforme manquante ne bloque pas l’autre.",
+  "f375755981ab2e2b": "Résolvez les doublons de noms de clés avant l’envoi.",
   "f375d8211721b817": [
     [
       "count",
@@ -24135,6 +24242,7 @@
   ],
   "f43267cdde770d6a": "Message de l’assistant",
   "f438670e424867a6": "Échec de la copie du chemin",
+  "f438fadd0a448d3c": ["Masquer le terminal (", ["shortcut"], ")"],
   "f43cde9caafdd870": ["Donnez cette URL à un agent exécuté sur cette machine : ", ["url"]],
   "f43cf926f684788a": "Pic",
   "f43fa890850a3e27": "Désactivé",
@@ -24669,6 +24777,11 @@
   "fa4dbbe16a2692d1": "Préparer l’envoi d’une pièce jointe",
   "fa500368c74b6c98": ["il y a ", ["count"], " j"],
   "fa5e7cd6b78fa81f": "Ce paquet d’extension ne correspond pas au thème Open VSX sélectionné.",
+  "fa6555b0b7d0ae5c": [
+    "Exécutez la CLI de T3 Code sous le nom `t3` depuis n’importe quel terminal dans WSL (",
+    ["distro"],
+    ")."
+  ],
   "fa6f16ce77941aee": [
     "Disponible. ",
     {
@@ -24680,6 +24793,7 @@
   "fa7305d81d40046f": "Actualiser",
   "fa7abddc6635a0c7": "Aperçu",
   "fa7d4ad3c25e571f": "Choisissez ce qu’affiche la carte des détails du fil. Sur la carte, faites un clic droit pour cette liste ou faites glisser un élément pour le déplacer.",
+  "fa7de5b27d4622aa": "Ouvrir dans un nouvel onglet",
   "fa82bf44ddb6ac2b": ["Checks : ", ["summary"]],
   "fa837fdbe5649031": "dossiers suivis multi dépôt espace de travail code-workspace réanalyser ajouter dossier",
   "fa8574804caba656": ["En veille à ", ["step"]],
@@ -24708,6 +24822,7 @@
   "faa84e2e7a110a61": "OpenAI gère lui-même le silence.",
   "faafe7a671300409": "En cours",
   "fab2b840662befd1": "retour à la décision",
+  "fab434b13ad60559": ["Arrêté · ", ["path"]],
   "fac09d1870c3e028": [
     "Lit les crédits, limites de clé et dépenses périodiques OpenRouter sur ",
     {
@@ -24802,6 +24917,7 @@
   "fb9a968239b0bfc2": [["label"], " : ", ["value"]],
   "fba00de8e861f8c1": "Paramètres T3 Connect",
   "fba4061567111460": "T3 Code va redémarrer le backend local avec Tailscale Serve activé et demander à Tailscale de relayer le trafic HTTPS vers ce backend.",
+  "fbbc0fcfaa7c13a2": "Artefacts",
   "fbc620adcbb73249": "Contexte en cache",
   "fbd07a2f0aaec3e0": "Données brutes",
   "fbd8f6c6e68baa18": "L’environnement a été supprimé.",
@@ -24857,6 +24973,7 @@
   "fc9af00a3347422a": "HEAD détachée : basculez sur une branche avant de pousser.",
   "fca3d4d32e9d71cf": "Les fichiers de thème doivent avoir une apparence « light » ou « dark ».",
   "fca4fee455eb9f83": ["Installé · ", ["version"]],
+  "fca93266dde179b4": "Protégez ou supprimez les clés en attente avant de mettre le brouillon de côté.",
   "fcae91acb3516585": "Aucun sous-agent n'a été lancé dans ce fil.",
   "fcafd534bdeb8f94": [
     {
@@ -25046,6 +25163,7 @@
       }
     ]
   ],
+  "fe7cbb7c366db384": "La clé complète apparaîtra dans le brouillon puis dans l’historique du chat si vous l’envoyez.",
   "fe82450b252e9336": [
     [
       "count",
@@ -25138,6 +25256,7 @@
     ]
   ],
   "ff97ee611373f57a": "fins de tâche",
+  "ff98175d9ea0ed3b": ["Échec de la modification de ", ["label"]],
   "ff9d14c71cfe9ba0": "Appareil de l’agent",
   "ffa97dd5c4bd21b8": "Région pour Gemini Enterprise ou Agent Platform.",
   "ffa99661c1bed786": "Réinitialiser la police à chasse fixe à la valeur par défaut",
