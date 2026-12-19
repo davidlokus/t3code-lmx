@@ -2513,6 +2513,7 @@ export const make = Effect.gen(function* () {
               for (const sessionId of bucket.sessionIds) sessionIds.add(sessionId);
             }
           }
+          aggregator.addPreAggregatedAttributions(rollup.attributions, dir, file.sessionTitles);
           continue;
         }
 

@@ -8,6 +8,7 @@
     "autoResumeLimitedThreads": { "value": false, "locked": true },
     "autoUpdateProviders": { "value": false, "locked": true },
     "automaticGitFetchInterval": { "value": 30000, "locked": true },
+    "autoswarmObserver": { "value": { "enabled": false, "homePath": "" }, "locked": true },
     "backgroundActivity": {
       "value": { "schemaVersion": 1, "profile": "balanced", "overrides": {} },
       "locked": true
@@ -136,6 +137,10 @@
     "threadTitleInstructions": { "value": "", "locked": true },
     "usageHistoryRetentionDays": { "value": 92, "locked": true },
     "usageLimitSources": { "value": {}, "locked": true },
+    "usageLocalHistorySources": {
+      "value": { "kimiCli": false, "zcode": false, "magpie": false, "claudeSwap": false },
+      "locked": true
+    },
     "usageModelAliases": { "value": {}, "locked": true },
     "usageModelFilter": {
       "value": { "include": [{ "model": "gpt-6-luna" }] },
@@ -168,6 +173,8 @@
         "antigravity",
         "kiro",
         "pi",
+        "omp",
+        "mcode",
         "muse",
         "acpRegistry"
       ],

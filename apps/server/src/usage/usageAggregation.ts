@@ -108,6 +108,7 @@ interface MutableSession extends MutableSpend {
   readonly models: Map<string, ModelSpend>;
   firstTimestampMs: number;
   lastTimestampMs: number;
+  lastAttributionOrder: number;
   totalTokens: number;
   attribution: UsageProjectResolution;
   nativeTitle: string | undefined;
@@ -134,6 +135,25 @@ function accumulateSpend(spend: MutableSpend, tokens: UsageTokenTotals, priced: 
   spend.records += 1;
   if (priced.costSource === "providerReported") spend.providerReportedCostUsd += priced.costUsd;
   if (priced.costSource === "unpriced") spend.unpricedRecords += 1;
+}
+
+function mergeSpend(
+  spend: MutableSpend,
+  entry: Pick<
+    MutableSpend,
+    "totals" | "costUsd" | "providerReportedCostUsd" | "records" | "unpricedRecords"
+  >,
+): void {
+  const totals = spend.totals;
+  totals.uncachedInputTokens += entry.totals.uncachedInputTokens;
+  totals.cachedInputTokens += entry.totals.cachedInputTokens;
+  totals.cacheCreationTokens += entry.totals.cacheCreationTokens;
+  totals.outputTokens += entry.totals.outputTokens;
+  totals.reasoningTokens += entry.totals.reasoningTokens;
+  spend.costUsd += entry.costUsd;
+  spend.providerReportedCostUsd += entry.providerReportedCostUsd;
+  spend.records += entry.records;
+  spend.unpricedRecords += entry.unpricedRecords;
 }
 
 function accumulateModel(
@@ -168,7 +188,9 @@ export interface AggregateOptions {
   readonly modelFilter?: UsageModelFilter;
   readonly projectFilter?: UsageProjectFilter;
   readonly providers?: ReadonlySet<UsageRecord["provider"]>;
-  readonly resolveProject?: (record: UsageRecord) => UsageProjectResolution;
+  readonly resolveProject?: (
+    record: Pick<UsageRecord, "provider" | "sessionId" | "cwd">,
+  ) => UsageProjectResolution;
   readonly resolution?: UsageResolution;
   readonly sinceTimeMs?: number;
   readonly untilTimeMs?: number;
@@ -268,8 +290,27 @@ export interface PreAggregatedDayBucket {
   readonly sessionIds: readonly string[];
 }
 
+export interface PreAggregatedAttributionBucket {
+  readonly day: UsageDay;
+  readonly provider: UsageRecord["provider"];
+  readonly model: string;
+  readonly sessionId: string;
+  readonly cwd?: string;
+  readonly totals: UsageTokenTotals;
+  readonly totalTokens: number;
+  readonly costUsd: number;
+  readonly providerReportedCostUsd: number;
+  readonly cacheSavingsUsd: number;
+  readonly records: number;
+  readonly unpricedRecords: number;
+  readonly firstTimestampMs: number;
+  readonly lastTimestampMs: number;
+  readonly lastOrder: number;
+}
+
 export interface PreAggregatedFileRollup {
   readonly buckets: readonly PreAggregatedDayBucket[];
+  readonly attributions: readonly PreAggregatedAttributionBucket[];
   /** Distinct days of all raw records in the file, before modelFilter, for exact scannedFiles counts. */
   readonly rawDays: readonly string[];
 }
@@ -297,9 +338,24 @@ export function preAggregateFileRecords(
       readonly bucket: MutableBucket;
     }
   >();
+  const attributions = new Map<
+    string,
+    MutableSpend & {
+      readonly day: UsageDay;
+      readonly provider: UsageRecord["provider"];
+      readonly model: string;
+      readonly sessionId: string;
+      readonly cwd?: string;
+      totalTokens: number;
+      cacheSavingsUsd: number;
+      firstTimestampMs: number;
+      lastTimestampMs: number;
+      lastOrder: number;
+    }
+  >();
   const rawDays = new Set<string>();
   let previous: ReturnType<typeof buckets.get>;
-  for (const input of records) {
+  for (const [recordIndex, input] of records.entries()) {
     const day = toDay(input.timestampMs);
     if (day === null) continue;
     rawDays.add(day);
@@ -347,8 +403,38 @@ export function preAggregateFileRecords(
       }
       previous = entry;
     }
-    accumulateRecord(entry.bucket, record, options.rates, options.priceOverrides);
+    const priced = accumulateRecord(entry.bucket, record, options.rates, options.priceOverrides);
     if (record.sessionId.length > 0) entry.bucket.sessions.add(record.sessionId);
+    const cwdKey = record.cwd === undefined ? "" : `\u0001${record.cwd}`;
+    const attributionKey = `${day}\u0000${record.provider}\u0000${record.model}\u0000${record.sessionId}\u0000${cwdKey}`;
+    let attribution = attributions.get(attributionKey);
+    if (attribution === undefined) {
+      attribution = {
+        ...emptySpend(),
+        day: day as UsageDay,
+        provider: record.provider,
+        model: record.model,
+        sessionId: record.sessionId,
+        ...(record.cwd === undefined ? {} : { cwd: record.cwd }),
+        totalTokens: 0,
+        cacheSavingsUsd: 0,
+        firstTimestampMs: record.timestampMs,
+        lastTimestampMs: record.timestampMs,
+        lastOrder: recordIndex,
+      };
+      attributions.set(attributionKey, attribution);
+    } else {
+      if (record.timestampMs < attribution.firstTimestampMs) {
+        attribution.firstTimestampMs = record.timestampMs;
+      }
+      if (record.timestampMs >= attribution.lastTimestampMs) {
+        attribution.lastTimestampMs = record.timestampMs;
+        attribution.lastOrder = recordIndex;
+      }
+    }
+    accumulateSpend(attribution, record.totals, priced);
+    attribution.totalTokens += totalTokens(record.totals);
+    attribution.cacheSavingsUsd += priced.cacheSavingsUsd;
   }
   const result: PreAggregatedDayBucket[] = [];
   for (const { day, provider, model, bucket } of buckets.values()) {
@@ -371,7 +457,27 @@ export function preAggregateFileRecords(
       sessionIds: [...bucket.sessions],
     });
   }
-  return { buckets: result, rawDays: [...rawDays] };
+  const attributionResult: PreAggregatedAttributionBucket[] = [];
+  for (const slice of attributions.values()) {
+    attributionResult.push({
+      day: slice.day,
+      provider: slice.provider,
+      model: slice.model,
+      sessionId: slice.sessionId,
+      ...(slice.cwd === undefined ? {} : { cwd: slice.cwd }),
+      totals: { ...slice.totals },
+      totalTokens: slice.totalTokens,
+      costUsd: slice.costUsd,
+      providerReportedCostUsd: slice.providerReportedCostUsd,
+      cacheSavingsUsd: slice.cacheSavingsUsd,
+      records: slice.records,
+      unpricedRecords: slice.unpricedRecords,
+      firstTimestampMs: slice.firstTimestampMs,
+      lastTimestampMs: slice.lastTimestampMs,
+      lastOrder: slice.lastOrder,
+    });
+  }
+  return { buckets: result, attributions: attributionResult, rawDays: [...rawDays] };
 }
 
 export function makeUsageDayFormatter(timeZone: string): (timestampMs: number) => string | null {
@@ -521,6 +627,7 @@ export class UsageAggregator {
   } | null = null;
   #duplicatesDropped = 0;
   #outOfWindow = 0;
+  #attributionOrder = 0;
 
   constructor(options: AggregateOptions) {
     this.#options = options;
@@ -582,13 +689,12 @@ export class UsageAggregator {
   }
 
   /**
-   * fork: rollups skip per-record attribution, filters and exact bounds, so a scan that needs any
+   * fork: rollups skip project/provider filtering and exact bounds, so a scan that needs any
    * of them feeds records through `add` instead.
    */
   get acceptsPreAggregated(): boolean {
     return (
       this.#exactWindow === null &&
-      this.#options.resolveProject === undefined &&
       this.#options.projectFilter === undefined &&
       this.#options.providers === undefined
     );
@@ -635,6 +741,99 @@ export class UsageAggregator {
     bucket.providerReportedRecords += entry.providerReportedRecords;
     for (const sessionId of entry.sessionIds) bucket.sessions.add(sessionId);
     return true;
+  }
+
+  addPreAggregatedAttributions(
+    entries: readonly PreAggregatedAttributionBucket[],
+    sourcePath?: string,
+    sessionTitles?: ReadonlyMap<string, string>,
+  ): void {
+    const resolveProject = this.#options.resolveProject;
+    if (
+      resolveProject === undefined ||
+      !this.acceptsPreAggregated ||
+      this.#hourlyWindow !== null ||
+      entries.length === 0
+    ) {
+      return;
+    }
+    const source = sourcePath ?? "";
+    const baseOrder = this.#attributionOrder;
+    let maxOrder = -1;
+    for (const entry of entries) {
+      if (entry.day < this.#options.sinceDay || entry.day > this.#options.untilDay) continue;
+      if (entry.lastOrder > maxOrder) maxOrder = entry.lastOrder;
+      const entryOrder = baseOrder + entry.lastOrder;
+      const attribution = resolveProject({
+        provider: entry.provider,
+        sessionId: entry.sessionId,
+        ...(entry.cwd === undefined ? {} : { cwd: entry.cwd }),
+      });
+      const nativeTitle = sessionTitles?.get(entry.sessionId);
+      const { project, worktreePath } = attribution;
+      const { provider, model } = entry;
+      const sessionId = entry.sessionId.trim();
+      const projectBucketKey = `${project.projectKey}\u0000${provider}\u0000${source}`;
+      let bucket = this.#projects.get(projectBucketKey);
+      if (bucket === undefined) {
+        bucket = {
+          ...emptySpend(),
+          project,
+          provider,
+          source,
+          cacheSavingsUsd: 0,
+          sessions: new Set(),
+          worktrees: new Set(),
+          models: new Map(),
+        };
+        this.#projects.set(projectBucketKey, bucket);
+      }
+      mergeSpend(bucket, entry);
+      bucket.cacheSavingsUsd += entry.cacheSavingsUsd;
+      accumulateModel(bucket.models, model, entry.costUsd, entry.totalTokens);
+      if (worktreePath !== undefined) {
+        bucket.worktrees.add(worktreePath);
+      }
+      if (!sessionId) continue;
+      bucket.sessions.add(sessionId);
+
+      const sessionKey = `${provider}\u0000${sessionId}\u0000${source}`;
+      let session = this.#sessions.get(sessionKey);
+      if (session === undefined) {
+        session = {
+          ...emptySpend(),
+          sessionId,
+          provider,
+          source,
+          models: new Map(),
+          firstTimestampMs: entry.firstTimestampMs,
+          lastTimestampMs: entry.lastTimestampMs,
+          lastAttributionOrder: entryOrder,
+          totalTokens: 0,
+          attribution,
+          nativeTitle,
+        };
+        this.#sessions.set(sessionKey, session);
+      } else {
+        session.firstTimestampMs = Math.min(session.firstTimestampMs, entry.firstTimestampMs);
+        if (
+          entry.lastTimestampMs > session.lastTimestampMs ||
+          (entry.lastTimestampMs === session.lastTimestampMs &&
+            entryOrder >= session.lastAttributionOrder)
+        ) {
+          session.lastTimestampMs = entry.lastTimestampMs;
+          session.lastAttributionOrder = entryOrder;
+          session.attribution = attribution;
+          session.nativeTitle = nativeTitle ?? session.nativeTitle;
+        } else {
+          session.nativeTitle ??= nativeTitle;
+        }
+      }
+      mergeSpend(session, entry);
+      session.totalTokens += entry.totalTokens;
+      accumulateModel(session.models, model, entry.costUsd, entry.totalTokens);
+    }
+    if (maxOrder >= 0) this.#attributionOrder = baseOrder + maxOrder + 1;
   }
 
   #placeInWindow(record: UsageRecord, source: string): MutableBucket | null {
@@ -724,6 +923,7 @@ export class UsageAggregator {
     bucket.sessions.add(sessionId);
 
     const sessionKey = `${provider}\u0000${sessionId}\u0000${source}`;
+    const entryOrder = this.#attributionOrder++;
     let session = this.#sessions.get(sessionKey);
     if (session === undefined) {
       session = {
@@ -734,6 +934,7 @@ export class UsageAggregator {
         models: new Map(),
         firstTimestampMs: record.timestampMs,
         lastTimestampMs: record.timestampMs,
+        lastAttributionOrder: entryOrder,
         totalTokens: 0,
         attribution,
         nativeTitle,
@@ -743,6 +944,7 @@ export class UsageAggregator {
       session.firstTimestampMs = Math.min(session.firstTimestampMs, record.timestampMs);
       if (record.timestampMs >= session.lastTimestampMs) {
         session.lastTimestampMs = record.timestampMs;
+        session.lastAttributionOrder = entryOrder;
         session.attribution = attribution;
         session.nativeTitle = nativeTitle ?? session.nativeTitle;
       } else {

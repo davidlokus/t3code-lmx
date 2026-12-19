@@ -215,7 +215,7 @@ export const makeUsageProjectResolver = Effect.gen(function* () {
       .map(([root, entry]) => [root, entry.project] as const)
       .sort((a, b) => b[0].length - a[0].length);
 
-    const findThread = ({ provider, sessionId }: UsageRecord) =>
+    const findThread = ({ provider, sessionId }: Pick<UsageRecord, "provider" | "sessionId">) =>
       metadata.byNativeId.get(provider)?.get(sessionId) ??
       metadata.bySessionUuid.get(provider)?.get(sessionId.toLowerCase());
 
@@ -248,7 +248,9 @@ export const makeUsageProjectResolver = Effect.gen(function* () {
     );
 
     const externalProjects = new Map<string, UsageProject>();
-    return (record: UsageRecord): UsageProjectResolution => {
+    return (
+      record: Pick<UsageRecord, "provider" | "sessionId" | "cwd">,
+    ): UsageProjectResolution => {
       const thread = findThread(record);
       const worktree = normalize(thread?.worktreePath);
       const cwd = normalize(record.cwd) ?? worktree;

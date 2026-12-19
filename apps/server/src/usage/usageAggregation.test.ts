@@ -370,4 +370,79 @@ describe("UsageAggregator", () => {
       ["other", 1, ["session-a"]],
     ]);
   });
+
+  it("matches per-record buckets, projects, and topSessions when replaying pre-aggregated rollups", () => {
+    const t0 = Date.parse("2026-08-07T04:05:13.944Z");
+    const t1 = Date.parse("2026-08-07T04:06:00.000Z");
+    const outOfWindow = Date.parse("2026-07-31T23:59:59.000Z");
+    const rows = [
+      record({ timestampMs: outOfWindow, cwd: "/work/old", sessionId: "s-old" }),
+      record({ timestampMs: t0, cwd: "/work/a", sessionId: "s1", model: "example-preview" }),
+      record({ timestampMs: t1, cwd: "/work/b", sessionId: "s1", model: "unknown-model" }),
+      // Equal timestamp tie-breaker back to /work/a should win over /work/b.
+      record({ timestampMs: t1, cwd: "/work/a", sessionId: "s1", reportedCostUsd: 1.5 }),
+      record({ timestampMs: t0, cwd: "/work/b", sessionId: "", model: "claude-fable-5" }),
+      record({ timestampMs: t0, sessionId: "s2", model: "excluded-model" }),
+    ];
+    const modelAliases = resolveModelAliases({ "example-preview": "claude-fable-5" });
+    const modelFilter = { exclude: [{ model: "excluded-model" }] };
+    const resolveProject = ({ cwd }: { cwd?: string }) =>
+      cwd === "/work/a"
+        ? {
+            project: { projectKey: "t3:a", label: "A", t3ProjectId: "a", workspaceRoot: "/work/a" },
+            cwd,
+            worktreePath: "/work/a-wt",
+            t3ThreadId: "thread-a",
+            t3Title: "Thread A",
+          }
+        : cwd === "/work/b"
+          ? {
+              project: { projectKey: "path:/work/b", label: "B", workspaceRoot: "/work/b" },
+              cwd,
+            }
+          : {
+              project: {
+                projectKey: "unattributed",
+                label: "Unattributed",
+                unattributed: true as const,
+              },
+            };
+    const titles = new Map([["s1", "Native S1"]]);
+
+    const direct = new UsageAggregator({
+      timeZone: "UTC",
+      sinceDay: "2026-08-01",
+      untilDay: "2026-08-31",
+      rates,
+      modelAliases,
+      modelFilter,
+      resolveProject,
+    });
+    for (const row of rows) direct.add(row, "/claude", titles.get(row.sessionId));
+
+    const rollup = preAggregateFileRecords(rows, {
+      timeZone: "UTC",
+      rates,
+      modelAliases,
+      modelFilter,
+    });
+    const replayed = new UsageAggregator({
+      timeZone: "UTC",
+      sinceDay: "2026-08-01",
+      untilDay: "2026-08-31",
+      rates,
+      modelAliases,
+      modelFilter,
+      resolveProject,
+    });
+    expect(replayed.acceptsPreAggregated).toBe(true);
+    for (const bucket of rollup.buckets) replayed.addPreAggregated(bucket, "/claude");
+    replayed.addPreAggregatedAttributions(rollup.attributions, "/claude", titles);
+
+    const expected = direct.finish();
+    const actual = replayed.finish();
+    expect(actual.buckets).toEqual(expected.buckets);
+    expect(actual.projects).toEqual(expected.projects);
+    expect(actual.topSessions).toEqual(expected.topSessions);
+  });
 });
