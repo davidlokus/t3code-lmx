@@ -1,8 +1,10 @@
 import type {
   ProviderUsageLimitsUpdate,
+  ServerProvider,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
+import { planUsageWindows } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
@@ -63,6 +65,49 @@ export function makeUnavailableUsageLimits(input: {
   };
 }
 
+// A token tick advances the display timestamp for the whole snapshot. Keep
+// the actual probe and window times server-side, including across metadata refreshes.
+const probes = new WeakMap<
+  ServerProviderUsageLimits["windows"],
+  ServerProviderUsageLimits | null
+>();
+const updateTimes = new WeakMap<ServerProviderUsageWindow, string>();
+// A usage or health check can omit the workspace id. Its windows are fresh, but
+// the retained id still dates from the last probe that supplied it.
+const retainedWorkspaceTime = new WeakMap<ServerProviderUsageLimits["windows"], string>();
+// A fallback credential can report its own limits after a workspace confirmed no budgets.
+export const workspaceUsage = new WeakMap<ServerProviderUsageLimits, ServerProviderUsageLimits>();
+
+export type UsageReport = ServerProvider & { readonly partial?: boolean };
+
+// A probe can confirm a streamed refill without changing any displayed field.
+export function usageProbeTime(provider: ServerProvider, field: "usage" | "workspace" = "usage") {
+  const limits = provider.usageLimits;
+  if (!limits) return;
+  const original = probes.get(limits.windows);
+  const probe = original === undefined ? limits : original;
+  if (!probe) return;
+  return field === "workspace"
+    ? (retainedWorkspaceTime.get(probe.windows) ?? probe.checkedAt)
+    : probe.checkedAt;
+}
+
+export function usageReports(provider: ServerProvider): UsageReport[] {
+  const limits = provider.usageLimits;
+  if (!limits) return [provider];
+  const probe = probes.get(limits.windows);
+  if (probe === undefined) return [provider];
+  const reports: UsageReport[] = probe ? [{ ...provider, usageLimits: probe }] : [];
+  for (const [checkedAt, windows] of Map.groupBy(
+    planUsageWindows(provider.driver, limits.windows),
+    (w) => updateTimes.get(w),
+  )) {
+    if (checkedAt && (!probe || checkedAt > probe.checkedAt))
+      reports.push({ ...provider, partial: true, usageLimits: { checkedAt, windows } });
+  }
+  return reports;
+}
+
 export function applyUsageLimitsUpdate(input: {
   readonly previous: ServerProviderUsageLimits | undefined;
   readonly update: ProviderUsageLimitsUpdate;
@@ -85,36 +130,43 @@ export function applyUsageLimitsUpdate(input: {
   ) {
     return previous;
   }
-  let windows = previous?.windows ?? [];
-  if (update.windows.length > 0) {
-    const merged = new Map(windows.map((window) => [window.id, window] as const));
-    // Codex repeats unchanged limits on token ticks; avoid allocating snapshots for no-ops.
-    let changed = false;
-    for (const window of update.windows) {
-      const existing = merged.get(window.id);
-      const normalized: ServerProviderUsageWindow = {
-        ...window,
-        usedPercent: clampPercent(window.usedPercent),
-      };
-      // fork: Inherit omitted clock/quantity fields only when kind, duration, unit, capacity,
-      // scope, and category are compatible so sparse updates never relabel quantities or borrow
-      // clocks from a different plan cadence.
-      const next = mergeCompatibleWindowMetadata(normalized, existing, {
-        allowAmountsOnPercentDelta: true,
-      });
-      if (existing === undefined || !usageWindowEquals(existing, next)) {
-        merged.set(window.id, next);
-        changed = true;
-      }
+  const merged = new Map(previous?.windows.map((window) => [window.id, window] as const));
+  // Codex repeats unchanged limits on token ticks; avoid allocating snapshots for no-ops.
+  let changed = false;
+  for (const window of update.windows) {
+    const existing = merged.get(window.id);
+    const normalized: ServerProviderUsageWindow = {
+      ...window,
+      usedPercent: clampPercent(window.usedPercent),
+    };
+    // fork: Inherit omitted clock/quantity fields only when kind, duration, unit, capacity,
+    // scope, and category are compatible so sparse updates never relabel quantities or borrow
+    // clocks from a different plan cadence.
+    const next = mergeCompatibleWindowMetadata(normalized, existing, {
+      allowAmountsOnPercentDelta: true,
+    });
+    if (existing === undefined || !usageWindowEquals(existing, next)) {
+      updateTimes.set(next, checkedAt);
+      merged.set(window.id, next);
+      changed = true;
     }
-    if (changed) windows = sortWindows(merged.values());
   }
-  if (windows === previous?.windows && !metadataChanged) return previous;
+  if (!changed && !metadataChanged && previous !== undefined) {
+    return previous;
+  }
+  const windows =
+    !changed && previous !== undefined ? previous.windows : sortWindows(merged.values());
+  const unavailable =
+    previous === undefined ? { reason: "probeFailed" as const } : previous.unavailable;
+  if (windows !== previous?.windows) {
+    const probe = previous && probes.get(previous.windows);
+    probes.set(windows, probe === undefined ? (previous ?? null) : probe);
+  }
   return {
     ...previous,
     checkedAt,
     windows,
-    ...(previous === undefined ? { unavailable: { reason: "probeFailed" } } : {}),
+    ...(unavailable !== undefined ? { unavailable } : {}),
     ...(subscriptionExpiresAt === undefined ? {} : { subscriptionExpiresAt }),
     ...(planTier === undefined ? {} : { planTier }),
     ...(balances === undefined ? {} : { balances }),
@@ -224,30 +276,66 @@ function mergeCompatibleWindowMetadata(
 export function resolveUsageLimitsAfterProbe(input: {
   readonly published: ServerProviderUsageLimits | undefined;
   readonly probed: ServerProviderUsageLimits | undefined;
+  readonly retainedWorkspace?: ServerProvider | undefined;
 }): ServerProviderUsageLimits | undefined {
-  const { published, probed } = input;
-  if (probed?.unavailable?.reason === "probeFailed" && published && !published.unavailable) {
-    return published;
+  const { published, probed, retainedWorkspace } = input;
+  if (probed && retainedWorkspace?.auth.workspaceId) {
+    retainedWorkspaceTime.set(
+      probed.windows,
+      usageProbeTime(retainedWorkspace, "workspace") ?? retainedWorkspace.checkedAt,
+    );
   }
+  if (!published) return probed;
+  const previous = probes.get(published.windows);
   if (
-    published &&
+    published.unavailable &&
+    (published.unavailable.reason !== "probeFailed" || previous === undefined)
+  )
+    return probed;
+  if (probed?.unavailable?.reason === "probeFailed") return published;
+  if (
     probed &&
-    !published.unavailable &&
     !probed.unavailable &&
     !probed.needsUsageAccess &&
     Date.parse(published.checkedAt) > Date.parse(probed.checkedAt)
   ) {
-    const probedById = new Map(probed.windows.map((window) => [window.id, window] as const));
-    return {
-      ...probed,
-      // fork: Newer streamed account metadata (including explicit clears like `balances: []`) wins;
-      // only omitted fields fall back to the older probe.
+    // fork: Newer streamed account metadata (including explicit clears like `balances: []`) wins;
+    // only omitted fields fall back to the older probe.
+    const accountMetadataOverrides = {
       ...(published.subscriptionExpiresAt !== undefined
         ? { subscriptionExpiresAt: published.subscriptionExpiresAt }
         : {}),
       ...(published.planTier !== undefined ? { planTier: published.planTier } : {}),
       ...(published.balances !== undefined ? { balances: published.balances } : {}),
       ...(published.serviceNotice !== undefined ? { serviceNotice: published.serviceNotice } : {}),
+    };
+    const probedById = new Map(probed.windows.map((window) => [window.id, window] as const));
+    // A tick during a probe only supersedes the windows it updated.
+    if (
+      previous !== undefined &&
+      (!previous || previous.unavailable || previous.checkedAt < probed.checkedAt)
+    ) {
+      const merged = new Map(probed.windows.map((window) => [window.id, window]));
+      for (const window of published.windows) {
+        const updatedAt = updateTimes.get(window);
+        if ((updatedAt ?? "") > probed.checkedAt) {
+          const next = mergeCompatibleWindowMetadata(window, probedById.get(window.id));
+          if (updatedAt !== undefined) updateTimes.set(next, updatedAt);
+          merged.set(window.id, next);
+        }
+      }
+      const windows = sortWindows(merged.values());
+      probes.set(windows, probed);
+      return {
+        ...probed,
+        ...accountMetadataOverrides,
+        checkedAt: published.checkedAt,
+        windows,
+      };
+    }
+    return {
+      ...probed,
+      ...accountMetadataOverrides,
       checkedAt: published.checkedAt,
       windows: published.windows.map((window) =>
         mergeCompatibleWindowMetadata(window, probedById.get(window.id)),

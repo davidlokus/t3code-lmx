@@ -21,7 +21,8 @@ import {
   PI_RPC_REPLAY_PROTOCOL,
 } from "../src/orchestration-v2/Adapters/PiAdapter.testkit.ts";
 import * as PiAdapterTestkit from "../src/orchestration-v2/Adapters/PiAdapter.testkit.ts";
-import { PiAdapterDriver, PiDriver } from "@t3tools/provider-pi/server";
+import { PiAdapterDriver } from "@t3tools/provider-pi/server";
+import { PiDriver } from "@t3tools/provider-pi/server/driver";
 import { OmpAdapterV2Driver, OmpDriver } from "@t3tools/provider-omp/server"; // fork:
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { provideDeterministicTestRuntime } from "../testkit/DeterministicRuntime.ts";

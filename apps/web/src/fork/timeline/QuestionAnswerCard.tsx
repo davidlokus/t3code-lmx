@@ -9,14 +9,19 @@ import { useMessages } from "gt-react";
 import { use } from "react";
 
 import { useAssetUrls } from "~/assets/assetUrls";
+import type { findRevealRef } from "~/components/chat/markdownFindContext";
 import { TimelineRowCtx } from "~/components/chat/timelineRowContext";
 
 export function QuestionAnswerCard({
   answer,
   questions,
+  hidden = false,
+  revealRef,
 }: {
   readonly answer: UserInputAttachmentAnswerPayload;
   readonly questions: ReturnType<typeof userInputRequestQuestions>;
+  readonly hidden?: boolean;
+  readonly revealRef?: ReturnType<typeof findRevealRef>;
 }) {
   const { activeThreadEnvironmentId } = use(TimelineRowCtx);
   const { entries } = getQuestionAnswerHistory(answer, questions, useMessages());
@@ -27,7 +32,13 @@ export function QuestionAnswerCard({
   }));
   const urls = useAssetUrls(activeThreadEnvironmentId, resources);
   return (
-    <div className="ms-7 mt-2 space-y-2" onClick={(event) => event.stopPropagation()}>
+    <div
+      ref={revealRef}
+      hidden={hidden}
+      className="ms-7 mt-2 space-y-2"
+      onClick={(event) => event.stopPropagation()}
+      data-thread-find-text="true"
+    >
       {entries.map((entry) => {
         const questionText = answer.questionTextById?.[entry.id];
         return (

@@ -37,7 +37,7 @@ export function SidebarCompactHostPill(props: {
 
 export function SidebarRightSignal(props: {
   readonly rightSignal: RightSignalPresentation;
-  readonly snoozeWakeLabelText: string | null;
+  readonly snoozeWakeLabel: ReactNode;
   readonly isUnsnoozeRow: boolean;
   readonly statusLabel: string | null;
   readonly workingDuration: ReactNode;
@@ -45,11 +45,11 @@ export function SidebarRightSignal(props: {
   readonly onAcknowledgeWoke: (event: ReactMouseEvent) => void;
 }) {
   const gt = useGT();
-  if (props.isUnsnoozeRow && props.snoozeWakeLabelText !== null) {
+  if (props.isUnsnoozeRow && props.snoozeWakeLabel !== null) {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-info-foreground tabular-nums">
         <AlarmClockIcon aria-hidden className="size-3" />
-        {props.snoozeWakeLabelText}
+        {props.snoozeWakeLabel}
       </span>
     );
   }

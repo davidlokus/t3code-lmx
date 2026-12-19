@@ -1,7 +1,10 @@
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { threadErrorText } from "@t3tools/client-runtime/state/threads";
+import type { EnvironmentId, ScopedThreadRef, ServerProvider, ThreadId } from "@t3tools/contracts";
 import { forkIdentity } from "@t3tools/shared/forkIdentity";
+import { Atom } from "effect/reactivity";
 import { RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 
 import type { ThreadDetailsUsageInput } from "~/components/chat/ThreadDetailsUsage";
 import { resolveThreadDetailsLimits } from "~/components/chat/ThreadDetailsUsage.logic";
@@ -21,6 +24,7 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
 import { selectThreadPanelOpen, useRightPanelStore } from "~/rightPanelStore";
 import { useQuietThreadProjection, useQuietThreadShell, useThreadError } from "~/state/entities";
+import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
 import { HudActivityCard } from "./HudActivityCard";
 import { hasUsableHudQuotaLimits, HudQuotaCard } from "./HudQuotaCard";
 import { HudSystemCard } from "./HudSystemCard";
@@ -41,6 +45,23 @@ import {
 } from "./hudOptionsStore";
 
 const EMPTY_USAGE_SOURCES: ThreadDetailsUsageInput["sources"] = [];
+const EMPTY_PROVIDERS_ATOM = Atom.make<ReadonlyArray<ServerProvider>>(EMPTY_SERVER_PROVIDERS);
+
+export type ThreadHudUsageInput = Partial<ThreadDetailsUsageInput> & {
+  readonly providers?: ReadonlyArray<ServerProvider> | undefined;
+};
+
+function useHudProviders(
+  environmentId: EnvironmentId | null | undefined,
+  explicitProviders: ReadonlyArray<ServerProvider> | undefined,
+): ReadonlyArray<ServerProvider> {
+  const atom =
+    explicitProviders !== undefined || !environmentId
+      ? EMPTY_PROVIDERS_ATOM
+      : serverEnvironment.providersValueAtom(environmentId);
+  const fromStore = useAtomValue(atom);
+  return explicitProviders ?? fromStore ?? EMPTY_SERVER_PROVIDERS;
+}
 
 const STATUS_BADGE_CLASS: Record<HudThreadStatusKind, string> = {
   running: "bg-info/12 text-info-foreground",
@@ -77,10 +98,13 @@ function statusLabel(kind: HudThreadStatusKind, gt: ReturnType<typeof useGT>): s
   }
 }
 
-function resolveProviderLabel(usage: Partial<ThreadDetailsUsageInput> | undefined): string {
+function resolveProviderLabel(
+  usage: ThreadHudUsageInput | undefined,
+  providers: ReadonlyArray<ServerProvider>,
+): string {
   const instanceId = usage?.providerInstanceId ?? null;
   if (!instanceId) return "";
-  const provider = usage?.providers?.find((entry) => entry.instanceId === instanceId);
+  const provider = providers.find((entry) => entry.instanceId === instanceId);
   return provider?.displayName ?? provider?.driver ?? instanceId;
 }
 
@@ -170,7 +194,7 @@ function HudOptionsMenu() {
 }
 
 export function useHudLegacySuppression(
-  usage: Partial<ThreadDetailsUsageInput> | undefined,
+  usage: ThreadHudUsageInput | undefined,
   threadRef: ScopedThreadRef | null = null,
 ): {
   readonly suppressLegacyUsage: boolean;
@@ -180,7 +204,7 @@ export function useHudLegacySuppression(
   const projection = threadStructure?.projection ?? null;
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00Z`);
-  const providers = usage?.providers ?? [];
+  const providers = useHudProviders(threadRef?.environmentId, usage?.providers);
   const sources = usage?.sources ?? EMPTY_USAGE_SOURCES;
   const providerInstanceId = usage?.providerInstanceId ?? null;
   const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
@@ -218,9 +242,11 @@ export function useHudLegacySuppression(
 export function ThreadHudHeader(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
-  readonly usage: Partial<ThreadDetailsUsageInput> | undefined;
+  readonly usage: ThreadHudUsageInput | undefined;
 }) {
   const gt = useGT();
+  const m = useMessages();
+  const providers = useHudProviders(props.environmentId, props.usage?.providers);
   const threadRef = { environmentId: props.environmentId, threadId: props.threadId };
   const threadStructure = useQuietThreadProjection(threadRef);
   const shell = useQuietThreadShell(threadRef);
@@ -248,8 +274,11 @@ export function ThreadHudHeader(props: {
     runtimeStatus: shell?.runtime?.status ?? latestRunStatus,
     hasPendingApproval,
     hasPendingUserInput,
-    lastError: threadError ?? shell?.runtime?.lastError ?? null,
-    providerLabel: resolveProviderLabel(props.usage),
+    lastError:
+      (threadError !== null ? threadErrorText(threadError, m) : null) ??
+      shell?.runtime?.lastError ??
+      null,
+    providerLabel: resolveProviderLabel(props.usage, providers),
     requestedModel: props.usage?.model ?? projection?.thread.modelSelection.model ?? null,
     projection,
   });
@@ -319,7 +348,7 @@ export function ThreadHudHeader(props: {
 export function ThreadHudSections(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
-  readonly usage: Partial<ThreadDetailsUsageInput> | undefined;
+  readonly usage: ThreadHudUsageInput | undefined;
   readonly panelOpen?: boolean | undefined;
 }) {
   const threadRef = { environmentId: props.environmentId, threadId: props.threadId };
@@ -340,7 +369,7 @@ export function ThreadHudSections(props: {
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00Z`);
 
-  const providers = props.usage?.providers ?? [];
+  const providers = useHudProviders(props.environmentId, props.usage?.providers);
   const sources = props.usage?.sources ?? EMPTY_USAGE_SOURCES;
   const contextWindow = props.usage?.contextWindow ?? null;
   const requestedModel = props.usage?.model ?? projection?.thread.modelSelection.model ?? null;

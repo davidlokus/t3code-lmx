@@ -18,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/state/usage-access";
 import * as Cause from "effect/Cause";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { msg, mSource, useMessages, useLocale, type M } from "gt-react";
+import { type M, msg, mSource, useLocale, useMessages } from "gt-react";
 import { useState } from "react";
 
 import {
@@ -112,7 +112,6 @@ function sameEnvironmentIdSet(
   }
   return true;
 }
-
 const usageByWindowAtom = Atom.family((windowKey: string) =>
   Atom.make((get): readonly EnvironmentUsageStatus[] => {
     const input = JSON.parse(windowKey) as UsageSummaryInput;
@@ -232,7 +231,6 @@ export function mergeAnsweredUsage(
   );
   return mergeUsage(answered, USAGE_CONTRACT_VERSION);
 }
-
 const NO_HIDDEN_PROVIDERS: ReadonlySet<UsageProviderKind> = new Set();
 
 // fork: Exclude pre-dashboard servers that ignored an active projectFilter BEFORE provider filtering & source dedupe.

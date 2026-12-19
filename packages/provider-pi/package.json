@@ -19,6 +19,10 @@
       "types": "./src/server/dialect.ts",
       "import": "./src/server/dialect.ts"
     },
+    "./server/driver": {
+      "types": "./src/server/driver.ts",
+      "import": "./src/server/driver.ts"
+    },
     "./server/rpc": {
       "types": "./src/server/rpc.ts",
       "import": "./src/server/rpc.ts"
