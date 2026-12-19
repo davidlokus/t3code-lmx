@@ -5,7 +5,8 @@ import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
-import type * as FileSystem from "effect/FileSystem";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 import type { McodeApiKeyRegion, McodeSettings } from "../settings.ts";
@@ -13,8 +14,9 @@ import type { McodeApiKeyRegion, McodeSettings } from "../settings.ts";
 export const DEFAULT_MCODE_BINARY = "mcode";
 export const MCODE_API_KEY_ENV = "MCODE_PROVIDER_API_KEY";
 
-const MCODE_PROFILE_OVERRIDE_ENV_KEYS = [
+export const MCODE_PROFILE_OVERRIDE_ENV_KEYS = [
   "MINIMAX_PROFILE",
+  "MAVIS_PROFILE",
   "MINIMAX_DATA_DIR",
   "MAVIS_DATA_DIR",
 ] as const;
@@ -200,6 +202,30 @@ const resolveMcodeHomeDir = Effect.fn("McodePaths.resolveHomeDir")(function* (
       ? environment?.USERPROFILE?.trim() || environment?.HOME?.trim()
       : environment?.HOME?.trim();
   return envHome && envHome.length > 0 ? envHome : yield* HostProcess.HomeDirectory;
+});
+
+/**
+ * Canonicalizes a path even when its leaf directory has not been created yet by resolving
+ * the nearest existing ancestor through `realPath` and reattaching the uncreated suffix.
+ */
+export const resolveCanonicalMcodePath = Effect.fn("McodePaths.resolveCanonicalPath")(function* (
+  targetPath: string,
+): Effect.fn.Return<string, never, FileSystem.FileSystem | Path.Path> {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const resolved = path.resolve(targetPath);
+  const tail: string[] = [];
+  let current = resolved;
+  while (true) {
+    const real = yield* fileSystem.realPath(current).pipe(Effect.option);
+    if (Option.isSome(real)) {
+      return tail.length === 0 ? real.value : path.join(real.value, ...tail.reverse());
+    }
+    const parent = path.dirname(current);
+    if (parent === current) return resolved;
+    tail.push(path.basename(current));
+    current = parent;
+  }
 });
 
 /**

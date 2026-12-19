@@ -52,6 +52,13 @@ export const PROVIDER_PRESENTATION = {
     color: "#9b4dff",
     driverKind: ProviderDriverKind.make("omp"),
   },
+  // fork: native MiniMax Code (mcode) provider usage series
+  mcode: {
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- Provider brand name.
+    label: "MiniMax Code",
+    color: "#e5484d",
+    driverKind: ProviderDriverKind.make("mcode"),
+  },
   muse: {
     label: "Muse Code",
     color: "#0866ff",

@@ -4,12 +4,12 @@
 
 ### Requirement: Local Historical Usage Scanning from MiniMax Code Runtime SQLite
 
-The `mcode` provider driver SHALL expose a `kind: "scan"` `ProviderUsageReader` under `UsageProviderKind` `"mcode"` that reads `<dataDir>/v2/sqlite/runtime-state.sqlite` strictly read-only, maps MiniMax Code's token usage and session attribution into `UsageRecord`, and preserves legacy server wire compatibility via `LocalHistoryProviderKind`.
+The `mcode` provider driver SHALL expose a `kind: "scan"` `ProviderUsageReader` under `UsageProviderKind` `"mcode"` that reads `<dataDir>/v2/sqlite/runtime-state.sqlite` strictly read-only, maps MiniMax Code's token usage and session attribution into `UsageRecord`, and preserves backward compatibility with Wave 1 and older servers via an additive optional `extraUsageProviders` wire field.
 
 #### Scenario: Read-only SQLite usage scan maps uncached input, cache tokens, titles, and project cwd accurately
 
 - **WHEN** `mcodeUsageReader.scan` reads a profile data directory containing `v2/sqlite/runtime-state.sqlite` with rows in `local_runtime_token_usage` joined to `local_runtime_sessions`
-- **THEN** each positive-token row produces a `UsageRecord` with `provider: "mcode"`, `dedupeKey: "mcode:<id>"`, `totals.uncachedInputTokens = input_tokens`, `totals.cachedInputTokens = cache_read_tokens`, `totals.cacheCreationTokens = cache_write_tokens`, `totals.outputTokens = max(output_tokens, reasoning_tokens)`, `totals.reasoningTokens = reasoning_tokens`, `cwd` from `project_workspace_dir || workspace_dir`, and `sessionTitles` from `local_runtime_sessions.title`
+- **THEN** each positive-token row produces a `UsageRecord` with `provider: "mcode"`, a physical-database-scoped `dedupeKey` (`"mcode:<dbIdentity>:<id>"`) so independent profile databases never collide on row IDs, `totals.uncachedInputTokens = input_tokens`, `totals.cachedInputTokens = cache_read_tokens`, `totals.cacheCreationTokens = cache_write_tokens`, `totals.outputTokens = max(output_tokens, reasoning_tokens)`, `totals.reasoningTokens = reasoning_tokens`, `cwd` from `project_workspace_dir || workspace_dir`, and `sessionTitles` from `local_runtime_sessions.title`
 
 #### Scenario: Zero subscription cost falls back to rate-table pricing and missing models remain honest
 
@@ -23,8 +23,8 @@ The `mcode` provider driver SHALL expose a `kind: "scan"` `ProviderUsageReader` 
 
 #### Scenario: Multi-profile isolation and wire backward compatibility for UsageProviderKind
 
-- **WHEN** two `mcode` instances target different `profile` / `MINIMAX_DATA_DIR` paths (or share the same canonical path), or a client sends `UsageSummaryInput` including `"mcode"` to an older server
-- **THEN** distinct data directories are scanned separately, identical canonical data directories are deduplicated once, and `UsageSummaryInput` encodes `"mcode"` inside `localHistoryProviders` so legacy servers decode the request without schema errors
+- **WHEN** two `mcode` instances target different `profile` / `MINIMAX_DATA_DIR` paths (or share the same canonical path), or a client sends `UsageSummaryInput` including `"mcode"` to a Wave 1 or older server
+- **THEN** distinct data directories are scanned separately using the same profile-override sanitization as the driver, identical canonical data directories are deduplicated once, and `UsageSummaryInput` encodes `"mcode"` inside its own additive `extraUsageProviders` field so Wave 1 (`localHistoryProviders: ["kimi", "zai"]`) and older servers decode the request without schema errors
 
 ### Requirement: In-App MiniMax Code Authentication and Sign-Out Controller
 
@@ -48,7 +48,7 @@ The `mcode` provider instance SHALL provide a `ProviderAuthController` built on 
 #### Scenario: Snapshot auth metadata accurately advertises setup and logout capabilities
 
 - **WHEN** a `mcode` instance is enabled and installed with valid launch arguments
-- **THEN** the snapshot advertises `setup.canAuthenticate: true`, sets `auth.canLogout: true` only when OAuth sign-in is active, and binds `credentialBinding.key` to the canonical resolved MiniMax data directory so sibling instances on the same profile coordinate without cross-profile leakage
+- **THEN** the snapshot advertises `setup.canAuthenticate: true` only when no explicit `apiKeyRegion` + `MCODE_PROVIDER_API_KEY` override is configured, sets `auth.canLogout: true` only when OAuth sign-in is active without an API key override (and explicitly `false` otherwise), and binds `credentialBinding.key` to the canonical resolved MiniMax data directory (resolving the nearest existing ancestor if the directory is not created yet) so sibling instances on the same profile coordinate without cross-profile leakage
 
 ### Requirement: Native Official MiniMax Code Session Listing and History Import
 
@@ -62,7 +62,7 @@ The `mcode` provider SHALL expose official MiniMax Code session listing and nati
 #### Scenario: Importing a native mcode session replays conversation history into a T3 thread
 
 - **WHEN** the user imports a listed `mcode` session via `AcpRegistrySessions.importSession`
-- **THEN** T3 creates or repairs the deterministic T3 thread bound to `driver: "mcode"` and the native `sessionId`, replays native conversation history via `mcode acp` `session/load`, and renders the imported session in Settings (`ProviderInstanceCard`) with direct navigation to the thread
+- **THEN** T3 creates or repairs the deterministic T3 thread bound to `driver: "mcode"` and the native `sessionId`, replays native conversation history via `mcode acp` `session/load`, and updates the Settings (`ProviderInstanceCard` / `AcpSessionManagementSection`) row to `Imported` once the history copy completes (retaining retry when `nativeHistoryPending` is true)
 
 #### Scenario: Unauthenticated, disabled, or invalid-config instances do not advertise nativeSessions and unsupported actions fail honestly
 

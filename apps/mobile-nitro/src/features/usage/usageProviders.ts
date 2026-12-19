@@ -13,6 +13,7 @@ export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
   "antigravity",
   "pi",
   "omp", // fork:
+  "mcode", // fork:
   "muse",
   "kimi", // fork: opt-in local history
   "zai",
@@ -32,6 +33,7 @@ export const PROVIDER_LABEL: Record<UsageProviderKind, string> = {
   antigravity: "Antigravity",
   pi: "Pi",
   omp: "omp", // fork:
+  mcode: "MiniMax Code", // fork:
   muse: "Muse Code",
   kimi: "Kimi Code",
   zai: "Z.ai / BigModel",

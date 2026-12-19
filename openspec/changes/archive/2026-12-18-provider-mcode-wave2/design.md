@@ -26,7 +26,7 @@ Wave 1（`packages/provider-mcode`）已打通 `mcode acp` 对话、模型目录
 
 | Quadrant                                         | Concrete Design & Test Assertion                                                                                                                                                                                                                                                                                       |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Legacy server missing optional fields**     | `"mcode"` 放入 `packages/contracts/src/usage.ts` 的 `LocalHistoryProviderKind`，使 `UsageSummaryInput` 编码时自动把 `"mcode"` 拆分进 `localHistoryProviders` 字段，旧版服务器仍能无错解码 `providers` 数组；不抬高 `USAGE_CONTRACT_VERSION`。                                                                          |
+| **1. Legacy server missing optional fields**     | `"mcode"` 放入 `packages/contracts/src/usage.ts` 独立的增量字段 `ExtraUsageProviderKind` → `extraUsageProviders`，不改动既有的 `LocalHistoryProviderKind`（`kimi`/`zai`），从而确保 Wave 1 服务器与更旧的上游服务器都会忽略未知字段而无错解码 `UsageSummaryInput`；不抬高 `USAGE_CONTRACT_VERSION`。                   |
 | **2. Probe / async failure retains last-good**   | `mcodeUsageReader` 遵循 `fromMemory` / `maxStaleMs` 与 `dbSnapshotCache`；坏库/缺表返回 `status: "partial"` 而不抛致命错；认证失败或取消不覆盖用户既有配置；`session/list` 失败通过 `AcpRegistryOperationError` 显式回传，不影响已有线程或模型缓存。                                                                   |
 | **3. Multi-account / multi-instance isolation**  | `auth.ts` 的 `credentialBinding.key` 绑定到实例规范化 `realPath(dataDir)`（隔离 `--profile` / `MINIMAX_DATA_DIR`，避免 `LESSONS.md #6` 跨 profile 串号）；`usage.ts` 对多个实例解析出的规范化 `dataDir` 去重（同库不双计，异库各扫各的）；`set-minimax-key` 密钥仅注入子进程单次环境变量，不触及宿主环境与持久化设置。 |
 | **4. Cache / storage versioning & invalidation** | 独立持久化缓存文件命名为 `usage-mcode-cache-v1.json`（不与 `usage-scan-cache-v*.json` 或 `usage-opencode-cache-v1.json` 碰撞）；以 `dev:ino:birthtimeNs` + `main`/`-wal` 的 `size:mtimeNs:ctimeNs` 联合作为快照戳，DB 变更或 `VACUUM` 立即失效重扫；损坏缓存 JSON 静默忽略并全量重建。                                 |
@@ -41,7 +41,7 @@ Wave 1（`packages/provider-mcode`）已打通 `mcode acp` 对话、模型目录
   - `model` 保留原始修剪值（空/NULL 回退 `"unknown"`）。
   - `rateModel`：若 `model` 带 `"minimax/"` 前缀（如 `"minimax/MiniMax-M4"`、`"minimax/DeepSeek-Flash"`），提供去前缀后的裸名作为 `rateModel`，这样 `usagePricing.ts` 的 `recordRate` 会先查裸名（命中 `deepseek/deepseek-flash` 等一级别名），未命中时自动回退查原始 `minimax/...` 键，两种 LiteLLM 键名格式全部兼容。
 - **跨面注册**：
-  - `packages/contracts/src/usage.ts`: `LocalHistoryProviderKind = Schema.Literals(["kimi", "zai", "mcode"])`（`// fork:`）。
+  - `packages/contracts/src/usage.ts`: `ExtraUsageProviderKind = Schema.Literals(["mcode"])` 编码入独立可选字段 `extraUsageProviders`（`// fork:`），不改既有 `LocalHistoryProviderKind`。
   - `packages/provider-mcode/src/server/driver.ts`: `McodeDriver.usage = mcodeUsageReader`，并扩展 `McodeDriver` 类型参数 `<McodeSettings, McodeDriverEnv, McodeUsageReaderEnv>`。
   - `apps/server/src/provider/builtInDrivers.ts`: `McodeDriver` 加入 `BuiltInUsageReadersEnv` 与 `BUILT_IN_USAGE_DRIVERS`。
   - `apps/web/src/components/usage/usageProviders.ts`: 新增 `mcode: { label: "MiniMax Code", color: "#e5484d", driverKind: ProviderDriverKind.make("mcode") }`（与 MiniMax 品牌色协调、与其余 11 个 Provider 色相清晰区分）。
@@ -67,8 +67,8 @@ Wave 1（`packages/provider-mcode`）已打通 `mcode acp` 对话、模型目录
 - **Sign-Out (`logout`)**：
   - 运行 `mcode logout`（附 `--profile`），退出码 `0` 时清理 `liveCatalogRef` 中已缓存的认证态并调用 `onChanged()`。
 - **`status.ts` 对齐**：
-  - 在 `buildMcodeSnapshot` 中设置 `setup: { canInstall: false, canAuthenticate: input.canAuthenticate }`（当 `settings.enabled && probe.installed && argsResult.ok` 为真时为 `true`）。
-  - `resolveMcodePassiveAuth` 在 OAuth 已认证时设 `canLogout: true`，其他状态设 `canLogout: false`。
+  - 在 `buildMcodeSnapshot` 中设置 `setup: { canInstall: false, canAuthenticate: input.canAuthenticate }`（当 `settings.enabled && probe.installed && argsResult.ok` 且未配置 `apiKeyRegion` + `MCODE_PROVIDER_API_KEY` 覆盖时为 `true`）。
+  - `resolveMcodePassiveAuth` 仅在 OAuth 已认证且无显式 API Key 覆盖时设 `canLogout: true`，其他状态显式设 `canLogout: false`。
 
 ### 3. Official ACP Session List & Import (`packages/provider-mcode/src/server/sessions.ts`)
 
@@ -85,6 +85,6 @@ Wave 1（`packages/provider-mcode`）已打通 `mcode acp` 对话、模型目录
 ## Risks & Trade-offs
 
 - **SQLite 并发读写锁**：`mcode` 终端或后台任务可能在 T3 扫描时正写入 `runtime-state.sqlite`（WAL 模式）。缓解：严格以 `readonly: true` 打开并设 `PRAGMA busy_timeout = 100`，任何锁/读错降级为 `status: "partial"`，永不阻塞主服务也永不写 DB。
-- **单轮多调用去重（`LESSONS.md #15a`）**：实测确认同一 `turn_id` 对应多条不同 LLM 请求记录；坚持按 `mcode:${row.id}`（行级主键）去重，确保用量不被低估。
+- **单轮多调用与多库去重（`LESSONS.md #15a`）**：实测确认同一 `turn_id` 对应多条不同 LLM 请求记录；坚持按 `mcode:${dbIdentity}:${row.id}`（物理数据库身份 + 行级主键）去重，确保单轮多调用与多 profile 独立数据库均不被误合并。
 - **跨包契约与孪生测试（`LESSONS.md #11c`）**：新增 `UsageProviderKind` 字面量 `"mcode"` 会触发 `usageMerge` / `usage` / `UsageService` / Web & Mobile 映射检查；须在 `fork/ci-twins.json` 中补登孪生规则并在推送前运行 `node fork/scripts/run-twins.mjs origin/lmx-lab`。
 - **OAuth 登录子进程泄漏**：用户中途关闭 Auth 弹窗或超时时必须终止 `mcode login` 子进程；通过 Effect `Scope` 绑定 `ChildProcess` 句柄并在单测中验证取消后进程已退出。

@@ -18,6 +18,11 @@ export const USAGE_MERGE_COMPATIBLE_SINCE = 4 as const;
 const LocalHistoryProviderKind = Schema.Literals(["kimi", "zai"]);
 const isLocalHistoryProvider = Schema.is(LocalHistoryProviderKind);
 
+// fork: Additive wire bucket for Wave 2+ providers so Wave 1 servers (which only accept kimi/zai
+// in localHistoryProviders) ignore this unknown field instead of failing UsageSummaryInput decode.
+const ExtraUsageProviderKind = Schema.Literals(["mcode"]);
+const isExtraUsageProvider = Schema.is(ExtraUsageProviderKind);
+
 export const UsageProviderKind = Schema.Literals([
   "claude",
   "codex",
@@ -29,6 +34,7 @@ export const UsageProviderKind = Schema.Literals([
   "omp", // fork:
   "muse",
   ...LocalHistoryProviderKind.literals,
+  ...ExtraUsageProviderKind.literals,
 ]);
 export type UsageProviderKind = typeof UsageProviderKind.Type;
 
@@ -226,28 +232,41 @@ const UsageSummaryQuery = Schema.Struct({
 export const UsageSummaryInput = UsageSummaryQuery.mapFields((fields) => ({
   ...fields,
   localHistoryProviders: Schema.optional(Schema.Array(LocalHistoryProviderKind)),
+  extraUsageProviders: Schema.optional(Schema.Array(ExtraUsageProviderKind)),
 })).pipe(
   Schema.decodeTo(
     Schema.toType(UsageSummaryQuery),
     SchemaTransformation.transform({
       decode: (input) => {
-        const { localHistoryProviders, ...rest } = input;
-        return localHistoryProviders === undefined
-          ? rest
-          : { ...rest, providers: [...(rest.providers ?? []), ...localHistoryProviders] };
+        const { localHistoryProviders, extraUsageProviders, ...rest } = input;
+        if (localHistoryProviders === undefined && extraUsageProviders === undefined) return rest;
+        return {
+          ...rest,
+          providers: [
+            ...(rest.providers ?? []),
+            ...(localHistoryProviders ?? []),
+            ...(extraUsageProviders ?? []),
+          ],
+        };
       },
       encode: (input) => {
         const providers = input.providers;
-        const firstLocal = providers?.findIndex(isLocalHistoryProvider) ?? -1;
-        if (providers === undefined || firstLocal < 0) return input;
-        const legacy = providers.slice(0, firstLocal);
+        if (providers === undefined) return input;
+        const legacy: UsageProviderKind[] = [];
         const local: (typeof LocalHistoryProviderKind.Type)[] = [];
-        for (let i = firstLocal; i < providers.length; i++) {
-          const provider = providers[i]!;
+        const extra: (typeof ExtraUsageProviderKind.Type)[] = [];
+        for (const provider of providers) {
           if (isLocalHistoryProvider(provider)) local.push(provider);
+          else if (isExtraUsageProvider(provider)) extra.push(provider);
           else legacy.push(provider);
         }
-        return { ...input, providers: legacy, localHistoryProviders: local };
+        if (local.length === 0 && extra.length === 0) return input;
+        return {
+          ...input,
+          providers: legacy,
+          ...(local.length > 0 ? { localHistoryProviders: local } : {}),
+          ...(extra.length > 0 ? { extraUsageProviders: extra } : {}),
+        };
       },
     }),
   ),

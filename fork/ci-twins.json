@@ -75,6 +75,22 @@
         "apps/server/replays/Mcode.replay.test.ts",
         "packages/provider-mcode/src/server/adapter.test.ts"
       ]
+    },
+    {
+      "id": "mcode-usage-and-sessions",
+      "description": "MiniMax Code local SQLite usage scanning and official ACP session management connect UsageProviderKind wire compatibility, provider-mcode driver hooks, and AcpRegistrySessions.",
+      "sources": [
+        "packages/contracts/src/usage.ts",
+        "packages/provider-mcode/src/server/auth.ts",
+        "packages/provider-mcode/src/server/sessions.ts",
+        "packages/provider-mcode/src/server/usage.ts"
+      ],
+      "tests": [
+        "packages/provider-mcode/src/server/usage.test.ts",
+        "packages/provider-mcode/src/server/auth.test.ts",
+        "packages/provider-mcode/src/server/sessions.test.ts",
+        "apps/web/src/components/usage/UsageProviderChart.test.ts"
+      ]
     }
   ]
 }

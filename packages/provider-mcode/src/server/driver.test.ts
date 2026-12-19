@@ -55,6 +55,9 @@ describe("McodeDriver", () => {
         });
 
         assert.equal(instance.driverKind, "mcode");
+        assert.equal(McodeDriver.usage?.provider, "mcode");
+        assert.isDefined(instance.auth);
+        assert.isDefined(instance.acpSessionManagement);
         assert.isUndefined(instance.refreshModels);
 
         const maintenance = yield* instance.snapshot.resolveMaintenance();
@@ -198,10 +201,16 @@ if (args[0] === "acp") {
         const recovered = yield* instance.snapshot.refresh;
         assert.equal(recovered.status, "ready");
         assert.equal(recovered.auth.status, "authenticated");
+        assert.isDefined(recovered.nativeSessions);
         yield* Effect.yieldNow;
         const publishedAfterRecovery = yield* instance.snapshot.getSnapshot;
         assert.equal(publishedAfterRecovery.status, "ready");
         assert.equal(publishedAfterRecovery.auth.status, "authenticated");
+        assert.deepEqual(publishedAfterRecovery.nativeSessions, {
+          canList: true,
+          canLoad: true,
+          canResume: true,
+        });
       }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
@@ -362,6 +371,201 @@ if (args[0] === "acp") {
         assert.isTrue(finalSnapshot.models.some((model) => model.slug === "minimax/MiniMax-M4"));
         assert.isTrue(finalSnapshot.skills.some((skill) => skill.name === "t3lab-dev"));
         assert.isUndefined(finalSnapshot.modelsIncomplete);
+      }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.live(
+    "publishes negotiated nativeSessions capabilities and -32000 auth rejection from listSessions into the instance snapshot",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-mcode-driver-sessions-" });
+        const home = path.join(root, "home");
+        const oauthDir = path.join(home, ".minimax", "auth", "prod", "cn", "mcode-public");
+        const rejectFlag = path.join(root, "reject.flag");
+        yield* fs.makeDirectory(oauthDir, { recursive: true });
+        yield* fs.writeFileString(path.join(oauthDir, "auth.json"), '{"present":true}');
+
+        const fakeBin = yield* writeFakeMcodeScript(
+          root,
+          `
+import * as fs from "node:fs";
+import * as readline from "node:readline";
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+  console.log("0.8.9");
+  process.exit(0);
+}
+if (args[0] === "provider" && args[1] === "list") {
+  console.log(JSON.stringify({
+    minimaxModelSource: "oauth",
+    providers: [
+      { providerId: "minimax_oauth", name: "MiniMax OAuth", kind: "minimax-oauth", active: true, enabled: true, hasApiKey: false, models: [] },
+    ],
+  }));
+  process.exit(0);
+}
+if (args[0] === "acp") {
+  const rl = readline.createInterface({ input: process.stdin });
+  rl.on("line", (line) => {
+    if (!line.trim()) return;
+    const msg = JSON.parse(line);
+    if (msg.method === "initialize") {
+      process.stdout.write(JSON.stringify({
+        jsonrpc: "2.0",
+        id: msg.id,
+        result: {
+          protocolVersion: 1,
+          agentCapabilities: { loadSession: false, sessionCapabilities: { list: {} } },
+        },
+      }) + "\\n");
+    } else if (msg.method === "session/list") {
+      if (fs.existsSync(${JSON.stringify(rejectFlag)})) {
+        process.stdout.write(JSON.stringify({
+          jsonrpc: "2.0",
+          id: msg.id,
+          error: { code: -32000, message: "Session list auth expired" },
+        }) + "\\n");
+      } else {
+        process.stdout.write(JSON.stringify({
+          jsonrpc: "2.0",
+          id: msg.id,
+          result: { sessions: [] },
+        }) + "\\n");
+      }
+    }
+  });
+  rl.on("close", () => process.exit(0));
+}
+`,
+        );
+
+        const instance = yield* McodeDriver.create({
+          instanceId: ProviderInstanceId.make("mcode-sessions"),
+          displayName: "MiniMax Code",
+          accentColor: undefined,
+          environment: [{ name: "HOME", value: home, sensitive: false }],
+          enabled: true,
+          config: { ...McodeDriver.defaultConfig(), enabled: true, binaryPath: fakeBin },
+        });
+
+        const initial = yield* instance.snapshot.refresh;
+        assert.deepEqual(initial.nativeSessions, { canList: true, canLoad: true, canResume: true });
+
+        // Listing negotiates loadSession=false and resume=undefined and publishes them into snapshot.
+        const downgradedWaiter = yield* Effect.forkChild(
+          instance.snapshot.streamChanges.pipe(
+            Stream.filter((snapshot) => snapshot.nativeSessions?.canLoad === false),
+            Stream.runHead,
+          ),
+        );
+        yield* Effect.yieldNow;
+        yield* instance.acpSessionManagement!.listSessions({ cwd: root });
+        const downgraded = yield* Fiber.join(downgradedWaiter);
+        assert.equal(downgraded._tag, "Some");
+        if (downgraded._tag === "Some") {
+          assert.deepEqual(downgraded.value.nativeSessions, {
+            canList: true,
+            canLoad: false,
+            canResume: false,
+          });
+        }
+
+        // Routine authenticated passive refresh must NOT discard listSessions updates or rejections.
+        yield* instance.snapshot.refresh;
+
+        // Subsequent -32000 on session/list flips snapshot to unauthenticated and drops nativeSessions.
+        yield* fs.writeFileString(rejectFlag, "1");
+        const unauthWaiter = yield* Effect.forkChild(
+          instance.snapshot.streamChanges.pipe(
+            Stream.filter((snapshot) => snapshot.auth.status === "unauthenticated"),
+            Stream.runHead,
+          ),
+        );
+        yield* Effect.yieldNow;
+        const err = yield* instance
+          .acpSessionManagement!.listSessions({ cwd: root })
+          .pipe(Effect.flip);
+        assert.equal(err.reason, "authentication_failed");
+        const unauth = yield* Fiber.join(unauthWaiter);
+        assert.equal(unauth._tag, "Some");
+        if (unauth._tag === "Some") {
+          assert.isUndefined(unauth.value.nativeSessions);
+          assert.equal(unauth.value.auth.canLogout, false);
+        }
+      }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.live(
+    "refreshes sibling instances sharing one canonical profile when one instance logs out",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-mcode-driver-siblings-" });
+        const home = path.join(root, "home");
+        const oauthDir = path.join(home, ".minimax", "auth", "prod", "cn", "mcode-public");
+        const oauthFile = path.join(oauthDir, "auth.json");
+        yield* fs.makeDirectory(oauthDir, { recursive: true });
+        yield* fs.writeFileString(oauthFile, '{"present":true}');
+
+        const fakeBin = yield* writeFakeMcodeScript(
+          root,
+          `
+import * as fs from "node:fs";
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+  console.log("0.8.9");
+  process.exit(0);
+}
+if (args[0] === "provider" && args[1] === "list") {
+  console.log(JSON.stringify({
+    minimaxModelSource: "oauth",
+    providers: [
+      { providerId: "minimax_oauth", name: "MiniMax OAuth", kind: "minimax-oauth", active: true, enabled: true, hasApiKey: false, models: [] },
+    ],
+  }));
+  process.exit(0);
+}
+if (args[0] === "logout") {
+  try { fs.unlinkSync(${JSON.stringify(oauthFile)}); } catch {}
+  console.log("Signed out.");
+  process.exit(0);
+}
+`,
+        );
+
+        const instanceA = yield* McodeDriver.create({
+          instanceId: ProviderInstanceId.make("mcode-sib-a"),
+          displayName: "MiniMax A",
+          accentColor: undefined,
+          environment: [{ name: "HOME", value: home, sensitive: false }],
+          enabled: true,
+          config: { ...McodeDriver.defaultConfig(), enabled: true, binaryPath: fakeBin },
+        });
+        const instanceB = yield* McodeDriver.create({
+          instanceId: ProviderInstanceId.make("mcode-sib-b"),
+          displayName: "MiniMax B",
+          accentColor: undefined,
+          environment: [{ name: "HOME", value: home, sensitive: false }],
+          enabled: true,
+          config: { ...McodeDriver.defaultConfig(), enabled: true, binaryPath: fakeBin },
+        });
+
+        const readyA = yield* instanceA.snapshot.refresh;
+        const readyB = yield* instanceB.snapshot.refresh;
+        assert.equal(readyA.auth.status, "authenticated");
+        assert.equal(readyB.auth.status, "authenticated");
+        assert.isDefined(readyB.nativeSessions);
+
+        yield* instanceA.auth!.logout(Effect.void);
+
+        const afterA = yield* instanceA.snapshot.getSnapshot;
+        const afterB = yield* instanceB.snapshot.getSnapshot;
+        assert.equal(afterA.auth.status, "unauthenticated");
+        assert.equal(afterB.auth.status, "unauthenticated");
+        assert.isUndefined(afterB.nativeSessions);
       }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 });

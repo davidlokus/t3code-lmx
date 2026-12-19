@@ -10,6 +10,7 @@ export function providerColors(scheme: "light" | "dark"): Record<UsageProviderKi
     antigravity: "#8c7bd1",
     pi: "#4d9f8a",
     omp: "#9b4dff", // fork:
+    mcode: "#e5484d", // fork:
     muse: "#0866ff",
     kimi: "#635bff",
     zai: "#1c9c63",

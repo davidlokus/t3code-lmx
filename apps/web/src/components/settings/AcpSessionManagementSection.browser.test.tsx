@@ -308,3 +308,77 @@ it.each([true])(
       .not.toBeInTheDocument();
   },
 );
+
+it("lists and imports MiniMax Code (mcode) native sessions while hiding unsupported delete, provider, and duplicate logout controls", async () => {
+  grants.scopes = new Set(["orchestration:read", "orchestration:operate"]);
+  const mcodeInstanceId = ProviderInstanceId.make("mcode");
+  const mcodeSession = {
+    sessionId: "mvs_imported_1",
+    cwd: project.workspaceRoot,
+    additionalDirectories: [],
+    title: "Investigate MiniMax Code ACP",
+    updatedAt: "2026-12-18T12:00:00.000Z",
+    importedThreadId: null,
+  } as const;
+  commands.list.mockReset().mockResolvedValue(
+    AsyncResult.success({
+      sessions: [mcodeSession],
+      nextCursor: null,
+      canLoad: true,
+      canResume: true,
+      canDelete: false,
+    }),
+  );
+  commands.import.mockReset().mockResolvedValue(
+    AsyncResult.success({
+      threadId: ThreadId.make("thread-mcode-1"),
+      imported: true,
+    }),
+  );
+
+  await using screen = await render(
+    <AcpSessionManagementSection
+      environmentId={environmentId}
+      instanceId={mcodeInstanceId}
+      provider={{
+        ...provider,
+        instanceId: mcodeInstanceId,
+        driver: ProviderDriverKind.make("mcode"),
+        setup: { canAuthenticate: true, canInstall: false },
+        auth: { status: "authenticated", type: "oauth", canLogout: true },
+        nativeSessions: { canList: true, canLoad: true, canResume: true },
+        configurableProviders: undefined,
+      }}
+      projects={[project]}
+      readOnly={false}
+    />,
+  );
+
+  // When setup.canAuthenticate is true and canDelete/configurableProviders are absent,
+  // only the session list/import controls render.
+  await expect.element(screen.getByRole("button", { name: "Log out" })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "List providers" }))
+    .not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: "List sessions" }));
+  expect(commands.list).toHaveBeenCalledWith({
+    environmentId,
+    input: { instanceId: mcodeInstanceId, projectId },
+  });
+  await expect.element(screen.getByText(mcodeSession.title)).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: "Import" }));
+  expect(commands.import).toHaveBeenCalledWith({
+    environmentId,
+    input: {
+      instanceId: mcodeInstanceId,
+      projectId,
+      sessionId: mcodeSession.sessionId,
+      title: mcodeSession.title,
+      updatedAt: mcodeSession.updatedAt,
+    },
+  });
+  await expect.element(screen.getByRole("button", { name: "Imported" })).toBeDisabled();
+});
