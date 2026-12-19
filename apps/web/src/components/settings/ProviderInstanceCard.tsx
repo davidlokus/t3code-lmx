@@ -1603,8 +1603,22 @@ export function ProviderInstanceCard({
           />
         </div>
       </SettingsSection>
-      {environmentId !== undefined && liveProvider?.driver === "acpRegistry" ? (
+      {/* fork: surface official MiniMax Code native session list & import alongside ACP registry agents; remount on profile/auth changes so stale session rows clear. */}
+      {environmentId !== undefined &&
+      (liveProvider?.driver === "acpRegistry" || liveProvider?.driver === "mcode") ? (
         <AcpSessionManagementSection
+          key={
+            liveProvider.driver === "mcode"
+              ? JSON.stringify([
+                  readConfigString(instance.config, "profile"),
+                  readConfigString(instance.config, "launchArgs"),
+                  liveProvider.auth.status,
+                  liveProvider.auth.type ?? null,
+                  liveProvider.auth.label ?? null,
+                  liveProvider.auth.profileId ?? null,
+                ])
+              : undefined
+          }
           environmentId={environmentId}
           instanceId={instanceId}
           provider={liveProvider}

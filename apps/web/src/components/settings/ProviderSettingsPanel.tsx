@@ -1399,8 +1399,10 @@ function ProviderInstanceRow({
   const gt = useGT();
   const allProjects = useProjects();
   const secretSources = useSecretSources(environmentId);
+  // fork: pass environment projects to MiniMax Code's native session management section too.
   const acpProjects =
-    mode === "editor" && liveProvider?.driver === "acpRegistry"
+    mode === "editor" &&
+    (liveProvider?.driver === "acpRegistry" || liveProvider?.driver === "mcode")
       ? allProjects.filter((project) => project.environmentId === environmentId)
       : undefined;
   const instance = explicitInstance ?? { driver };

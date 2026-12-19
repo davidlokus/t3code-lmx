@@ -1026,6 +1026,10 @@ export const make = Effect.gen(function* () {
     "XDG_DATA_HOME",
     "ANTIGRAVITY_DATA_DIR",
     "MUSE_HOME",
+    "MINIMAX_DATA_DIR", // fork:
+    "MAVIS_DATA_DIR", // fork:
+    "MINIMAX_PROFILE", // fork:
+    "MAVIS_PROFILE", // fork:
   ]);
 
   const persistedSummarySettings = (settings: ServerSettingsValue) => ({
@@ -1060,6 +1064,24 @@ export const make = Effect.gen(function* () {
           instance.driver === "pi" && typeof instanceConfig?.["launchArgs"] === "string"
             ? (piLaunchSessionDir(instanceConfig["launchArgs"]) ?? null)
             : null;
+        // fork: include MiniMax Code profile, launchArgs, and effective inherited data-dir/profile env
+        // so persisted summaries invalidate both on config edits and on host-env restarts.
+        const mcodeProfileKey =
+          instance.driver === "mcode"
+            ? [
+                typeof instanceConfig?.["profile"] === "string" ? instanceConfig["profile"] : "",
+                typeof instanceConfig?.["ptcMode"] === "string" ? instanceConfig["ptcMode"] : "",
+                typeof instanceConfig?.["launchArgs"] === "string"
+                  ? instanceConfig["launchArgs"]
+                  : "",
+                hostEnvironment.HOME ?? "",
+                hostEnvironment.USERPROFILE ?? "",
+                hostEnvironment.MINIMAX_DATA_DIR ?? "",
+                hostEnvironment.MAVIS_DATA_DIR ?? "",
+                hostEnvironment.MINIMAX_PROFILE ?? "",
+                hostEnvironment.MAVIS_PROFILE ?? "",
+              ].join("\0")
+            : null;
         const cursorKeyVar =
           instance.driver === "cursor"
             ? instance.environment?.findLast(
@@ -1085,6 +1107,7 @@ export const make = Effect.gen(function* () {
           typeof instanceConfig?.["homePath"] === "string" ? instanceConfig["homePath"] : null,
           typeof instanceConfig?.["binaryPath"] === "string" ? instanceConfig["binaryPath"] : null,
           piSessionDir,
+          mcodeProfileKey,
           cursorAccountDiscriminator,
           safeEnv,
         ] as const;

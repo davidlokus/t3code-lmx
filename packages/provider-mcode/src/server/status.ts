@@ -1,5 +1,6 @@
 import {
   ProviderDriverKind,
+  type ServerProvider,
   type ServerProviderAuth,
   type ServerProviderModel,
   type ServerProviderSkill,
@@ -60,6 +61,12 @@ const MCODE_PRESENTATION = {
   supportsConversationRollback: false,
 } as const;
 
+export const DEFAULT_MCODE_NATIVE_SESSIONS = {
+  canList: true,
+  canLoad: true,
+  canResume: true,
+} as const satisfies NonNullable<ServerProvider["nativeSessions"]>;
+
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
 export interface McodeLiveCatalogState {
@@ -69,6 +76,7 @@ export interface McodeLiveCatalogState {
   readonly hasAuthoritativeCatalog?: boolean;
   readonly slashCommands?: ReadonlyArray<ServerProviderSlashCommand>;
   readonly skills?: ReadonlyArray<ServerProviderSkill>;
+  readonly nativeSessions?: ServerProvider["nativeSessions"];
   /**
    * When an explicit ACP handshake failed with `-32000`, stores the OAuth file fingerprint seen at
    * rejection time so passive probes only preserve rejection until credentials change on disk.
@@ -97,8 +105,18 @@ function buildMcodeSnapshot(input: {
   readonly probe: ProviderProbeResult;
   readonly liveState?: McodeLiveCatalogState;
   readonly passiveModels?: ReadonlyArray<ServerProviderModel>;
+  readonly canAuthenticate?: boolean;
+  readonly validLaunchArgs?: boolean;
 }): ServerProviderDraft {
   const hasAuthoritativeCatalog = input.liveState?.hasAuthoritativeCatalog === true;
+  const canUseNativeSessions =
+    input.settings.enabled &&
+    input.probe.installed &&
+    input.validLaunchArgs === true &&
+    input.probe.auth.status === "authenticated";
+  const nativeSessions = canUseNativeSessions
+    ? (input.liveState?.nativeSessions ?? DEFAULT_MCODE_NATIVE_SESSIONS)
+    : undefined;
   const draft = buildServerProvider({
     driver: MCODE_DRIVER_KIND,
     presentation: MCODE_PRESENTATION,
@@ -116,7 +134,12 @@ function buildMcodeSnapshot(input: {
     skills: input.liveState?.skills ?? [],
     probe: input.probe,
   });
-  return hasAuthoritativeCatalog ? draft : { ...draft, modelsIncomplete: true };
+  return {
+    ...draft,
+    setup: { canInstall: false, canAuthenticate: input.canAuthenticate === true },
+    ...(hasAuthoritativeCatalog ? {} : { modelsIncomplete: true }),
+    ...(nativeSessions === undefined ? {} : { nativeSessions }),
+  };
 }
 
 export const buildInitialMcodeProviderSnapshot = Effect.fn(
@@ -130,7 +153,7 @@ export const buildInitialMcodeProviderSnapshot = Effect.fn(
       installed: settings.enabled,
       version: null,
       status: "warning",
-      auth: { status: "unknown" },
+      auth: { status: "unknown", canLogout: false },
       message: settings.enabled
         ? "Checking MiniMax Code CLI availability..."
         : "MiniMax Code is disabled in T3 Code settings.",
@@ -201,33 +224,55 @@ export function resolveMcodePassiveAuth(input: {
               status: "authenticated",
               type: "api_key",
               label: activeProvider.name.trim() || "MiniMax API key",
+              canLogout: false,
             },
             pendingApiKeySignIn: false,
           };
         }
         if (hasConfiguredApiKeyAuth) {
           return {
-            auth: { status: "unknown", type: "api_key", label: "MiniMax API key" },
+            auth: {
+              status: "unknown",
+              type: "api_key",
+              label: "MiniMax API key",
+              canLogout: false,
+            },
             pendingApiKeySignIn: true,
           };
         }
-        return { auth: { status: "unauthenticated" }, pendingApiKeySignIn: false };
+        return {
+          auth: { status: "unauthenticated", canLogout: false },
+          pendingApiKeySignIn: false,
+        };
       }
 
       if (activeProvider.kind === "minimax-oauth") {
         if (hasOAuthFile && !rejectionStillCurrent) {
           return {
-            auth: { status: "authenticated", type: "oauth", label: "MiniMax account" },
+            auth: {
+              status: "authenticated",
+              type: "oauth",
+              label: "MiniMax account",
+              canLogout: !hasConfiguredApiKeyAuth,
+            },
             pendingApiKeySignIn: false,
           };
         }
         if (hasConfiguredApiKeyAuth) {
           return {
-            auth: { status: "unknown", type: "api_key", label: "MiniMax API key" },
+            auth: {
+              status: "unknown",
+              type: "api_key",
+              label: "MiniMax API key",
+              canLogout: false,
+            },
             pendingApiKeySignIn: true,
           };
         }
-        return { auth: { status: "unauthenticated" }, pendingApiKeySignIn: false };
+        return {
+          auth: { status: "unauthenticated", canLogout: false },
+          pendingApiKeySignIn: false,
+        };
       }
     }
 
@@ -240,41 +285,58 @@ export function resolveMcodePassiveAuth(input: {
           status: "authenticated",
           type: "api_key",
           label: configuredApiKeyProvider.name.trim() || "MiniMax API key",
+          canLogout: false,
         },
         pendingApiKeySignIn: false,
       };
     }
     if (hasOAuthFile && !rejectionStillCurrent) {
       return {
-        auth: { status: "authenticated", type: "oauth", label: "MiniMax account" },
+        auth: {
+          status: "authenticated",
+          type: "oauth",
+          label: "MiniMax account",
+          canLogout: !hasConfiguredApiKeyAuth,
+        },
         pendingApiKeySignIn: false,
       };
     }
     if (hasConfiguredApiKeyAuth) {
       return {
-        auth: { status: "unknown", type: "api_key", label: "MiniMax API key" },
+        auth: { status: "unknown", type: "api_key", label: "MiniMax API key", canLogout: false },
         pendingApiKeySignIn: true,
       };
     }
-    return { auth: { status: "unauthenticated" }, pendingApiKeySignIn: false };
+    return {
+      auth: { status: "unauthenticated", canLogout: false },
+      pendingApiKeySignIn: false,
+    };
   }
 
   if (hasOAuthFile && !rejectionStillCurrent) {
     return {
-      auth: { status: "authenticated", type: "oauth", label: "MiniMax account" },
+      auth: {
+        status: "authenticated",
+        type: "oauth",
+        label: "MiniMax account",
+        canLogout: !hasConfiguredApiKeyAuth,
+      },
       pendingApiKeySignIn: false,
     };
   }
   if (hasConfiguredApiKeyAuth) {
     return {
-      auth: { status: "unknown", type: "api_key", label: "MiniMax API key" },
+      auth: { status: "unknown", type: "api_key", label: "MiniMax API key", canLogout: false },
       pendingApiKeySignIn: true,
     };
   }
   if (rejectionStillCurrent) {
-    return { auth: { status: "unauthenticated" }, pendingApiKeySignIn: false };
+    return {
+      auth: { status: "unauthenticated", canLogout: false },
+      pendingApiKeySignIn: false,
+    };
   }
-  return { auth: { status: "unknown" }, pendingApiKeySignIn: false };
+  return { auth: { status: "unknown", canLogout: false }, pendingApiKeySignIn: false };
 }
 
 const runMcodeCli = Effect.fn("McodeProvider.runMcodeCli")(function* (
@@ -316,7 +378,7 @@ export const checkMcodeProviderStatus = Effect.fn("checkMcodeProviderStatus")(fu
         installed: false,
         version: null,
         status: "warning",
-        auth: { status: "unknown" },
+        auth: { status: "unknown", canLogout: false },
         message: "MiniMax Code is disabled in T3 Code settings.",
       },
     });
@@ -332,7 +394,7 @@ export const checkMcodeProviderStatus = Effect.fn("checkMcodeProviderStatus")(fu
         installed: true,
         version: null,
         status: "error",
-        auth: { status: "unknown" },
+        auth: { status: "unknown", canLogout: false },
         message: argsResult.message,
       },
     });
@@ -359,7 +421,7 @@ export const checkMcodeProviderStatus = Effect.fn("checkMcodeProviderStatus")(fu
         installed: !missing,
         version: null,
         status: "error",
-        auth: { status: "unknown" },
+        auth: { status: "unknown", canLogout: false },
         message: missing
           ? "MiniMax Code CLI (`mcode`) is not installed or not on PATH."
           : "Failed to run `mcode --version`.",
@@ -378,7 +440,7 @@ export const checkMcodeProviderStatus = Effect.fn("checkMcodeProviderStatus")(fu
         installed: true,
         version,
         status: "error",
-        auth: { status: "unknown" },
+        auth: { status: "unknown", canLogout: false },
         message: "MiniMax Code CLI is installed but failed to run.",
       },
     });
@@ -419,11 +481,18 @@ export const checkMcodeProviderStatus = Effect.fn("checkMcodeProviderStatus")(fu
     ...(liveState.authRejection !== undefined ? { authRejection: liveState.authRejection } : {}),
   });
 
+  // Interactive in-app sign-in is disabled while explicit API key region + MCODE_PROVIDER_API_KEY
+  // are configured, because ACP launches eagerly apply that override on every session.
+  const canAuthenticate =
+    resolveMcodeAuthMethodId(settings.apiKeyRegion, environment) === undefined;
+
   if (pendingApiKeySignIn) {
     return buildMcodeSnapshot({
       settings,
       checkedAt,
       liveState,
+      validLaunchArgs: true,
+      canAuthenticate,
       ...(parsedList !== undefined ? { passiveModels: parsedList.passiveModels } : {}),
       probe: {
         installed: true,
@@ -441,6 +510,8 @@ export const checkMcodeProviderStatus = Effect.fn("checkMcodeProviderStatus")(fu
       settings,
       checkedAt,
       liveState,
+      validLaunchArgs: true,
+      canAuthenticate,
       ...(parsedList !== undefined ? { passiveModels: parsedList.passiveModels } : {}),
       probe: {
         installed: true,
@@ -449,7 +520,7 @@ export const checkMcodeProviderStatus = Effect.fn("checkMcodeProviderStatus")(fu
         auth,
         message:
           liveState.authRejection?.message ??
-          "MiniMax Code is not authenticated. Run `mcode login`, or set API key region and MCODE_PROVIDER_API_KEY.",
+          "MiniMax Code is not authenticated. Sign in via Settings, run `mcode login`, or set API key region and MCODE_PROVIDER_API_KEY.",
       },
     });
   }
@@ -458,6 +529,8 @@ export const checkMcodeProviderStatus = Effect.fn("checkMcodeProviderStatus")(fu
     settings,
     checkedAt,
     liveState,
+    validLaunchArgs: true,
+    canAuthenticate,
     ...(parsedList !== undefined ? { passiveModels: parsedList.passiveModels } : {}),
     probe: {
       installed: true,
@@ -473,6 +546,7 @@ export type RefreshMcodeCatalogResult =
       readonly ok: true;
       readonly currentModelId: string | undefined;
       readonly models: ReadonlyArray<ServerProviderModel>;
+      readonly nativeSessions: ServerProvider["nativeSessions"];
     }
   | {
       readonly ok: false;
@@ -516,11 +590,18 @@ export const refreshMcodeProviderCatalog = Effect.fn("McodeProvider.refreshCatal
       started.sessionSetupResult.configOptions,
       started.sessionSetupResult.models,
     );
+    const agentCaps = started.initializeResult.agentCapabilities;
+    const nativeSessions: NonNullable<ServerProvider["nativeSessions"]> = {
+      canList: agentCaps?.sessionCapabilities?.list != null,
+      canLoad: agentCaps?.loadSession === true,
+      canResume: agentCaps?.sessionCapabilities?.resume != null,
+    };
     yield* runtime.closeSession(started.sessionId).pipe(Effect.ignore);
     return {
       ok: true as const,
       currentModelId: live?.currentModelId,
       models: live?.models ?? [],
+      nativeSessions,
     };
   }).pipe(Effect.scoped);
 

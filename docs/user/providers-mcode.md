@@ -5,8 +5,9 @@ Run the MiniMax Code CLI (`mcode`) natively in T3 Lab (Extend) over ACP with pro
 ## Set up MiniMax Code
 
 1. Install the MiniMax Code CLI on the server machine (default shim `~/.minimax-code/bin/mcode` or on `PATH`).
-2. Sign in with `mcode login`, or configure both **API key region** and `MCODE_PROVIDER_API_KEY` in the instance's environment variables (MiniMax Code authenticates via ACP and saves the key into that profile's MiniMax data directory).
-3. Open **Settings → Providers**, enable **MiniMax Code**, and click **Refresh** to load the authenticated model catalog.
+2. Open **Settings → Providers** and enable **MiniMax Code**.
+3. Sign in directly from **Settings → Providers → MiniMax Code** using **MiniMax Account (China)** (`account.minimax.cn`), **MiniMax Account (Global)** (`account.minimax.io`), or **MiniMax API Key** (or sign in from a terminal with `mcode login`, or configure both **API key region** and `MCODE_PROVIDER_API_KEY` in the instance's environment variables).
+4. Click **Refresh** (or start a thread) to load the authenticated model catalog.
 
 ## Profiles and launch options
 
@@ -31,6 +32,11 @@ Run the MiniMax Code CLI (`mcode`) natively in T3 Lab (Extend) over ACP with pro
 Permission mode changes are strictly process-scoped and do not modify `~/.minimax/permission.json`.
 
 Toggle **Plan** mode to collaborate on Markdown implementation plans before applying edits.
+
+## Local usage tracking and session import
+
+- **Local usage (`/usage`)**: Turn on **Usage access** on the MiniMax Code instance (or grant access when prompted on `/usage`) to scan `<dataDir>/v2/sqlite/runtime-state.sqlite` read-only. Usage is grouped by model, attributed to workspace projects and session titles, and kept isolated per `--profile` or `MINIMAX_DATA_DIR`.
+- **Import official sessions**: In **Settings → Providers → MiniMax Code**, open the **Sessions** section, choose a project, click **Load sessions**, and import any MiniMax Code CLI session directly into a T3 thread with its conversation history replayed via `session/load`.
 
 ## Steering, forks, and limitations
 

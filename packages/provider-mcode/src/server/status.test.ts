@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -55,7 +56,7 @@ describe("MiniMax Code passive status probe and on-demand refresh", () => {
         parsedList: emptyHomeList,
         oauthFingerprint: null,
       }),
-      { auth: { status: "unauthenticated" }, pendingApiKeySignIn: false },
+      { auth: { status: "unauthenticated", canLogout: false }, pendingApiKeySignIn: false },
     );
     assert.deepEqual(
       resolveMcodePassiveAuth({
@@ -64,7 +65,7 @@ describe("MiniMax Code passive status probe and on-demand refresh", () => {
         oauthFingerprint: "/tmp/auth.json:100:20",
       }),
       {
-        auth: { status: "authenticated", type: "oauth", label: "MiniMax account" },
+        auth: { status: "authenticated", type: "oauth", label: "MiniMax account", canLogout: true },
         pendingApiKeySignIn: false,
       },
     );
@@ -76,7 +77,7 @@ describe("MiniMax Code passive status probe and on-demand refresh", () => {
         parsedList: emptyHomeList,
         oauthFingerprint: null,
       }),
-      { auth: { status: "unauthenticated" }, pendingApiKeySignIn: false },
+      { auth: { status: "unauthenticated", canLogout: false }, pendingApiKeySignIn: false },
     );
     // With apiKeyRegion configured on a fresh profile, reports pending sign-in (status: unknown), never authenticated.
     assert.deepEqual(
@@ -87,7 +88,7 @@ describe("MiniMax Code passive status probe and on-demand refresh", () => {
         oauthFingerprint: null,
       }),
       {
-        auth: { status: "unknown", type: "api_key", label: "MiniMax API key" },
+        auth: { status: "unknown", type: "api_key", label: "MiniMax API key", canLogout: false },
         pendingApiKeySignIn: true,
       },
     );
@@ -144,6 +145,8 @@ process.exit(1);
         assert.equal(unauthSnapshot.version, "0.8.9");
         assert.equal(unauthSnapshot.status, "error");
         assert.equal(unauthSnapshot.auth.status, "unauthenticated");
+        assert.equal(unauthSnapshot.setup?.canAuthenticate, true);
+        assert.isUndefined(unauthSnapshot.nativeSessions);
         assert.deepEqual(
           unauthSnapshot.models.map((m) => m.slug),
           ["default", "custom_provider:deepseek/deepseek-v4-pro"],
@@ -162,6 +165,26 @@ process.exit(1);
         assert.equal(readySnapshot.status, "ready");
         assert.equal(readySnapshot.auth.status, "authenticated");
         assert.equal(readySnapshot.auth.type, "oauth");
+        assert.equal(readySnapshot.auth.canLogout, true);
+        assert.equal(readySnapshot.setup?.canAuthenticate, true);
+        assert.deepEqual(readySnapshot.nativeSessions, {
+          canList: true,
+          canLoad: true,
+          canResume: true,
+        });
+
+        // Explicit apiKeyRegion + MCODE_PROVIDER_API_KEY override disables interactive sign-in and logout.
+        const overriddenSnapshot = yield* checkMcodeProviderStatus(
+          decodeMcodeSettings({
+            enabled: true,
+            binaryPath: fakeBin,
+            profile: "work",
+            apiKeyRegion: "cn",
+          }),
+          { HOME: home, PATH: "", MCODE_PROVIDER_API_KEY: "sk-configured" },
+        );
+        assert.equal(overriddenSnapshot.setup?.canAuthenticate, false);
+        assert.equal(overriddenSnapshot.auth.canLogout, false);
         assert.equal(readySnapshot.showInteractionModeToggle, true);
         assert.equal(readySnapshot.supportsConversationRollback, false);
         assert.equal(readySnapshot.reportsContextWindow, true);
@@ -251,10 +274,16 @@ rl.on("line", (line) => {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: {} }) + "\\n");
   }
 });
-rl.on("close", () => {
-  log({ event: "stdin_eof" });
+let closedLogged = false;
+const finish = (reason) => {
+  if (!closedLogged) {
+    closedLogged = true;
+    log({ event: "child_closed", reason });
+  }
   process.exit(0);
-});
+};
+rl.on("close", () => finish("stdin_eof"));
+process.on("SIGTERM", () => finish("sigterm"));
 `,
         );
 
@@ -262,6 +291,37 @@ rl.on("close", () => {
           enabled: true,
           binaryPath: fakeBin,
         });
+
+        // Subscribe before spawning so a fast child exiting on stdin EOF or SIGTERM never races fs.watch.
+        const hasChildClosed = fs.readFileString(eventsLog).pipe(
+          Effect.map((content) =>
+            content
+              .trim()
+              .split("\n")
+              .filter(Boolean)
+              .some((line) => {
+                try {
+                  const parsed: unknown = JSON.parse(line);
+                  return (
+                    typeof parsed === "object" &&
+                    parsed !== null &&
+                    "event" in parsed &&
+                    parsed.event === "child_closed"
+                  );
+                } catch {
+                  return false;
+                }
+              }),
+          ),
+          Effect.orElseSucceed(() => false),
+        );
+        const childClosedWaiter = yield* Effect.forkChild(
+          fs.watch(root).pipe(
+            Stream.filterEffect(() => hasChildClosed),
+            Stream.runHead,
+          ),
+        );
+        yield* Effect.yieldNow;
 
         const outcome = yield* refreshMcodeProviderCatalog(settings, { HOME: root, PATH: "" });
         assert.isTrue(outcome.ok);
@@ -271,6 +331,13 @@ rl.on("close", () => {
           assert.equal(outcome.models[0]?.slug, "minimax/MiniMax-M4");
           assert.equal(outcome.models[0]?.subProvider, "MiniMax");
         }
+
+        if (!(yield* hasChildClosed)) {
+          yield* Fiber.join(childClosedWaiter);
+        } else {
+          yield* Fiber.interrupt(childClosedWaiter);
+        }
+        assert.isTrue(yield* hasChildClosed);
 
         const recorded = (yield* fs.readFileString(eventsLog))
           .trim()
@@ -289,31 +356,6 @@ rl.on("close", () => {
         );
         const sessionNew = recorded.find((entry) => entry.method === "session/new");
         assert.deepEqual(sessionNew?.params?.mcpServers, []);
-
-        // Verify the probe child received stdin EOF and exited cleanly.
-        const hasStdinEof = fs.readFileString(eventsLog).pipe(
-          Effect.map((content) =>
-            content
-              .trim()
-              .split("\n")
-              .some((line) => {
-                const parsed: unknown = JSON.parse(line);
-                return (
-                  typeof parsed === "object" &&
-                  parsed !== null &&
-                  "event" in parsed &&
-                  parsed.event === "stdin_eof"
-                );
-              }),
-          ),
-        );
-        if (!(yield* hasStdinEof)) {
-          yield* fs.watch(root).pipe(
-            Stream.filterEffect(() => hasStdinEof),
-            Stream.runHead,
-          );
-        }
-        assert.isTrue(yield* hasStdinEof);
       }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
