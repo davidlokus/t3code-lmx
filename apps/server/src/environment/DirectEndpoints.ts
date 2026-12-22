@@ -180,6 +180,13 @@ export const probeCloudMetadata = (host = CLOUD_METADATA_ADDRESS, port = 80) =>
     return Effect.sync(() => socket.destroy());
   });
 
+// fork: allow tests on cloud CI runners (where 169.254.169.254 IMDS answers) to stub cloud metadata detection
+/** @public */
+export const CloudMetadataProbe = Context.Reference<Effect.Effect<boolean>>(
+  "t3/environment/DirectEndpoints/CloudMetadataProbe",
+  { defaultValue: () => probeCloudMetadata() },
+);
+
 /** @public */
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
@@ -191,10 +198,11 @@ export const make = Effect.gen(function* () {
   const environmentId = yield* (yield* ServerEnvironment.ServerEnvironment).getEnvironmentId;
   const listener = yield* PrivateNetworkListener.PrivateNetworkListener;
   const endpointRuntime = yield* ManagedEndpointRuntime.CloudManagedEndpointRuntime;
+  const cloudMetadataProbe = yield* CloudMetadataProbe;
   // Only a listener nobody asked for checks once whether it runs in a cloud.
   const onCloudVm =
     config.privateNetworkOnly || config.loopbackByDefault
-      ? yield* Effect.cached(probeCloudMetadata())
+      ? yield* Effect.cached(cloudMetadataProbe)
       : Effect.succeed(false);
   // Starts now so the first client does not wait for its timeout.
   if (config.privateNetworkOnly) yield* Effect.forkDetach(onCloudVm);

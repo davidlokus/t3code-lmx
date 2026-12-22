@@ -804,7 +804,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
               .map(
                 ([id, instance, root]) => [id, instance, path.join(root, `${id}.jsonl`)] as const,
               )
-              .sort((left, right) => left[2].localeCompare(right[2])),
+              .sort((left, right) => (left[2] < right[2] ? 1 : left[2] > right[2] ? -1 : 0)),
           );
         }).pipe(
           Effect.provide(layerScannerTest(testInput)),
@@ -1545,7 +1545,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
             expected: ["First prompt", "model-without-provider"],
           },
         ];
-        for (const fixture of cases) {
+        for (const [index, fixture] of cases.entries()) {
           const [title, session] = ompHeader(workspaceRoot, fixture.id, fixture.title);
           yield* writeTranscript({
             filePath: path.join(home, "agent", "sessions", `file-${fixture.id}.jsonl`),
@@ -1588,7 +1588,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
               ompMessage("answer", "usage", "assistant", "Active answer"),
               { type: "model_usage", id: "detached-usage", model: "aux/title-model" },
             ]),
-            mtimeMs: nowMs - 1_000,
+            mtimeMs: nowMs - (index + 1) * 1_000,
           });
         }
         const threads = yield* runRecentThreads({
