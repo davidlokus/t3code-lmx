@@ -1259,11 +1259,15 @@ function RightPanelTab(props: RightPanelTabProps) {
       {props.renaming ? (
         <input
           aria-label={gt`Device tab name`}
+          dir={textDirection(title) ?? "auto"}
           className="w-24 min-w-0 rounded-sm bg-background px-1 outline-none ring-1 ring-inset ring-ring"
           defaultValue={title}
           ref={(element) => {
             element?.focus();
             element?.select();
+          }}
+          onInput={(event) => {
+            event.currentTarget.dir = textDirection(event.currentTarget.value) ?? "auto";
           }}
           onBlur={(event) => onFinishRename(surface.id, event.currentTarget.value)}
           onKeyDown={(event) => {
@@ -1304,7 +1308,11 @@ function RightPanelTab(props: RightPanelTabProps) {
             >
               <span
                 className={cn("truncate", isPreviewFileSurface(surface) && "italic")}
-                dir={sideChatTitle === null ? undefined : textDirection(title)}
+                dir={
+                  sideChatTitle === null && surface.kind !== "device"
+                    ? "auto"
+                    : textDirection(title)
+                }
               >
                 {title}
               </span>
@@ -2061,7 +2069,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           />
         ) : null}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
+      {/* Positioned for the document panels kept behind the selected tab. */}
+      <div className="relative flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
         {props.activeSurfaceId === null ? (
           <RightPanelEmptyState
             open={props.open ?? true}
@@ -2109,7 +2118,7 @@ function DeviceTabTooltip(props: {
   const host = target ? state.hosts.find((entry) => entry.id === target.hostId) : undefined;
   return (
     <div className="flex flex-col gap-0.5">
-      <span>{props.title}</span>
+      <span dir={textDirection(props.title)}>{props.title}</span>
       {target ? (
         <span className="text-muted-foreground">
           {host?.label ?? gt`Device host`} ·{" "}

@@ -452,7 +452,12 @@ describe("usage metrics", () => {
       outputTokens: 85,
       reasoningTokens: 17,
       providerReportedCostUsd: 4,
-      costQuality: { ...none.costQuality, cacheSavingsUsd: 24, unpricedShare: 0.25 },
+      costQuality: {
+        ...none.costQuality,
+        cacheSavingsUsd: 24,
+        cacheSavingsStatus: "complete" as const,
+        unpricedShare: 0.25,
+      },
       speedCost: { ...none.speedCost, premium: 2 },
       daily: [hour],
       hourly: [hour, { ...hour, hourStart: "2026-11-24T01:00:00Z" }],
@@ -471,6 +476,15 @@ describe("usage metrics", () => {
       speedPremiumUsd: 2,
     });
     expect(deriveUsageKpis(usage, "day").burnPerActivePeriodCostUsd).toBe(12);
+    const partial = {
+      ...usage,
+      costQuality: { ...usage.costQuality, cacheSavingsStatus: "partial" as const },
+    };
+    expect(deriveUsageKpis(partial, "day")).toMatchObject({
+      cacheSavingsUsd: 24,
+      cacheSavingsStatus: "partial",
+      cacheSavingsMultiplier: null,
+    });
     expect(deriveUsageKpis(none, "day")).toMatchObject({
       costPerMillionTokens: null,
       cacheHitRate: null,

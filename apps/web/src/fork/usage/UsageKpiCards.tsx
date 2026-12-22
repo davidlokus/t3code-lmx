@@ -1,5 +1,6 @@
 import { formatCount, formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
-import { T, useGT, useLocale, plural, part } from "gt-react";
+import { formatCacheSavings } from "@t3tools/shared/usageFormatCopy";
+import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { FlameIcon } from "lucide-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -76,6 +77,7 @@ export function UsageKpiCards({
   readonly onOpenBudgetDialog: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const locale = useLocale();
   const figureDim = cn("transition-opacity", loading && "opacity-40 delay-150");
 
@@ -293,7 +295,12 @@ export function UsageKpiCards({
         </p>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted-foreground tabular-nums">
           <span>
-            {gt`Saved ${{ amount: formatUsd(kpis.cacheSavingsUsd, locale) }}`}
+            {gt`Saved ${{
+              amount:
+                kpis.cacheSavingsStatus === "unavailable"
+                  ? "-"
+                  : formatCacheSavings(kpis, m, locale),
+            }}`}
             {kpis.cacheSavingsUsd > 0 &&
             kpis.cacheSavingsMultiplier !== null &&
             kpis.cacheSavingsMultiplier > 1.05

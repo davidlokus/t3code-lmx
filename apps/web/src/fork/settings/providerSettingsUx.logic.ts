@@ -3,6 +3,7 @@ import {
   type ProviderInstanceId,
   resolveProviderInstanceEnabled,
 } from "@t3tools/contracts";
+import { foldSearchText } from "@t3tools/shared/path";
 
 import { type ModelSourceDescriptor, resolveModelSourceGroup } from "~/fork/models/modelSource";
 
@@ -46,7 +47,7 @@ export function matchesModelFilters(
   filters: {
     readonly statusFilter: ModelStatusFilter;
     readonly sourceFilter: string | null;
-    /** Already trimmed and lowercased; empty matches everything. */
+    /** Already trimmed; empty matches everything. */
     readonly query: string;
     readonly hiddenModelSet: ReadonlySet<string>;
     readonly favoriteModelSet: ReadonlySet<string>;
@@ -68,9 +69,9 @@ export function matchesModelFilters(
   const source = resolveModelSourceGroup(model);
   if (filters.sourceFilter !== null && source.key !== filters.sourceFilter) return false;
   if (!filters.query) return true;
-  const normalizedQuery = filters.query.normalize("NFC").toLowerCase();
+  const normalizedQuery = foldSearchText(filters.query);
   return [model.name, model.slug, model.subProvider ?? "", source.rawLabel ?? ""].some((field) =>
-    field.normalize("NFC").toLowerCase().includes(normalizedQuery),
+    foldSearchText(field).includes(normalizedQuery),
   );
 }
 

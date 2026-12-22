@@ -99,6 +99,7 @@ interface SerializedFile {
 
 interface SerializedCache {
   readonly grokTurnFallback?: boolean;
+  readonly piCacheWrite1h?: boolean;
   readonly version: number;
   readonly models: readonly string[];
   readonly sessions: readonly string[];
@@ -203,6 +204,7 @@ export function makeScanCacheWriter(): (
       ...extra,
       version: USAGE_SCAN_CACHE_VERSION,
       grokTurnFallback: true,
+      piCacheWrite1h: true,
       models: tables.models,
       sessions: tables.sessions,
       ...(tables.cwds.length === 0 ? {} : { cwds: tables.cwds }),
@@ -444,12 +446,14 @@ export function decodeScanCache(
       continue;
     }
     // Keep deleted-rollout history, but re-parse incompatible reducer or cwd state:
-    // v14-v15 Codex, v17-v18 Grok, v18-v21 fork/upstream cwd splits, v21 `grokTurnFallback`, v22 unified.
+    // v14-v15 Codex, v17-v18 Grok, v18-v21 fork/upstream cwd splits, v21 `grokTurnFallback`, v22 unified,
+    // `piCacheWrite1h` Pi one-hour cache writes.
     const legacy =
       (entry.p === "claude" && (version < 20 || (version <= 21 && cwds === undefined))) ||
       ((version < 18 || (version <= 21 && cwds === undefined)) &&
         (entry.p === "codex" || entry.p === "omp" || entry.p === "pi")) ||
       (entry.p === "grok" && (version < 21 || isLegacyForkV18 || root.grokTurnFallback !== true)) ||
+      (entry.p === "pi" && root.piCacheWrite1h !== true) ||
       (format.state !== undefined &&
         (version < 6 ||
           (entry.p === "codex" && (version < 14 || (version < 15 && malformedCount > 0)))));

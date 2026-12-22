@@ -1,6 +1,7 @@
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { useRef, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
@@ -23,6 +24,7 @@ function Menu(props: {
   loading?: boolean;
   focusedComposer?: boolean;
 }) {
+  const composerFormRef = useRef<HTMLFormElement>(null);
   return (
     <div className="w-80">
       {props.focusedComposer ? (
@@ -31,6 +33,7 @@ function Menu(props: {
       ) : null}
       <ComposerCommandMenu
         listId="suggestions"
+        composerFormRef={composerFormRef}
         items={props.loading ? [] : items}
         resolvedTheme="light"
         isLoading={props.loading ?? false}
@@ -38,6 +41,7 @@ function Menu(props: {
         activeItemId={props.activeItemId}
         onHighlightedItemChange={() => {}}
         onSelect={() => {}}
+        onDismiss={() => {}}
       />
     </div>
   );
@@ -119,6 +123,7 @@ it("wraps OMP model sources so matching names remain distinguishable in a narrow
     <div className="w-64">
       <ComposerCommandMenu
         listId="model-suggestions"
+        composerFormRef={{ current: null }}
         items={suggestions}
         resolvedTheme="light"
         isLoading={false}
@@ -126,6 +131,7 @@ it("wraps OMP model sources so matching names remain distinguishable in a narrow
         activeItemId={suggestions[0]!.id}
         onHighlightedItemChange={() => {}}
         onSelect={onSelect}
+        onDismiss={() => {}}
       />
     </div>,
   );
@@ -185,4 +191,46 @@ it("keeps descriptions closed when slash search results arrive after focus leave
   await expect.element(screen.getByText("/command-0", { exact: true })).toBeVisible();
   await expect.element(outside).toHaveFocus();
   expect(tooltipText()).toBeNull();
+});
+
+const UNAVAILABLE = "Pull requests are not available for this project.";
+
+function Composer() {
+  const composerFormRef = useRef<HTMLFormElement>(null);
+  const [open, setOpen] = useState(true);
+  return (
+    <div>
+      <button type="button">Conversation</button>
+      <form ref={composerFormRef}>
+        <textarea aria-label="Message" defaultValue="#" />
+      </form>
+      {open && (
+        <ComposerCommandMenu
+          listId="composer-suggestions"
+          composerFormRef={composerFormRef}
+          items={[]}
+          resolvedTheme="light"
+          isLoading={false}
+          triggerKind="pull-request"
+          emptyStateText={UNAVAILABLE}
+          activeItemId={null}
+          onHighlightedItemChange={() => {}}
+          onSelect={() => {}}
+          onDismiss={() => setOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+it("closes on a click outside the drawer and the composer, and stays open on clicks inside them", async () => {
+  await using _ = await render(<Composer />);
+  const notice = page.getByText(UNAVAILABLE);
+
+  await notice.click();
+  await page.getByRole("textbox", { name: "Message" }).click();
+  await expect.element(notice).toBeVisible();
+
+  await page.getByRole("button", { name: "Conversation" }).click();
+  await expect.element(notice).not.toBeInTheDocument();
 });

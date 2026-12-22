@@ -1,5 +1,8 @@
 import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
-import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
+import {
+  providerSkillHasFile,
+  type ProviderMentionSkill,
+} from "@t3tools/client-runtime/providerSkills";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { T, useGT } from "gt-react";
@@ -117,8 +120,7 @@ export function skillInstructionsOpener(
   skill: Pick<ProviderMentionSkill, "path"> | undefined,
 ) {
   const path = skill?.path;
-  // fork: synthetic ACP skills (`acp://...`) are not workspace files and cannot open in the file preview.
-  if (!threadRef || !path || path.startsWith("acp://")) return undefined;
+  if (!threadRef || !path || !providerSkillHasFile({ path })) return undefined;
   return () => useRightPanelStore.getState().openFile(threadRef, path);
 }
 

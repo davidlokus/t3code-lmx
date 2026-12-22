@@ -227,6 +227,7 @@ describe("scan cache round trip", () => {
       const legacy = {
         ...encoded,
         version,
+        piCacheWrite1h: undefined,
         files: {
           ...encoded.files,
           "/gone.jsonl": {
@@ -264,6 +265,9 @@ describe("scan cache round trip", () => {
         size: -1,
         position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
       });
+      expect(decodeScanCache(encoded, TEST_FORMAT_MAP).get("/gone-pi.jsonl")).toEqual(
+        original.get("/gone-pi.jsonl"),
+      );
     },
   );
 
@@ -696,6 +700,22 @@ describe("scan cache round trip", () => {
       ]),
     );
     expect(decodeScanCache(encoded, TEST_FORMAT_MAP)).toEqual(original);
+  });
+
+  it("re-parses Pi in v22 fork caches saved before one-hour cache writes, keeping others warm", () => {
+    const original = cacheWith([
+      ["/claude.jsonl", 100, [record({ cwd: "/work/repo" })]],
+      ["/pi.jsonl", 100, [record({ provider: "pi", model: "anthropic/claude-fable-5" })]],
+    ]);
+    original.set("/pi.jsonl", { ...original.get("/pi.jsonl")!, provider: "pi" });
+    const encoded = parse(makeScanCacheWriter()(original, {}));
+    const restored = decodeScanCache({ ...encoded, piCacheWrite1h: undefined }, TEST_FORMAT_MAP);
+    expect(restored.get("/claude.jsonl")).toEqual(original.get("/claude.jsonl"));
+    expect(restored.get("/pi.jsonl")).toEqual({
+      ...original.get("/pi.jsonl"),
+      size: -1,
+      position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
+    });
   });
 
   it("rewrites only changed entries and still restores the whole cache", () => {

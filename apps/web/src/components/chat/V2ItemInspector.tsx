@@ -17,7 +17,10 @@ import {
   turnItemOutputImages,
   turnItemOutputText,
 } from "@t3tools/client-runtime/work-log/item-detail";
-import { translateForkNotice } from "@t3tools/client-runtime/work-log/presentation";
+import {
+  providerErrorPresentation,
+  translateForkNotice,
+} from "@t3tools/client-runtime/work-log/presentation";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { ExternalLinkIcon } from "lucide-react";
 import { Badge } from "../ui/badge";
@@ -492,7 +495,8 @@ function SearchDetailCard(props: {
 export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspectorProps) {
   const gt = useGT();
   const m = useMessages();
-  const formatDiffCount = new Intl.NumberFormat(useFormattingLocale()).format;
+  const locale = useFormattingLocale();
+  const formatDiffCount = new Intl.NumberFormat(locale).format;
   // Command rows stream their output, including the final output, from the server.
   const environmentStreamsOutput = useCommandOutputStreaming(props.environmentId);
   const streamsOutput =
@@ -782,7 +786,9 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       {item.type === "system_notice" ? (
         <StructuredValue value={translateForkNotice(item.message, m)} />
       ) : null}
-      {item.type === "error" ? <StructuredValue value={item.failure.message} /> : null}
+      {item.type === "error" ? (
+        <StructuredValue value={providerErrorPresentation(item, m, locale).detail} />
+      ) : null}
       {item.type === "todo_list" ? (
         // fork: a structured checklist replaces the raw monospace character list.
         <TodoStepList steps={item.steps} explanation={item.explanation} />

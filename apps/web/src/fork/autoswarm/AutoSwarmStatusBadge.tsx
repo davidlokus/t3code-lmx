@@ -13,7 +13,8 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/
 import { toastManager } from "~/components/ui/toast";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { formatDateTimeTimestamp, formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { formatDateTimeTimestamp } from "~/timestampFormat";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useClientSettings } from "~/hooks/useSettings";
 import { AutoswarmProviderBadge } from "./autoswarmProviders";
@@ -47,7 +48,7 @@ export function AutoswarmRelativeTime({ value }: { readonly value: string }) {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
-  const relative = formatRelativeTimeLabel(value, nowMs, m);
+  const relative = formatRelativeTimeLabel(value, m, nowMs);
   const exact = formatDateTimeTimestamp(value, timestampFormat);
   if (!relative) return null;
   if (!exact) {
