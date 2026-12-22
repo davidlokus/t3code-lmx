@@ -37,6 +37,14 @@ describe("OtelEnvironment", () => {
       resourceAttributes: { team: "core", message: "hello world" },
       warnings: [],
     },
+    {
+      name: "trims whitespace around keys and values without touching encoded spaces",
+      env: {
+        OTEL_RESOURCE_ATTRIBUTES: "team=core, host.name = build-7 ,message=%20kept%20",
+      },
+      resourceAttributes: { team: "core", "host.name": "build-7", message: " kept " },
+      warnings: [],
+    },
   ])("resource attributes: $name", ({ env, resourceAttributes, warnings }) =>
     Effect.gen(function* () {
       const resolved = yield* load(env);
@@ -220,20 +228,6 @@ describe("OtelEnvironment", () => {
   });
 });
 
-// fork: default-off telemetry never calls isCiEnvironment, so this keeps the export exercised.
-describe("isCiEnvironment", () => {
-  it("treats a set CI variable as CI, except empty, false, and 0", () => {
-    assert.isFalse(OtelEnvironment.isCiEnvironment({}));
-    assert.isTrue(OtelEnvironment.isCiEnvironment({ CI: "1" }));
-    assert.isTrue(OtelEnvironment.isCiEnvironment({ TF_BUILD: "True" }));
-    assert.isTrue(OtelEnvironment.isCiEnvironment({ BITBUCKET_BUILD_NUMBER: "42" }));
-    for (const value of ["", " ", "false", "FALSE", "0"]) {
-      assert.isFalse(OtelEnvironment.isCiEnvironment({ CI: value }), `CI=${value}`);
-    }
-    assert.isTrue(OtelEnvironment.isCiEnvironment({ CI: "false", GITLAB_CI: "true" }));
-  });
-});
-
 describe("isRelayTracingEnabled", () => {
   it("defaults off, requires explicit opt-in, and honors DO_NOT_TRACK and SDK kill switches", () => {
     assert.isFalse(OtelEnvironment.isRelayTracingEnabled({}));
@@ -313,4 +307,60 @@ describe("isRelayTracingEnabled", () => {
         );
       }),
   );
+});
+
+describe("resolveTelemetryStatus", () => {
+  const tierOf = (
+    env: Record<string, string>,
+    configuredTier?: "off" | "minimal" | "full",
+    deniedByPolicy?: string,
+  ) => {
+    const status = OtelEnvironment.resolveTelemetryStatus({ env, configuredTier, deniedByPolicy });
+    return [status.effectiveTier, status.lockDetail ?? null] as const;
+  };
+
+  // fork: T3 Lab telemetry is opt-in, so a host with no saved choice is Off.
+  it("uses the saved choice, with Off as the default", () => {
+    assert.deepStrictEqual(tierOf({}), ["off", null]);
+    assert.deepStrictEqual(tierOf({}, "minimal"), ["minimal", null]);
+    assert.deepStrictEqual(tierOf({}, "full"), ["full", null]);
+    assert.deepStrictEqual(tierOf({}, "off"), ["off", null]);
+  });
+
+  it("lets an opt-out win over every opt-in", () => {
+    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_TIER: "full" }, "full", "Acme"), [
+      "off",
+      "Acme",
+    ]);
+    assert.deepStrictEqual(tierOf({ DO_NOT_TRACK: "1", T3CODE_TELEMETRY_TIER: "full" }), [
+      "off",
+      "DO_NOT_TRACK",
+    ]);
+    assert.deepStrictEqual(
+      tierOf({ T3CODE_TELEMETRY_ENABLED: "false", T3CODE_TELEMETRY_TIER: "full" }),
+      ["off", "T3CODE_TELEMETRY_ENABLED"],
+    );
+    assert.deepStrictEqual(tierOf({ CI: "true" }, "full"), ["off", "CI"]);
+    assert.deepStrictEqual(tierOf({ CI: "false" }, "full"), ["full", null]);
+  });
+
+  it("locks to the environment's tier, and reads an unknown tier as off", () => {
+    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_TIER: "Full" }, "off"), [
+      "full",
+      "T3CODE_TELEMETRY_TIER",
+    ]);
+    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_TIER: "everything" }, "full"), [
+      "off",
+      "T3CODE_TELEMETRY_TIER",
+    ]);
+    // `T3CODE_TELEMETRY_ENABLED=true` turns telemetry on at the saved tier, never above it.
+    assert.deepStrictEqual(tierOf({ CI: "true", T3CODE_TELEMETRY_ENABLED: "true" }, "off"), [
+      "minimal",
+      "T3CODE_TELEMETRY_ENABLED",
+    ]);
+    assert.deepStrictEqual(tierOf({ T3CODE_TELEMETRY_ENABLED: "true" }, "full"), [
+      "full",
+      "T3CODE_TELEMETRY_ENABLED",
+    ]);
+  });
 });

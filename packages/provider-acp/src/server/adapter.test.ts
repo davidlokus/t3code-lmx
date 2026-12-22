@@ -112,6 +112,27 @@ describe("resolveAcpTurnTokenUsage", () => {
       outputTokens: 17,
     });
 
+    // A prompt that ended without usage leaves even a flavor's complete mapping partial.
+    const mapsComplete = {
+      mapPromptUsage: () => ({
+        usageScope: "main_agent" as const,
+        usageStatus: "complete" as const,
+        hasSubagents: false,
+        inputTokens: 1,
+        outputTokens: 1,
+      }),
+    };
+    const statusOf = (partial: boolean) =>
+      resolveAcpTurnTokenUsage(
+        mapsComplete,
+        sampleUsage,
+        sampleResponses,
+        false,
+        "completed",
+        partial,
+      ).usageStatus;
+    expect([statusOf(false), statusOf(true)]).toEqual(["complete", "partial"]);
+
     const fallback = resolveAcpTurnTokenUsage({}, sampleUsage, sampleResponses, true, "completed");
     expect(fallback).toEqual({
       usageScope: "main_agent",

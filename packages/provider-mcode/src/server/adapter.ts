@@ -352,7 +352,6 @@ export const makeMcodeAdapter = Effect.fn("makeMcodeAdapter")(function* (
     clientCapabilitiesMeta: MCODE_CLIENT_CAPABILITIES_META,
     mcpOverHttp: true,
     compactViaAdvertisedCommand: true,
-    reportsPerTurnPromptUsage: true,
     mapPromptUsage: mapMcodePromptUsage,
     requiresSignIn: mcodeRequiresSignIn,
     promptFailure: mcodePromptFailure,

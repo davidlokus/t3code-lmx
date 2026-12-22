@@ -7,7 +7,12 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { forkIdentity, isForkDesktopProtocol } from "./forkIdentity.ts";
-import { isDoNotTrackSet, isRelayTracingEnabled } from "./otelEnvironment.ts";
+import { DEFAULT_TELEMETRY_TIER } from "@t3tools/contracts";
+import {
+  isDoNotTrackSet,
+  isRelayTracingEnabled,
+  resolveTelemetryStatus,
+} from "./otelEnvironment.ts";
 
 const readRepoFile = (relativePath: string) =>
   Effect.gen(function* () {
@@ -1113,6 +1118,16 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
     "keeps upstream telemetry, PostHog ingest, Axiom tracing, and agent feedback disabled by default",
     () =>
       Effect.gen(function* () {
+        assert.strictEqual(DEFAULT_TELEMETRY_TIER, "off");
+        assert.deepStrictEqual(resolveTelemetryStatus({ env: {} }), {
+          effectiveTier: "off",
+          configuredTier: "off",
+        });
+        assert.strictEqual(
+          resolveTelemetryStatus({ env: { DO_NOT_TRACK: "1" }, configuredTier: "full" })
+            .effectiveTier,
+          "off",
+        );
         assert.isFalse(isRelayTracingEnabled({}));
         assert.isTrue(isRelayTracingEnabled({ T3CODE_TELEMETRY_ENABLED: "true" }));
         assert.isFalse(
@@ -1134,15 +1149,21 @@ it.layer(NodeServices.layer)("T3 Lab (Extend) fork invariants", (it) => {
           "https://ingest.t3.codes",
           "official T3 ingest host must not be bundled as a default in T3 Lab",
         );
+        assert.notMatch(analyticsSource, /phc_\w+/, "no PostHog key may be bundled in T3 Lab");
         assert.include(
           analyticsSource,
-          'Config.Boolean("T3CODE_TELEMETRY_ENABLED").pipe(Config.withDefault(false))',
-          "T3CODE_TELEMETRY_ENABLED must default to false",
+          'Config.String("T3CODE_TELEMETRY_HOST").pipe(Config.withDefault(""))',
+          "T3CODE_TELEMETRY_HOST must default to an empty host",
         );
         assert.include(
           analyticsSource,
-          "isDoNotTrackSet",
-          "AnalyticsService must honor DO_NOT_TRACK",
+          'hasIngestHost ? sendingTelemetryTier(status) : "off"',
+          "AnalyticsService must stay off at every tier without an explicit ingest host",
+        );
+        assert.include(
+          analyticsSource,
+          "resolveTelemetryStatus({ env: hostEnvironment, configuredTier, deniedByPolicy })",
+          "AnalyticsService must resolve its tier through DO_NOT_TRACK and the default-off tier",
         );
 
         const serverEnvSource = yield* readRepoFile(

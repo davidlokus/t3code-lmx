@@ -26,10 +26,7 @@ export function ModelPickerSelectedModelLabel(props: {
       render={
         <span
           data-model-picker-selected-model="true"
-          className={cn(
-            "flex min-w-0 items-center gap-1 text-muted-foreground text-xs",
-            props.className,
-          )}
+          className={cn("flex min-w-0 items-center gap-1 text-muted-foreground", props.className)}
         />
       }
       label={identity}

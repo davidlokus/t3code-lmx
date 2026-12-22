@@ -57,6 +57,7 @@ const encodeTraceRecords = Schema.encodeEffect(Schema.fromJsonString(Schema.Unkn
 const unsupportedSettingsMutations = {
   updateProviderInstance: () => Effect.die("Unexpected provider settings update"),
   updateProjectMcpServer: () => Effect.die("Unexpected project MCP settings update"),
+  updateProjectSettingsOverrides: () => Effect.die("Unexpected project settings update"),
 };
 
 const layerEmptySecretResolver = Layer.succeed(

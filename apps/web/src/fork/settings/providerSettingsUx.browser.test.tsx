@@ -447,7 +447,13 @@ describe("provider instance cleanup", () => {
       // 6 sidebar rows + 1 selected editor header = 7 bundled official icons; 1 custom row fallback.
       expect(screen.container.querySelectorAll('[data-slot="acp-icon-bundled"]')).toHaveLength(7);
       expect(screen.container.querySelectorAll('[data-slot="acp-icon-fallback"]')).toHaveLength(1);
-      expect(fetchSpy).not.toHaveBeenCalled();
+      // Ignore background primary-environment discovery retries (`/.well-known/t3/environment`) on the shared worker.
+      const iconFetches = fetchSpy.mock.calls.filter(([input]) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        return url.includes("cdn.agentclientprotocol.com") || /\.svg(?:[?#]|$)/i.test(url);
+      });
+      expect(iconFetches).toEqual([]);
     } finally {
       fetchSpy.mockRestore();
     }

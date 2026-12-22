@@ -27,12 +27,11 @@ import {
   readThreadShell,
   useProjects,
   useQuietThreadShells,
-  useServerConfigs,
+  useServerConfigEnvironmentIds,
   useThreadShell,
 } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { makeThreadFixture } from "../../test-fixtures";
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { Project } from "../../types";
 import { SIDEBAR_OPTIONS_STORAGE_KEY, useSidebarOptionsStore } from "./sidebarOptionsStore";
@@ -101,17 +100,7 @@ function mockSidebarData(input: {
   });
   if (input.withServerConfig) {
     // Settling is offered only for environments with a server config.
-    vi.mocked(useServerConfigs).mockReturnValue(
-      new Map([
-        [
-          firstProject.environmentId,
-          {
-            scratchWorkspaceRoot: null,
-            shellThreadFamilies: false,
-          } as unknown as EnvironmentServerConfig,
-        ],
-      ]),
-    );
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([firstProject.environmentId]));
   }
 }
 

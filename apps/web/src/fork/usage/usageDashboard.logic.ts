@@ -1,5 +1,6 @@
 import { UsageDay, type UsageSummaryInput, type UsageTokenTotals } from "@t3tools/contracts";
 import {
+  type CostQuality,
   type DailyTotals,
   isModelCostUnknown,
   type MergedProjectTotals,
@@ -210,6 +211,7 @@ export interface UsageKpiSnapshot {
   readonly costPerMillionTokens: number | null;
   readonly cacheHitRate: number | null;
   readonly cacheSavingsUsd: number;
+  readonly cacheSavingsStatus: CostQuality["cacheSavingsStatus"];
   readonly cacheSavingsMultiplier: number | null;
   readonly cachedInputTokens: number;
   readonly cacheCreationTokens: number;
@@ -257,7 +259,11 @@ export function deriveUsageKpis(merged: MergedUsage, resolution: "day" | "hour")
     costPerMillionTokens: totalTokens > 0 ? (costUsd * 1_000_000) / totalTokens : null,
     cacheHitRate: cacheHitRate(merged),
     cacheSavingsUsd: costQuality.cacheSavingsUsd,
-    cacheSavingsMultiplier: costUsd > 0 ? (costUsd + costQuality.cacheSavingsUsd) / costUsd : null,
+    cacheSavingsStatus: costQuality.cacheSavingsStatus,
+    cacheSavingsMultiplier:
+      costUsd > 0 && costQuality.cacheSavingsStatus === "complete"
+        ? (costUsd + costQuality.cacheSavingsUsd) / costUsd
+        : null,
     cachedInputTokens,
     cacheCreationTokens,
     outputTokens,
