@@ -1,6 +1,6 @@
 import { rankComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
 import { resolveModelSourceLabel } from "@t3tools/client-runtime/provider-clients";
-import type { ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import { isProviderInstancePickerReady, type ProviderInstanceEntry } from "../../providerInstances";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";

@@ -1,4 +1,4 @@
-import { officialAcpRegistryIconUrlForAgentId } from "@t3tools/contracts";
+import { officialAcpRegistryIconUrlForAgentId } from "@t3tools/contracts/acpRegistry";
 import type { SVGProps } from "react";
 
 export interface BundledAcpRegistryIconSpec {

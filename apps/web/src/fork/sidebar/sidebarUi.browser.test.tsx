@@ -1,14 +1,9 @@
-import {
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 
 import { act, render } from "../../../test/render";
@@ -22,7 +17,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
 import { readLocalApi } from "../../localApi";
-import type { LocalApi } from "@t3tools/contracts";
+import type { LocalApi } from "@t3tools/contracts/ipc";
 import {
   readThreadShell,
   useProjects,

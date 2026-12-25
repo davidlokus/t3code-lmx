@@ -1,9 +1,9 @@
-import {
-  ProviderDriverKind,
-  type AntigravitySettings,
-  type ServerProviderUsageLimits,
-  type ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type {
+  ServerProviderUsageLimits,
+  ServerProviderUsageWindow,
+} from "@t3tools/contracts/providerUsageLimits";
+import type { AntigravitySettings } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -59,7 +59,8 @@ const UsageBucket = Schema.Struct({
 type UsageBucket = typeof UsageBucket.Type;
 
 const UsageGroup = Schema.Struct({
-  name: Schema.String,
+  name: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.Unknown),
   buckets: Schema.optional(Schema.Array(Schema.Unknown)),
 });
 
@@ -143,14 +144,39 @@ export function parseAntigravityUsageOutput(
 ): ServerProviderUsageLimits | undefined {
   const output = decodeUsageOutput(raw.trim());
   if (Option.isNone(output) || output.value.status !== "SUCCESS") return undefined;
+  const rawGroups = output.value.command?.data?.groups ?? [];
+  const groups = rawGroups.flatMap((rawGroup) => Option.toArray(decodeGroup(rawGroup)));
+  // Managed accounts can return SUCCESS with instructions instead of quota readings.
+  // An unexplained empty result is still a failed probe, so it preserves the last good limits.
+  if (
+    groups.length === rawGroups.length &&
+    groups.every((group) => group.buckets?.length === 0) &&
+    groups.some(
+      ({ description }) =>
+        typeof description === "string" &&
+        /contact your administrator for usage details/i.test(description),
+    )
+  ) {
+    return {
+      ...makeUnavailableUsageLimits({
+        checkedAt,
+        reason: "unsupported",
+        message:
+          "Google does not report remaining quota for this account. Ask your administrator for usage details.",
+      }),
+      externalUsage: {
+        label: "Antigravity quota",
+        url: "https://docs.cloud.google.com/gemini-enterprise/client/team/admin/manage-antigravity",
+      },
+    };
+  }
   const windows = new Map<string, ServerProviderUsageWindow>();
-  for (const rawGroup of output.value.command?.data?.groups ?? []) {
-    const group = decodeGroup(rawGroup);
-    if (Option.isNone(group)) continue;
-    for (const rawBucket of group.value.buckets ?? []) {
+  for (const group of groups) {
+    if (group.name === undefined) continue;
+    for (const rawBucket of group.buckets ?? []) {
       const bucket = decodeBucket(rawBucket);
       if (Option.isNone(bucket)) continue;
-      const window = bucketWindow(group.value.name, bucket.value);
+      const window = bucketWindow(group.name, bucket.value);
       if (window && !windows.has(window.id)) windows.set(window.id, window);
     }
   }

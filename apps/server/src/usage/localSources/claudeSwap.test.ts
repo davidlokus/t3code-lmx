@@ -2,7 +2,7 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { UsageLimitSourceAccount } from "@t3tools/contracts";
+import { UsageLimitSourceAccount } from "@t3tools/contracts/providerUsageLimits";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 import { readClaudeSwapUsage } from "./claudeSwap.ts";

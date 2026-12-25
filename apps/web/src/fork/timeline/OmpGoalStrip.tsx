@@ -1,12 +1,9 @@
 // fork: long-running goal progress for a live omp session (Wave 3).
 // A non-omp thread passes no query at all and renders nothing.
 
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type OmpGoalStatus,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OmpGoalStatus } from "@t3tools/contracts/ompLiveControls";
 import { msg, useGT, useMessages } from "gt-react";
 import { RefreshCwIcon } from "lucide-react";
 import { useState } from "react";

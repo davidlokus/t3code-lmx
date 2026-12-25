@@ -9,7 +9,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   ServerSettingsError,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

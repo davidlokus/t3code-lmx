@@ -1,11 +1,11 @@
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
-  ProviderInstanceId,
   ServerProviderUsageBalance,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshot,
   UsageLimitSourceSnapshotKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
 import {

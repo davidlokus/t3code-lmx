@@ -1,6 +1,7 @@
 // Drives the live control adapters against the wire shapes omp 19.4.3 documents for its RPC mode.
 import { assert, describe, it } from "@effect/vitest";
-import { ThreadId, type OmpTodoPhase } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OmpTodoPhase } from "@t3tools/contracts/ompLiveControls";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";

@@ -2,7 +2,7 @@ import type {
   AutoswarmApprovalSummary,
   AutoswarmCallState,
   AutoswarmNodeState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/autoswarm";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { CheckIcon, ChevronDownIcon, CopyIcon, EyeIcon, ShieldAlertIcon } from "lucide-react";
 import { useState } from "react";

@@ -77,11 +77,11 @@ function AccountRedeemControl({
             key={choice.key}
             size="xs"
             variant="outline"
-            disabled={redeem.busy || !redeem.canManageProviders}
+            disabled={redeem.busyKey !== null || !redeem.canManageProviders}
             onClick={() => redeem.confirm(choice)}
           >
             <TicketIcon className="size-3" aria-hidden />
-            <span>{redeem.busy ? gt`Using…` : choice.actionLabel}</span>
+            <span>{redeem.busyKey === choice.key ? gt`Using…` : choice.actionLabel}</span>
           </Button>
         ) : null,
       )}

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ACP_REGISTRY_LEGACY_SESSION_CURSOR_MAX_LENGTH } from "@t3tools/contracts";
+import { ACP_REGISTRY_LEGACY_SESSION_CURSOR_MAX_LENGTH } from "@t3tools/contracts/acpRegistry";
 import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

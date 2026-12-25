@@ -1,4 +1,4 @@
-import type { AutoswarmNormalizedEvent, AutoswarmToolKind } from "@t3tools/contracts";
+import type { AutoswarmNormalizedEvent, AutoswarmToolKind } from "@t3tools/contracts/autoswarm";
 
 const MAX_RAW_CHARS = 2048;
 

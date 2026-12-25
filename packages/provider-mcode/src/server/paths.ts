@@ -1,4 +1,4 @@
-import type { ResolvedProviderInstanceEnvironment } from "@t3tools/contracts";
+import type { ResolvedProviderInstanceEnvironment } from "@t3tools/contracts/providerInstance";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";

@@ -1,5 +1,6 @@
 import { assert, describe, it, vi } from "@effect/vitest";
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { McpProviderSessionConfig } from "@t3tools/provider-core/server/mcpSession";
 import type { PiRpcRecord } from "@t3tools/provider-pi/server/rpc";
 import * as Deferred from "effect/Deferred";

@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderInstanceId, type ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { AcpScript } from "@t3tools/provider-acp/testing";
 import { McodeSettings } from "@t3tools/provider-mcode/settings";
 import { makeMcodeAdapter, MCODE_PROVIDER } from "@t3tools/provider-mcode/testing";

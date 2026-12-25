@@ -41,7 +41,7 @@ describe("Muse usage limit failures", () => {
 });
 
 describe("Muse account usage", () => {
-  it("reports the session and weekly windows, capped at 100, with the tier as plan", () => {
+  it("reports the session and weekly windows, capped at 100, without the opaque tier", () => {
     expect(
       museUsageToLimits({
         ...usage,
@@ -50,8 +50,6 @@ describe("Muse account usage", () => {
       }),
     ).toEqual({
       checkedAt: "2026-10-08T08:22:42.610Z",
-      authLabel: "tier-1",
-      planTier: "tier-1",
       windows: [
         {
           id: "session",
@@ -73,8 +71,5 @@ describe("Muse account usage", () => {
         },
       ],
     });
-    const blankTier = museUsageToLimits({ ...usage, tier: " " });
-    expect(blankTier).not.toHaveProperty("authLabel");
-    expect(blankTier).not.toHaveProperty("planTier");
   });
 });

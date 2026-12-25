@@ -3,10 +3,6 @@ import {
   AutoswarmApprovalId,
   AutoswarmCallId,
   AutoswarmMessageId,
-  EnvironmentId,
-  MessageId,
-  ServerConfig,
-  ThreadId,
   type AutoswarmApprovalSummary,
   type AutoswarmCallDetail,
   type AutoswarmCallSummary,
@@ -15,11 +11,14 @@ import {
   type AutoswarmNodeSummary,
   type AutoswarmSessionSummary,
   type AutoswarmSessionsSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/autoswarm";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ServerConfig } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { SettingsIcon } from "lucide-react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page as browserPage, userEvent } from "vite-plus/test/browser";

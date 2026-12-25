@@ -1,12 +1,9 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
-import {
-  AuthPreviewOperateScope,
-  type DiscoveredLocalServer,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { DiscoveredLocalServer } from "@t3tools/contracts/preview";
 import { ChevronDownIcon, ChevronRightIcon, CpuIcon, GlobeIcon } from "lucide-react";
 import { T, useGT, useLocale } from "gt-react";
 

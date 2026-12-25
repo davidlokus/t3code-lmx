@@ -1,9 +1,9 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   USAGE_CONTRACT_VERSION,
-  type EnvironmentId,
   type UsageProjectFilter,
   type UsageProviderKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usage";
 import {
   updatingProvidersLabel,
   usageEnvironmentProgress,

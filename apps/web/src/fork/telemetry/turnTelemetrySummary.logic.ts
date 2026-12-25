@@ -1,4 +1,4 @@
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
 import {
   estimateModelReferenceCost,
   type ReferenceCostTokenCounts,

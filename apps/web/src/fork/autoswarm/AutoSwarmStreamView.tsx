@@ -2,8 +2,8 @@ import type {
   AutoswarmNormalizedEvent,
   AutoswarmStreamPage,
   AutoswarmToolKind,
-  EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/autoswarm";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import {
   AlertTriangleIcon,

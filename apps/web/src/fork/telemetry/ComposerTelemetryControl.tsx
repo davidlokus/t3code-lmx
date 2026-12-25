@@ -5,20 +5,19 @@ import {
   type ContextWindowSnapshot,
 } from "@t3tools/client-runtime/state/context-window";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
+import type { AntigravitySessionTelemetryResult } from "@t3tools/contracts/antigravityTelemetry";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
-  AntigravitySessionTelemetryResult,
-  EnvironmentId,
   OrchestrationV2ProviderTurn,
   OrchestrationV2RemoteTaskChild,
   OrchestrationV2SubagentUsage,
-  ProviderInstanceId,
-  ScopedThreadRef,
-  ServerSettings,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import { useNavigate } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { BotIcon, ChevronRightIcon, EyeOffIcon } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";

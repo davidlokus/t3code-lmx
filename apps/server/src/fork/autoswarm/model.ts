@@ -15,7 +15,7 @@ import type {
   AutoswarmSessionSummary,
   AutoswarmSessionsSnapshot,
   AutoswarmStateCounts,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/autoswarm";
 
 import { canonicalizeProvider } from "./lens.ts";
 

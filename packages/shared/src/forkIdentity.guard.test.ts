@@ -7,7 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { forkIdentity, isForkDesktopProtocol } from "./forkIdentity.ts";
-import { DEFAULT_TELEMETRY_TIER } from "@t3tools/contracts";
+import { DEFAULT_TELEMETRY_TIER } from "@t3tools/contracts/settings";
 import {
   isDoNotTrackSet,
   isRelayTracingEnabled,

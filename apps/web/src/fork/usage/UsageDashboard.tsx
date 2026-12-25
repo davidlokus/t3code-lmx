@@ -4,14 +4,13 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import { usageLoadingState } from "@t3tools/client-runtime/state/usage-progress";
-import {
-  type EnvironmentId,
-  type ServerProvider,
-  type ThreadId,
-  type UsageProjectFilter,
-  type UsageProviderKind,
-  type UsageSummaryInput,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type {
+  UsageProjectFilter,
+  UsageProviderKind,
+  UsageSummaryInput,
+} from "@t3tools/contracts/usage";
 import {
   enumerateDays,
   enumerateHourStarts,
@@ -27,7 +26,7 @@ import { usesChatGptSharing, type LimitPresentations } from "@t3tools/shared/usa
 import type { MergedSessionTotals, MergedUsage } from "@t3tools/shared/usageMerge";
 import { useNavigate } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -39,7 +38,8 @@ import { ChatGptUsageButton } from "~/components/settings/ChatGptUsageButton";
 import { Button } from "~/components/ui/button";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Skeleton } from "~/components/ui/skeleton";
-import { UsageAccessQuestion, type UsageAccessPrompt } from "~/components/usage/UsageAccessDialog";
+import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
+import { UsageAccessQuestion } from "~/components/usage/UsageAccessDialog";
 import { UsageModelDialog } from "~/components/usage/UsageModelDialog";
 import { UsagePriceOverrides } from "~/components/usage/UsagePriceOverrides";
 import { breakdownHourLabel } from "~/components/usage/usageBreakdown";

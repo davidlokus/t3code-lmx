@@ -16,8 +16,8 @@ import {
   type AutoswarmObserverWarning,
   type AutoswarmParentBinding,
   type AutoswarmSessionsSnapshot,
-  type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/autoswarm";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

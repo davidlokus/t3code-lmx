@@ -1,6 +1,6 @@
 // fork: structured ask Q&A decision card for the timeline (Wave 2A).
 
-import type { UserInputAttachmentAnswerPayload } from "@t3tools/contracts";
+import type { UserInputAttachmentAnswerPayload } from "@t3tools/contracts/providerPolicy";
 import {
   getQuestionAnswerHistory,
   userInputRequestQuestions,

@@ -1,7 +1,7 @@
 // fork: structured todo_list rendering for the timeline and the item inspector (Wave 2A).
 
 import { useSyncLayout } from "@legendapp/list/react";
-import type { OrchestrationV2PlanStep } from "@t3tools/contracts";
+import type { OrchestrationV2PlanStep } from "@t3tools/contracts/orchestrationV2";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { T, useGT } from "gt-react";
 import {

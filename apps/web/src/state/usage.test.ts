@@ -1,9 +1,5 @@
-import {
-  EnvironmentId,
-  USAGE_CONTRACT_VERSION,
-  UsageDay,
-  type UsageSummary,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { USAGE_CONTRACT_VERSION, UsageDay, type UsageSummary } from "@t3tools/contracts/usage";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

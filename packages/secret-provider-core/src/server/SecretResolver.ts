@@ -1,7 +1,8 @@
 // Reads secrets that settings point at through a configured secret provider. Each read, including
 // a failed one, is held for the server's life so rebuilds never re-prompt an unlock; `invalidate`
 // (the Settings refresh) and a `fresh` read are the only ways to read again.
-import type { SecretReference, ServerSettings } from "@t3tools/contracts";
+import type { SecretReference } from "@t3tools/contracts/secretReference";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -126,38 +127,33 @@ export const make = Effect.fn("SecretResolver.make")(function* (options: {
           string,
           {
             readonly plan: ReadablePlan;
-            readonly byReference: Map<string, Array<SecretReference>>;
+            readonly byReference: Map<string, SecretReference>;
           }
         >();
         references.forEach((reference, index) => {
           const plan = plans[index];
           if (plan === undefined || !isMissing(reference, index)) return;
           const group = wanted.get(reference.provider) ?? { plan, byReference: new Map() };
-          group.byReference.set(reference.reference, [
-            ...(group.byReference.get(reference.reference) ?? []),
-            reference,
-          ]);
+          group.byReference.set(reference.reference, reference);
           wanted.set(reference.provider, group);
         });
         const answered = new Map<string, string | undefined>();
         for (const { plan, byReference } of wanted.values()) {
           const values = yield* plan.driver.read(plan.config, [...byReference.keys()]);
-          [...byReference.values()].forEach((sameReference, index) => {
+          [...byReference.values()].forEach((reference, index) => {
             const value = values[index];
             const readable = value !== undefined && value.trim() !== "";
-            for (const reference of sameReference) {
-              const key = cacheKey(reference);
-              answered.set(key, value);
-              if (!fresh || readable || !isCached(reference, plan)) {
-                const previous = cache.get(key);
-                cache.set(key, { config: plan.configKey, value });
-                if (
-                  previous === undefined ||
-                  previous.config !== plan.configKey ||
-                  previous.value !== value
-                ) {
-                  bumpReferenceRevision(key);
-                }
+            const key = cacheKey(reference);
+            answered.set(key, value);
+            if (!fresh || readable || !isCached(reference, plan)) {
+              const previous = cache.get(key);
+              cache.set(key, { config: plan.configKey, value });
+              if (
+                previous === undefined ||
+                previous.config !== plan.configKey ||
+                previous.value !== value
+              ) {
+                bumpReferenceRevision(key);
               }
             }
           });

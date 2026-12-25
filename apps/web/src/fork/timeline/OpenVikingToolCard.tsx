@@ -2,7 +2,7 @@
 // Built on the ToolDetailCard surface; any failure or unrecognised output falls back to `rawView`.
 
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
-import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { T, Var, part, plural, useGT } from "gt-react";
 import { BookmarkIcon, ChevronRightIcon, LockIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";

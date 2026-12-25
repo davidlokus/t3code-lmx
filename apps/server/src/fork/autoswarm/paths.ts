@@ -2,7 +2,7 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
-import type { AutoswarmWarningCode } from "@t3tools/contracts";
+import type { AutoswarmWarningCode } from "@t3tools/contracts/autoswarm";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as FileSystem from "effect/FileSystem";

@@ -1,12 +1,9 @@
 // fork: /btw side questions for a live omp session (Wave 3).
 // A non-omp thread, a draft route or a server without the RPC renders nothing and asks nothing.
 
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type OmpBtwRecord,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OmpBtwRecord } from "@t3tools/contracts/ompLiveControls";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useState } from "react";

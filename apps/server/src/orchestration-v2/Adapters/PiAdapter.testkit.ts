@@ -2,12 +2,14 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   ProviderReplayEntry,
+  type ProviderReplayTranscript,
+  type ProviderReplayEntry as ProviderReplayEntryType,
+} from "@t3tools/contracts/orchestrationV2";
+import {
   ProviderInstanceId,
   type ResolvedProviderInstanceEnvironment,
   type ProviderDriverKind,
-  type ProviderReplayTranscript,
-  type ProviderReplayEntry as ProviderReplayEntryType,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,7 +17,8 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type { ProviderReplayGate } from "@t3tools/provider-testing/replayGate";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";

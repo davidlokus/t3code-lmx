@@ -1,8 +1,6 @@
-import {
-  PROVIDER_DISPLAY_NAMES,
-  ProviderDriverKind,
-  type UsageProviderKind,
-} from "@t3tools/contracts";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 
 export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
   "codex",
@@ -14,6 +12,7 @@ export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
   "pi",
   "omp", // fork:
   "mcode", // fork:
+  "githubCopilot",
   "muse",
   "kimi", // fork: opt-in local history
   "zai",
@@ -34,6 +33,7 @@ export const PROVIDER_LABEL: Record<UsageProviderKind, string> = {
   pi: "Pi",
   omp: "omp", // fork:
   mcode: "MiniMax Code", // fork:
+  githubCopilot: "GitHub Copilot",
   muse: "Muse Code",
   kimi: "Kimi Code",
   zai: "Z.ai / BigModel",

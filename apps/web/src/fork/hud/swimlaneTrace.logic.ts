@@ -3,13 +3,12 @@ import type {
   ThreadStructureTurnItem,
 } from "@t3tools/client-runtime/state/models";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
+import type { NodeId, ProviderTurnId } from "@t3tools/contracts/baseSchemas";
 import {
   isOrchestrationV2WorkActive,
-  type NodeId,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2Subagent,
-  type ProviderTurnId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { mSource, msg } from "gt-react";
 

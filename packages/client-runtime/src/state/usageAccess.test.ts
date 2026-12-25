@@ -1,12 +1,13 @@
-import {
-  AuthOrchestrationReadScope,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerConfig,
-} from "@t3tools/contracts";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveUsageAccess, unansweredUsageAccessRequests } from "./usageAccess.ts";
+import {
+  mayAskForUsageAccess,
+  resolveUsageAccess,
+  unansweredUsageAccessRequests,
+} from "./usageAccess.ts";
 
 describe("resolveUsageAccess", () => {
   it.each(["offline"] as const)(
@@ -94,4 +95,14 @@ describe("unansweredUsageAccessRequests", () => {
       ),
     ).toEqual([custom]);
   });
+});
+
+// fork: a driver missing from the list never asks, and mobile hides its usage access switch.
+it.each(["omp", "mcode"])("asks an environment that only runs %s for usage access", (driver) => {
+  const instanceId = ProviderInstanceId.make(driver);
+  const config = {
+    settings: { providerInstances: {} },
+    providers: [{ driver: ProviderDriverKind.make(driver), instanceId, enabled: true }],
+  } as unknown as ServerConfig;
+  expect(mayAskForUsageAccess(config)).toBe(true);
 });

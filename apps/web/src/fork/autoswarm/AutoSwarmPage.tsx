@@ -1,9 +1,9 @@
 import {
   AutoswarmCallId,
-  EnvironmentId,
   type AutoswarmNodeSummary,
   type AutoswarmSessionSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/autoswarm";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var, plural, part, type Msg } from "gt-react";
 import { AlertTriangleIcon, ChevronDownIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";

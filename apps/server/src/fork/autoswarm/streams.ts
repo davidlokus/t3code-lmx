@@ -6,7 +6,7 @@ import type {
   AutoswarmNormalizedEvent,
   AutoswarmObserverWarning,
   AutoswarmStreamPage,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/autoswarm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

@@ -1,10 +1,10 @@
 import * as NodeUtil from "node:util";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   ProviderSetupError,
   type ProviderAuthMethod,
   type ProviderAuthResponse,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerSetup";
 import type { ProviderAuthController } from "@t3tools/provider-core/server/auth";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";

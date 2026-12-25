@@ -4,20 +4,24 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   NodeId,
-  ProviderInstanceId,
   ProviderSessionId,
   ProviderTurnId,
   RunAttemptId,
   RunId,
   ThreadId,
-  type ModelSelection,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2Subagent,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2Subagent,
+  OrchestrationV2ProviderThread,
+  OrchestrationV2ProviderTurn,
+} from "@t3tools/contracts/orchestrationV2";
+import {
+  ProviderInstanceId,
   type ResolvedProviderInstanceEnvironment,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -724,6 +728,8 @@ describe("OmpAdapterV2", () => {
       const failed = assistantMessage("", {
         stopReason: "error",
         errorMessage: "429 rate limited",
+        // omp writes zero usage on a message the provider refused.
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 },
       });
       for (const frame of [...pongTurn(failed), ...agentEnd(failed)]) yield* fake.emit(frame);
       const turn = yield* takeEvent(

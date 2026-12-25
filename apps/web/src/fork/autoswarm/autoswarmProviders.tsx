@@ -1,5 +1,5 @@
 import { xaiIcon } from "@t3tools/client-runtime/provider-clients";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { mSource, msg, useMessages } from "gt-react";
 import { BotIcon } from "lucide-react";
 

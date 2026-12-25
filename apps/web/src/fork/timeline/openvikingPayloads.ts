@@ -2,7 +2,7 @@
 // Pure and defensive: every parser narrows from `unknown`, never throws, and returns null when a
 // payload is not an OpenViking call, so callers fall back to the generic tool card.
 
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { isOpenVikingToolName, parseOpenVikingShellCommand } from "@t3tools/shared/ompUri";
 
 type OpenVikingOpKind = "read" | "search" | "rule_search" | "remember" | "other";

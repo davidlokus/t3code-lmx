@@ -1,20 +1,24 @@
 import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
-import { msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { memo, useEffect, useId, useRef, useState } from "react";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import {
-  ProviderDriverKind,
-  type ProviderInstanceId,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
-import { isReasoningControl } from "@t3tools/client-runtime/model-traits";
-import { type CustomModelDefinition, normalizeCustomModelSlug } from "@t3tools/shared/model";
+  customModelPlaceholder,
+  customModelSlugProblem,
+  supportsCustomModels,
+} from "@t3tools/client-runtime/custom-model-editor";
+import {
+  describeModelCapabilities,
+  listProviderModels,
+  moveProviderModel,
+  providerModelCounts,
+} from "@t3tools/client-runtime/provider-models";
+import type { CustomModelDefinition } from "@t3tools/shared/model";
 import { foldSearchText } from "@t3tools/shared/path";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
-import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
-import { sortModelsForProviderInstance } from "../../modelOrdering";
-import { MAX_CUSTOM_MODEL_LENGTH } from "../../modelSelection";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
@@ -34,74 +38,6 @@ import {
   ProviderModelSourceToolbar,
 } from "../../fork/settings/ProviderModelSourceToolbar";
 import { ProviderModelSourceGroupHeader } from "../../fork/settings/ProviderModelSourceGroupHeader";
-
-const CUSTOM_MODEL_PLACEHOLDER_BY_KIND: Partial<Record<ProviderDriverKind, string>> = {
-  [ProviderDriverKind.make("codex")]: "gpt-6.7-codex-ultra-preview",
-  [ProviderDriverKind.make("claudeAgent")]: "claude-sonnet-5",
-  [ProviderDriverKind.make("cursor")]: "claude-sonnet-4-6",
-  [ProviderDriverKind.make("opencode")]: "openai/gpt-5",
-  [ProviderDriverKind.make("pi")]: "anthropic/claude-sonnet-5",
-  [ProviderDriverKind.make("omp")]: "anthropic/claude-sonnet-5", // fork:
-};
-
-const FILTER_THRESHOLD = 8;
-
-const PROVIDER_ALIAS_SLUGS = new Set(["default", "auto"]);
-
-function hasReasoningControl(model: ServerProviderModel): boolean {
-  return (model.capabilities?.optionDescriptors ?? []).some(isReasoningControl);
-}
-
-// Reasoning is the norm, so only its absence is labeled, and only when other models have it.
-// Custom and null capabilities are fallbacks or user-written, not discovered, so they prove nothing.
-// Alias slugs ("default", Cursor's "auto") defer to the provider's own model choice, so reasoning is unknown.
-function describeModelCapabilities(
-  model: ServerProviderModel,
-  flagMissingReasoning: boolean,
-  resolve: MessageResolver,
-): string[] {
-  const descriptors = model.capabilities?.optionDescriptors ?? [];
-  const labels: string[] = [];
-  const hasFastMode = descriptors.some(
-    (descriptor) =>
-      descriptor.id === "fastMode" ||
-      (descriptor.id === "serviceTier" &&
-        descriptor.type === "select" &&
-        descriptor.options.some((option) => option.id === "fast" || option.label === "Fast")),
-  );
-  if (hasFastMode) labels.push(resolve(msg("Fast mode")));
-  if (
-    flagMissingReasoning &&
-    !model.isCustom &&
-    model.capabilities &&
-    !PROVIDER_ALIAS_SLUGS.has(model.slug) &&
-    !hasReasoningControl(model)
-  ) {
-    labels.push(resolve(msg("No reasoning")));
-  }
-  return labels;
-}
-
-function groupModelsForDisplay<T extends { readonly slug: string; readonly isCustom: boolean }>(
-  models: ReadonlyArray<T>,
-  options: {
-    readonly favoriteModels: ReadonlySet<string>;
-    readonly hiddenModels: ReadonlySet<string>;
-    readonly modelOrder: ReadonlyArray<string>;
-  },
-): T[] {
-  const ordered = sortModelsForProviderInstance(models, {
-    favoriteModels: options.favoriteModels,
-    groupFavorites: true,
-    modelOrder: options.modelOrder,
-  });
-  const isHidden = (model: T) => !model.isCustom && options.hiddenModels.has(model.slug);
-  return [
-    ...ordered.filter((model) => options.favoriteModels.has(model.slug)),
-    ...ordered.filter((model) => !options.favoriteModels.has(model.slug) && !isHidden(model)),
-    ...ordered.filter((model) => !options.favoriteModels.has(model.slug) && isHidden(model)),
-  ];
-}
 
 function nextHiddenModelsForBulkToggle(
   models: ReadonlyArray<Pick<ServerProviderModel, "slug" | "isCustom">>,
@@ -156,6 +92,7 @@ export function ProviderModelsSection({
   onModelOrderChange,
 }: ProviderModelsSectionProps) {
   const gt = useGT();
+  const m = useMessages();
   const [input, setInput] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -182,36 +119,34 @@ export function ProviderModelsSection({
     readonly signature: string;
     readonly overrides: ReadonlyMap<string, boolean>;
   }>(() => ({ signature: "", overrides: new Map() }));
+  const listing = listProviderModels(
+    { models, hiddenModels, favoriteModels, modelOrder },
+    heldPlacements,
+    filter,
+  );
+  const {
+    rows,
+    favoriteCount,
+    flagMissingReasoning,
+    filterable: showFilter,
+    filtering: isFiltering,
+  } = listing;
+  // fork: status, source and grouped views are derived from the listing's rows.
   const hiddenModelSet = new Set(hiddenModels);
   const favoriteModelSet = new Set(favoriteModels);
   const reportedSlugs = new Set(models.map((model) => model.slug));
-  // A favorite the provider no longer reports (disabled, signed out, model removed)
-  // still needs a row, or its star could never be cleared.
-  const unreportedFavoriteModels = favoriteModels.flatMap((slug): ServerProviderModel[] =>
-    reportedSlugs.has(slug) ? [] : [{ slug, name: slug, isCustom: false, capabilities: null }],
-  );
-  const listedModels = [...models, ...unreportedFavoriteModels];
+  const displayModels = rows.map((row) => row.model);
+  const rowGroupBySlug = new Map(rows.map((row) => [row.model.slug, row.group]));
+  const groupOf = (model: ServerProviderModel) => rowGroupBySlug.get(model.slug);
   const placedHiddenSet = new Set(
-    listedModels
+    displayModels
       .filter((model) => heldPlacements.get(model.slug) ?? hiddenModelSet.has(model.slug))
       .map((model) => model.slug),
   );
-  const displayModels = groupModelsForDisplay(listedModels, {
-    favoriteModels: favoriteModelSet,
-    hiddenModels: placedHiddenSet,
-    modelOrder,
-  });
-  const favoriteCount = displayModels.filter((model) => favoriteModelSet.has(model.slug)).length;
-  const hiddenCount = displayModels.filter(
-    (model) => !model.isCustom && hiddenModelSet.has(model.slug),
-  ).length;
-  const flagMissingReasoning = models.some(hasReasoningControl);
-  const showFilter = models.length > FILTER_THRESHOLD;
   const normalizedFilter = foldSearchText(filter.trim());
-  const isFiltering = showFilter && normalizedFilter.length > 0;
   // fork: a source filter can outlive its source when the provider stops reporting it.
   const grouping = groupModelsBySource({
-    listedModels,
+    listedModels: displayModels,
     visibleModels: [],
     hiddenModelSet,
     favoriteModelSet,
@@ -236,7 +171,12 @@ export function ProviderModelsSection({
   const viewMode = grouping.isMultiSource ? (viewModeChoice ?? "grouped") : "flat";
   const isGrouped = viewMode === "grouped";
   const visibleGrouping = isGrouped
-    ? groupModelsBySource({ listedModels, visibleModels, hiddenModelSet, favoriteModelSet })
+    ? groupModelsBySource({
+        listedModels: displayModels,
+        visibleModels,
+        hiddenModelSet,
+        favoriteModelSet,
+      })
     : null;
   const forceExpanded = isFiltering || activeSourceFilter !== null || statusFilter === "hidden";
   const filterSignature = `${normalizedFilter}\u0000${statusFilter}\u0000${activeSourceFilter ?? ""}`;
@@ -262,7 +202,7 @@ export function ProviderModelsSection({
     }
   };
   // Rows reorder among the rows they are listed with: the whole list, or one source group.
-  const movePeersBySlug = new Map<string, ReadonlyArray<(typeof displayModels)[number]>>();
+  const movePeersBySlug = new Map<string, ReadonlyArray<ServerProviderModel>>();
   for (const group of visibleGrouping?.sourceGroups ?? []) {
     for (const model of group.models) movePeersBySlug.set(model.slug, group.models);
   }
@@ -280,7 +220,7 @@ export function ProviderModelsSection({
     row.scrollIntoView({ block: "nearest" });
   });
 
-  // Derive after the effect and use hiddenModels directly to preserve the editor's option-array cache.
+  // Not from the listing: the editor's option-array cache needs it derived after the effect.
   const builtInModels = models.filter((model) => !model.isCustom);
   const allBuiltInModelsHidden =
     builtInModels.length > 0 && builtInModels.every((model) => hiddenModels.includes(model.slug));
@@ -303,22 +243,11 @@ export function ProviderModelsSection({
   };
 
   const handleAdd = async () => {
-    if (!canManageCustomModels || driverKind === "antigravity" || isSaving) return;
-    const normalized = normalizeCustomModelSlug(input);
-    if (!normalized) {
-      setError(gt`Enter a model slug.`);
-      return;
-    }
-    if (models.some((model) => !model.isCustom && model.slug === normalized)) {
-      setError(gt`That model is already built in.`);
-      return;
-    }
-    if (normalized.length > MAX_CUSTOM_MODEL_LENGTH) {
-      setError(gt`Model slugs must be ${{ max: MAX_CUSTOM_MODEL_LENGTH }} characters or less.`);
-      return;
-    }
-    if (customModels.some((entry) => entry.slug === normalized)) {
-      setError(gt`That custom model is already saved.`);
+    if (!canManageCustomModels || !supportsCustomModels(driverKind) || isSaving) return;
+    const normalized = input.trim();
+    const problem = customModelSlugProblem(normalized, models, customModels, m);
+    if (problem !== null) {
+      setError(problem);
       return;
     }
 
@@ -371,9 +300,10 @@ export function ProviderModelsSection({
   };
 
   const setHidden = (slug: string, hidden: boolean) => {
-    if (!canWritePreferences || hidden === hiddenModelSet.has(slug)) return;
+    const wasHidden = hiddenModels.includes(slug);
+    if (!canWritePreferences || hidden === wasHidden) return;
     setHeldPlacements((current) =>
-      current.has(slug) ? current : new Map(current).set(slug, hiddenModelSet.has(slug)),
+      current.has(slug) ? current : new Map(current).set(slug, wasHidden),
     );
     onHiddenModelsChange(
       hidden ? [...hiddenModels, slug] : hiddenModels.filter((model) => model !== slug),
@@ -386,15 +316,15 @@ export function ProviderModelsSection({
     onToggleFavorite(slug);
   };
 
-  const groupOf = (model: (typeof displayModels)[number]) =>
-    favoriteModelSet.has(model.slug)
-      ? "favorite"
-      : !model.isCustom && placedHiddenSet.has(model.slug)
-        ? "hidden"
-        : "visible";
   const handleMove = (slug: string, direction: -1 | 1) => {
     if (!canWritePreferences) return;
-    const peers = movePeersBySlug.get(slug) ?? displayModels; // fork:
+    const peers = movePeersBySlug.get(slug);
+    if (peers === undefined) {
+      const next = moveProviderModel(rows, slug, direction === -1 ? "up" : "down");
+      if (next !== null) onModelOrderChange(next);
+      return;
+    }
+    // fork: inside a source group a row swaps with its neighbor there, not in the whole list.
     const peerIndex = peers.findIndex((model) => model.slug === slug);
     const neighbor = peers[peerIndex + direction];
     if (peerIndex < 0 || neighbor === undefined) return;
@@ -419,7 +349,7 @@ export function ProviderModelsSection({
     onRemove: useStableCallback(handleRemove),
   };
 
-  const renderRow = (model: (typeof displayModels)[number], displaySlug?: string) => {
+  const renderRow = (model: ServerProviderModel, displaySlug?: string) => {
     const group = groupOf(model);
     const peers = movePeersBySlug.get(model.slug) ?? displayModels; // fork:
     const index = peers.indexOf(model);
@@ -443,7 +373,7 @@ export function ProviderModelsSection({
     );
   };
 
-  const renderEditor = (model: (typeof displayModels)[number]) => {
+  const renderEditor = (model: ServerProviderModel) => {
     const editingEntry =
       canManageCustomModels && model.isCustom && editingSlug === model.slug
         ? customModels.find((entry) => entry.slug === model.slug)
@@ -467,7 +397,7 @@ export function ProviderModelsSection({
     ) : null;
   };
   // fork: grouped rows keep their full slug on data-model-slug and in the tooltip.
-  const renderModelWithEditor = (model: (typeof displayModels)[number], displaySlug?: string) => (
+  const renderModelWithEditor = (model: ServerProviderModel, displaySlug?: string) => (
     <div key={`${instanceId}:${model.slug}:group`}>
       {renderRow(model, displaySlug)}
       {renderEditor(model)}
@@ -533,33 +463,10 @@ export function ProviderModelsSection({
             </Button>
           ) : null}
           <span className="text-xs text-muted-foreground">
-            {gt`${plural(
-              { count: models.length },
-              {
-                one: part`${{ count: models.length }} model`,
-                other: part`${{ count: models.length }} models`,
-              },
-            )}`}
-            {favoriteCount > 0
-              ? ` · ${gt`${plural(
-                  { count: favoriteCount },
-                  {
-                    one: part`${{ count: favoriteCount }} favorite`,
-                    other: part`${{ count: favoriteCount }} favorites`,
-                  },
-                )}`}`
-              : ""}
-            {hiddenCount > 0
-              ? ` · ${gt`${plural(
-                  { count: hiddenCount },
-                  {
-                    other: part`${{ count: hiddenCount }} hidden`,
-                  },
-                )}`}`
-              : ""}
+            {providerModelCounts(models, listing, m)}
           </span>
         </div>
-        {driverKind !== "antigravity" && !isAdding ? (
+        {supportsCustomModels(driverKind) && !isAdding ? (
           <Button
             type="button"
             size="xs-multiline"
@@ -679,7 +586,7 @@ export function ProviderModelsSection({
         })}
       </div>
 
-      {driverKind === "antigravity" || !canManageCustomModels ? null : isAdding ? (
+      {!supportsCustomModels(driverKind) || !canManageCustomModels ? null : isAdding ? (
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <Input
             id={`provider-instance-${instanceId}-custom-model`}
@@ -706,7 +613,7 @@ export function ProviderModelsSection({
               event.preventDefault();
               void handleAdd();
             }}
-            placeholder={driverKind ? CUSTOM_MODEL_PLACEHOLDER_BY_KIND[driverKind] : "model-slug"}
+            placeholder={customModelPlaceholder(driverKind)}
             spellCheck={false}
           />
           <div className="flex shrink-0 gap-2">
@@ -720,7 +627,7 @@ export function ProviderModelsSection({
         </div>
       ) : null}
 
-      {driverKind !== "antigravity" && error ? (
+      {supportsCustomModels(driverKind) && error ? (
         <p id={errorId} role="alert" className="mt-2 text-xs text-destructive">
           {error}
         </p>

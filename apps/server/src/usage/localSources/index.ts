@@ -1,4 +1,5 @@
-import type { ServerSettings, UsageProviderKind } from "@t3tools/contracts";
+import type { ServerSettings } from "@t3tools/contracts/settings";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import type { ProviderUsageScan } from "@t3tools/provider-core/server/usage";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";

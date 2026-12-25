@@ -1,9 +1,7 @@
 import type { ThreadStructureTurnItem } from "@t3tools/client-runtime/state/models";
-import type {
-  AntigravityRequestTelemetry,
-  OmpSubagentMessageEntry,
-  OrchestrationV2Subagent,
-} from "@t3tools/contracts";
+import type { AntigravityRequestTelemetry } from "@t3tools/contracts/antigravityTelemetry";
+import type { OmpSubagentMessageEntry } from "@t3tools/contracts/ompLiveControls";
+import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 import {

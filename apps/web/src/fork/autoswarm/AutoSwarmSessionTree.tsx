@@ -1,4 +1,4 @@
-import type { AutoswarmCallId, AutoswarmNodeSummary } from "@t3tools/contracts";
+import type { AutoswarmCallId, AutoswarmNodeSummary } from "@t3tools/contracts/autoswarm";
 import { T, useGT } from "gt-react";
 import { AlertTriangleIcon, MessageSquareIcon } from "lucide-react";
 

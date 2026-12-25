@@ -1,4 +1,4 @@
-import type { UsageProviderKind } from "@t3tools/contracts";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 
 export function providerColors(scheme: "light" | "dark"): Record<UsageProviderKind, string> {
   return {
@@ -11,6 +11,7 @@ export function providerColors(scheme: "light" | "dark"): Record<UsageProviderKi
     pi: "#4d9f8a",
     omp: "#9b4dff", // fork:
     mcode: "#e5484d", // fork:
+    githubCopilot: "#be62bb",
     muse: "#0866ff",
     kimi: "#635bff",
     zai: "#1c9c63",

@@ -1,6 +1,6 @@
 // fork: plan blueprint header with status, derived stats and a collapsible outline (Wave 2A).
 
-import type { OrchestrationV2PlanArtifact } from "@t3tools/contracts";
+import type { OrchestrationV2PlanArtifact } from "@t3tools/contracts/orchestrationV2";
 import { msg, plural, part, T, useGT, useMessages, type Msg } from "gt-react";
 import { ListTreeIcon } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";

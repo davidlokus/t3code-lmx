@@ -1,17 +1,13 @@
 import {
   AutoswarmApprovalId,
   AutoswarmCallId,
-  MessageId,
-  NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ThreadId,
-  TurnItemId,
   type AutoswarmCallSummary,
   type AutoswarmNodeSummary,
   type AutoswarmNormalizedEvent,
   type AutoswarmSessionSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/autoswarm";
+import { MessageId, NodeId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 

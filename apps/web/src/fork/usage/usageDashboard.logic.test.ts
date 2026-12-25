@@ -1,4 +1,5 @@
-import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageTokenTotals } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { USAGE_CONTRACT_VERSION, type UsageTokenTotals } from "@t3tools/contracts/usage";
 import {
   mergeUsage,
   type MergedProjectTotals,
