@@ -16,16 +16,15 @@ export const mcodeClient = defineProviderClient({
   label: "MiniMax Code",
   featured: false,
   settingsSchema: McodeSettings,
-  environmentFields: [
-    {
-      name: "MCODE_PROVIDER_API_KEY",
-      label: "MiniMax API key",
-      description:
-        "Optional. Requires API key region; authenticates and saves the key into this profile.",
-      placeholder: "Paste API key",
-      sensitive: true,
-    },
-  ],
+  signInKey: {
+    name: "MCODE_PROVIDER_API_KEY",
+    label: "MiniMax API key",
+    description:
+      "Optional. Requires API key region; authenticates and saves the key into this profile.",
+    placeholder: "Paste API key",
+    action: "Use API key",
+    choice: "Sign in, or use an API key.",
+  },
   icon: {
     viewBox: "0 0 24 24",
     fill: { light: "#F23F5D", dark: "#F23F5D" },

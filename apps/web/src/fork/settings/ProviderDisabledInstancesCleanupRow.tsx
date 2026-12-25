@@ -86,10 +86,13 @@ export function ProviderDisabledInstancesCleanupRow({
       data-testid="provider-cleanup-disabled-instances"
       disabled={isCleaning}
       aria-busy={isCleaning}
-      className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left text-xs text-muted-foreground transition-colors outline-none hover:bg-destructive/8 hover:text-destructive focus-visible:bg-destructive/8 focus-visible:text-destructive disabled:cursor-default disabled:opacity-64 sm:px-4"
+      className="flex w-56 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors outline-none hover:bg-destructive/8 hover:text-destructive focus-visible:bg-destructive/8 focus-visible:text-destructive disabled:cursor-default disabled:opacity-64 @min-[48rem]/providers:w-full"
       onClick={() => void cleanUp()}
     >
-      <Trash2Icon aria-hidden className="size-3.5 shrink-0" />
+      {/* As wide as a provider's icon, so the label lines up with the names above. */}
+      <span className="flex w-8 shrink-0 justify-center">
+        <Trash2Icon aria-hidden className="size-3.5" />
+      </span>
       <T>
         Clean up disabled (<Var>{count}</Var>)
       </T>

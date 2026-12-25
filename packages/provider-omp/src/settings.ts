@@ -35,7 +35,8 @@ export const OmpSettings = makeProviderSettingsSchema(
     ),
     binaryPath: makeBinaryPathSetting("omp").pipe(
       Schema.annotateKey({
-        title: "Binary path",
+        title: "Command",
+        description: "Program to run, as a name or a full path.",
         providerSettingsForm: { placeholder: "omp", clearWhenEmpty: "omit" },
       }),
     ),

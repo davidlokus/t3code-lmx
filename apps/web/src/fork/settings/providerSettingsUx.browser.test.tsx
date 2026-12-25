@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   uninstall: vi.fn(),
   mutateProviderInstance: vi.fn(),
   confirm: vi.fn<(message: string) => Promise<boolean>>(),
+  openInstance: vi.fn(),
 }));
 
 vi.mock(import("../../state/server"), async (original) => {
@@ -183,9 +184,9 @@ describe("multi-source model groups", () => {
     expect(groupExpanded(screen.container, "commandcode")).toBe("false");
     expect(rowSlugs(screen.container).some((slug) => slug?.startsWith("commandcode/"))).toBe(false);
     // Inside its group a model drops the repeated source prefix but keeps its full slug.
-    const opus = screen.container.querySelector('[data-model-slug="anthropic/claude-opus-5-5"]');
-    expect(opus?.textContent).toContain("claude-opus-5-5");
-    expect(opus?.textContent).not.toContain("anthropic/");
+    const llama = screen.container.querySelector('[data-model-slug="openrouter/meta/llama-5"]');
+    expect(llama?.textContent).toContain("meta/llama-5");
+    expect(llama?.textContent).not.toContain("openrouter/");
   });
 
   it("shows a whole hidden source with one switch and leaves other sources alone", async () => {
@@ -211,7 +212,7 @@ describe("multi-source model groups", () => {
     await using screen = await render(
       <MultiSourceSection onHiddenModelsChange={onHiddenModelsChange} />,
     );
-    await expect.element(screen.getByRole("button", { name: "Disable all" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Hide all" })).toBeVisible();
     await userEvent.type(screen.getByRole("textbox", { name: "Filter models" }), "deepseek");
 
     expect(groupExpanded(screen.container, "commandcode")).toBe("true");
@@ -222,7 +223,7 @@ describe("multi-source model groups", () => {
       "commandcode/deepseek/deepseek-v4-flash-1",
       "commandcode/deepseek/deepseek-v4-flash-2",
     ]);
-    await screen.getByRole("button", { name: "Enable matching (4)" }).click();
+    await screen.getByRole("button", { name: "Show 4 matches" }).click();
     const [nextHidden, affected] = onHiddenModelsChange.mock.calls[0]!;
     expect(affected).toEqual([
       "commandcode/deepseek/deepseek-v4-flash-0",
@@ -231,9 +232,7 @@ describe("multi-source model groups", () => {
       "openrouter/deepseek/deepseek-r2",
     ]);
     expect(nextHidden).toEqual(commandcodeModels.slice(3).map((model) => model.slug));
-    await expect
-      .element(screen.getByRole("button", { name: "Disable matching (4)" }))
-      .toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Hide 4 matches" })).toBeVisible();
   });
 
   it("filters by status and by source", async () => {
@@ -254,9 +253,7 @@ describe("multi-source model groups", () => {
 
     await screen.getByRole("button", { name: "Hidden", exact: true }).click();
     expect(rowSlugs(screen.container)).toHaveLength(31);
-    await expect
-      .element(screen.getByRole("button", { name: "Enable matching (31)" }))
-      .toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Show 31 matches" })).toBeVisible();
 
     await screen.getByRole("button", { name: "All", exact: true }).click();
     await screen.getByRole("combobox", { name: "Model source" }).click();
@@ -277,6 +274,7 @@ describe("multi-source model groups", () => {
 
     await screen.getByRole("button", { name: "Flat" }).click();
     expect(screen.container.querySelectorAll("[data-model-source]")).toHaveLength(0);
+    await screen.getByRole("button", { name: `Show all ${catalog.length} models` }).click();
     expect(rowSlugs(screen.container)).toHaveLength(catalog.length);
     await expect
       .element(screen.getByRole("button", { name: "Expand all" }))
@@ -313,17 +311,19 @@ async function setupPanel() {
   state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success({}));
   state.uninstall.mockReset().mockResolvedValue(AsyncResult.success({}));
   state.confirm.mockReset().mockResolvedValue(false);
+  state.openInstance.mockReset();
   await act(async () => appAtomRegistry.set(state.providers, []));
 }
 
-function panel(targetInstanceId?: ProviderInstanceId) {
+function panel(openInstanceId?: ProviderInstanceId) {
   return (
     <RegistryContext.Provider value={appAtomRegistry}>
       <div className="@container/providers">
         <EnvironmentProviderSettings
           environmentId={environmentId}
           environmentLabel="Remote device"
-          {...(targetInstanceId === undefined ? {} : { targetInstanceId })}
+          openInstanceId={openInstanceId}
+          onOpenInstance={state.openInstance}
         />
       </div>
     </RegistryContext.Provider>
@@ -363,9 +363,11 @@ describe("provider instance cleanup", () => {
         instanceId: oldId,
       }),
     );
+    // The page it was removed from closes.
+    await vi.waitFor(() => expect(state.openInstance).toHaveBeenCalledExactlyOnceWith(null));
 
     await screen.rerender(panel(codexId));
-    await userEvent.click(page.getByRole("button", { name: "Select Codex", exact: true }));
+    await expect.element(page.getByRole("heading", { name: "Codex", level: 2 })).toBeVisible();
     await expect
       .element(page.getByTestId("provider-editor-remove-instance"))
       .not.toBeInTheDocument();
@@ -440,7 +442,7 @@ describe("provider instance cleanup", () => {
 
       await using screen = await render(panel(ProviderInstanceId.make("acpRegistry_grok_build")));
 
-      // 6 sidebar rows + 1 selected editor header = 7 bundled official icons; 1 custom row fallback.
+      // 6 list rows + 1 open provider header = 7 bundled official icons; 1 custom row fallback.
       expect(screen.container.querySelectorAll('[data-slot="acp-icon-bundled"]')).toHaveLength(7);
       expect(screen.container.querySelectorAll('[data-slot="acp-icon-fallback"]')).toHaveLength(1);
       // Ignore background primary-environment discovery retries (`/.well-known/t3/environment`) on the shared worker.

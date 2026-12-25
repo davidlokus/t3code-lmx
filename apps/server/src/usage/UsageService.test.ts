@@ -801,6 +801,68 @@ describe("UsageService", () => {
   );
 
   it.effect(
+    "attributes requests Claude forks share to the session of the file that counts them",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse("2026-08-02T12:00:00Z"));
+        const { home, settings, transcript } = yield* setup;
+        const cwd = NodePath.join(home, "repo");
+        const write = (name: string, sessionId: string, ids: ReadonlyArray<number>) =>
+          Effect.promise(() =>
+            NodeFSP.writeFile(
+              NodePath.join(NodePath.dirname(transcript), name),
+              [
+                ...ids.map((id) =>
+                  encodeUnknownJsonString({
+                    type: "assistant",
+                    timestamp: "2026-08-01T10:00:00Z",
+                    requestId: `req_${id}`,
+                    sessionId,
+                    cwd,
+                    message: {
+                      id: `msg_${id}`,
+                      model: "claude-fable-5",
+                      usage: { output_tokens: id },
+                    },
+                  }),
+                ),
+                encodeUnknownJsonString({
+                  type: "ai-title",
+                  sessionId,
+                  aiTitle: `Title: ${sessionId}`,
+                }),
+              ].join("\n") + "\n",
+            ),
+          );
+        const sessions = (summary: UsageSummary) =>
+          summary.topSessions
+            ?.map((session) => [
+              session.sessionId,
+              session.title,
+              session.cwd,
+              session.totals.outputTokens,
+            ])
+            .toSorted();
+
+        yield* Effect.gen(function* () {
+          const service = yield* UsageService.make;
+          // Read first, so the rows both files share are the original's.
+          yield* write("z-original.jsonl", "original", [1, 2]);
+          assert.deepStrictEqual(sessions(yield* service.readSummary(WINDOW)), [
+            ["original", "Title: original", cwd, 3],
+          ]);
+          // Listed first, so its copies are the ones that count.
+          yield* write("a-fork.jsonl", "fork", [1, 2, 4]);
+          const expected = [["fork", "Title: fork", cwd, 7]];
+          assert.deepStrictEqual(sessions(yield* service.readSummary(WINDOW)), expected);
+          yield* service.awaitPersisted;
+          const restarted = yield* UsageService.make;
+          assert.deepStrictEqual(sessions(yield* restarted.readSummary(WINDOW)), expected);
+        }).pipe(Effect.provide(layerService({ home, settings, prefix: "fork-attribution" })));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "isolates sample receipts when another Codex instance is unasked, denied or disabled",
     () =>
       Effect.gen(function* () {
@@ -2835,6 +2897,45 @@ describe("UsageService", () => {
       }),
   );
 
+  it.effect(
+    "keeps Claude fork sessions distinct when the original is replaced and the cache restarts",
+    () =>
+      Effect.gen(function* () {
+        const { transcript, settings, home } = yield* setup;
+        const fork = NodePath.join(NodePath.dirname(transcript), "fork.jsonl");
+        const line = (id: number, session: string) => claudeLine(id, id, "claude-fable-5", session);
+        yield* Effect.promise(() =>
+          NodeFSP.writeFile(transcript, line(1, "original") + line(2, "original")),
+        );
+        yield* Effect.gen(function* () {
+          const service = yield* UsageService.make;
+          yield* service.readSummary(WINDOW);
+          yield* Effect.promise(() =>
+            NodeFSP.writeFile(fork, line(1, "fork") + line(2, "fork") + line(3, "fork")),
+          );
+          assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 6);
+          yield* service.awaitPersisted;
+          yield* Effect.promise(() => NodeFSP.writeFile(transcript, line(4, "replacement")));
+          const summary = yield* service.readSummary(WINDOW);
+          assert.strictEqual(totalOutputTokens(summary), 10);
+          assert.strictEqual(summary.buckets[0]?.sessions, 2);
+          assert.strictEqual(
+            summary.sources.find((s) => s.fingerprint.provider === "claude")?.distinctSessions,
+            2,
+          );
+          assert.closeTo(summary.buckets[0]?.costUsd ?? 0, 40 * 1e-5 + 10 * 5e-5, 1e-12);
+          assert.strictEqual((yield* service.readSummary(HOURLY)).buckets[0]?.sessions, 2);
+          yield* service.awaitPersisted;
+          const restored = yield* UsageService.make;
+          assert.deepStrictEqual((yield* restored.readSummary(WINDOW)).buckets, summary.buckets);
+        }).pipe(
+          Effect.provide(
+            layerService({ prefix: "usage-fork", home, settings, ratesDocument: COPY_RATES }),
+          ),
+        );
+      }),
+  );
+
   it.effect.each([4, 14])(
     "upgrades a v%s cache: reparses live Codex usage, keeps deleted rollouts, removes the old file",
     (version) =>
@@ -2929,7 +3030,7 @@ describe("UsageService", () => {
             60 + 20 * (version === 4 ? 1 : 2),
           );
           yield* upgraded.awaitPersisted;
-          assert.strictEqual(SCAN_CACHE_FILE_NAME, "usage-scan-cache-v23.json");
+          assert.strictEqual(SCAN_CACHE_FILE_NAME, "usage-scan-cache-v24.json");
           assert.deepStrictEqual(
             (yield* Effect.promise(() => NodeFSP.readdir(stateDir)))
               .filter((name) => name.startsWith("usage-scan-cache"))
@@ -3432,7 +3533,7 @@ describe("UsageService", () => {
   );
 
   it.effect.each(["readable", "malformed", "unreadable"] as const)(
-    "merges deleted history from v21 and v20 caches and their %s changes files",
+    "merges deleted history from v23, v22, v21 and v20 caches and their %s changes files",
     (changesFile) =>
       Effect.gen(function* () {
         const { transcript, settings, home } = yield* setup;
@@ -3449,7 +3550,7 @@ describe("UsageService", () => {
           const cachePath = NodePath.join(stateDir, SCAN_CACHE_FILE_NAME);
           const cacheFiles = Effect.promise(async () =>
             (await NodeFSP.readdir(stateDir))
-              .filter((name) => /^usage-scan-cache-v2[012]\./.test(name))
+              .filter((name) => /^usage-scan-cache-v2[0-3]\./.test(name))
               .toSorted(),
           );
           const service = yield* UsageService.make;
@@ -3470,13 +3571,12 @@ describe("UsageService", () => {
               const document = decodeUnknownJsonString(
                 await NodeFSP.readFile(`${cachePath}${suffix}`, "utf8"),
               ) as { files: Record<string, unknown> };
-              for (const version of [22, 21, 20]) {
+              for (const version of [23, 22, 21, 20]) {
                 const files = Object.fromEntries(
                   Object.entries(document.files).filter(([path]) => {
                     const name = NodePath.basename(path);
-                    const owner =
-                      name === "session-0.jsonl" ? 22 : name === "session-1.jsonl" ? 21 : 20;
-                    return owner === version;
+                    const index = Number(/^session-(\d+)\./.exec(name)?.[1]);
+                    return version === (index < 3 ? 23 - index : 20);
                   }),
                 );
                 const text = encodeUnknownJsonString({
@@ -3513,6 +3613,8 @@ describe("UsageService", () => {
               "usage-scan-cache-v21.json.changes",
               "usage-scan-cache-v22.json",
               "usage-scan-cache-v22.json.changes",
+              "usage-scan-cache-v23.json",
+              "usage-scan-cache-v23.json.changes",
             ]);
             yield* Effect.promise(async () => {
               for (const [path, text] of patches) {
