@@ -377,6 +377,7 @@ export function preAggregateFileRecords(
   records: readonly UsageRecord[],
   options: PreAggregateOptions,
   toDay: (timestampMs: number) => string | null = makeDayFormatter(options.timeZone),
+  fileSessionId?: string,
 ): PreAggregatedFileRollup {
   const buckets = new Map<
     string,
@@ -454,9 +455,10 @@ export function preAggregateFileRecords(
       previous = entry;
     }
     const priced = accumulateRecord(entry.bucket, record, options.rates, options.priceOverrides);
-    if (record.sessionId.length > 0) entry.bucket.sessions.add(record.sessionId);
+    const sessionId = fileSessionId ?? record.sessionId;
+    if (sessionId.length > 0) entry.bucket.sessions.add(sessionId);
     const cwdKey = record.cwd === undefined ? "" : `\u0001${record.cwd}`;
-    const attributionKey = `${day}\u0000${record.provider}\u0000${record.model}\u0000${record.sessionId}\u0000${cwdKey}`;
+    const attributionKey = `${day}\u0000${record.provider}\u0000${record.model}\u0000${sessionId}\u0000${cwdKey}`;
     let attribution = attributions.get(attributionKey);
     if (attribution === undefined) {
       attribution = {
@@ -464,7 +466,7 @@ export function preAggregateFileRecords(
         day: day as UsageDay,
         provider: record.provider,
         model: record.model,
-        sessionId: record.sessionId,
+        sessionId,
         ...(record.cwd === undefined ? {} : { cwd: record.cwd }),
         totalTokens: 0,
         cacheSavingsUsd: 0,
@@ -692,12 +694,20 @@ export class UsageAggregator {
     }
   }
 
-  add(input: UsageRecord, sourcePath?: string, nativeTitle?: string): boolean {
+  add(
+    input: UsageRecord,
+    sourcePath?: string,
+    sessionId = input.sessionId,
+    nativeTitle?: string,
+  ): boolean {
     if (this.#options.providers !== undefined && !this.#options.providers.has(input.provider)) {
       return false;
     }
     if (!keepsUsageRecord(this.#options.modelFilter, input)) return false;
-    const record = this.#mapModel(input);
+    const mapped = this.#mapModel(input);
+    // fork: Claude forks can share one record object. Projects and sessions are attributed by the
+    // file's own session, not the one the shared record was first read from.
+    const record = mapped.sessionId === sessionId ? mapped : { ...mapped, sessionId };
     if (record.dedupeKey !== null) {
       const held = this.#seen.get(record.dedupeKey);
       if (held !== undefined) {
@@ -732,7 +742,7 @@ export class UsageAggregator {
     if (record.dedupeKey === null)
       this.#accumulate(bucket, record, source, attribution, nativeTitle);
     else this.#seen.set(record.dedupeKey, { record, bucket, source, attribution, nativeTitle });
-    if (record.sessionId.length > 0) bucket.sessions.add(record.sessionId);
+    if (sessionId.length > 0) bucket.sessions.add(sessionId);
     return true;
   }
 

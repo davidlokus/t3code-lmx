@@ -34,8 +34,8 @@ export const McodeSettings = makeProviderSettingsSchema(
     ),
     binaryPath: makeBinaryPathSetting("mcode").pipe(
       Schema.annotateKey({
-        title: "Binary path",
-        description: "Path to the MiniMax Code CLI binary.",
+        title: "Command",
+        description: "Program to run, as a name or a full path.",
         providerSettingsForm: { placeholder: "mcode", clearWhenEmpty: "omit" },
       }),
     ),
@@ -68,6 +68,7 @@ export const McodeSettings = makeProviderSettingsSchema(
           "When MCODE_PROVIDER_API_KEY is set on this instance, signs in via MiniMax Code's ACP authenticate method and saves the key into this profile.",
         providerSettingsForm: {
           control: "select",
+          signIn: true,
           clearWhenEmpty: "omit",
           options: MCODE_API_KEY_REGIONS.map((value) => ({
             value,

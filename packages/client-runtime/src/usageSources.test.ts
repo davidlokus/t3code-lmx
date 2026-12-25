@@ -1,11 +1,11 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ProvidersEnvironment } from "./providersMatrix.ts";
-
 import {
   OLLAMA_DEFAULT_SOURCE_URL,
   OMP_DEFAULT_SOURCE_URL,
@@ -14,7 +14,10 @@ import {
   defaultUsageLimitSourceUrl,
   displayUsageLimitSourceTarget,
   removeUsageSource,
+  saveUsageSource,
+  usageSourceForm,
   usageSourceId,
+  usageSourceView,
 } from "./usageSources.ts";
 
 describe("adding usage limit sources", () => {
@@ -218,5 +221,91 @@ describe("adding usage limit sources", () => {
         Object.defineProperty(globalThis, "crypto", descriptor);
       }
     }
+  });
+});
+
+describe("editing a usage limit source", () => {
+  const url = "https://hub.test";
+  const environment = (id: string, managementKey: string, enabled: boolean) =>
+    ({
+      environmentId: EnvironmentId.make(id),
+      label: id,
+      machine: "laptop",
+      online: true,
+      canManage: true,
+      canWriteSettings: true,
+      providers: [],
+      config: {
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          usageLimitSources: { [`${id}-hub`]: { kind: "http", url, managementKey, enabled } },
+        },
+      },
+    }) as unknown as ProvidersEnvironment;
+  const environments = [environment("a", "marker-a", false), environment("b", "marker-b", true)];
+  const [row] = buildUsageSourceRows(environments);
+
+  it.each([
+    { patch: { label: "Work" }, keys: ["marker-a", "marker-b"], asksAgain: false },
+    { patch: { url: "https://other.test" }, keys: ["", ""], asksAgain: true },
+  ])("keeps each environment's own key and switch: $patch", async ({ patch, keys, asksAgain }) => {
+    const form = { ...usageSourceForm(environments, row!), ...patch };
+    const view = usageSourceView(form, environments);
+    expect(view.keyNote !== null).toBe(asksAgain);
+    const written: unknown[] = [];
+    await saveUsageSource(
+      view.targets.chosen,
+      form,
+      view.source!,
+      (id) =>
+        environments.find(({ environmentId }) => environmentId === id)?.config?.settings
+          .usageLimitSources,
+      async (_, { usageLimitSources }) => {
+        written.push(usageLimitSources);
+        return AsyncResult.success(null);
+      },
+    );
+    const saved = { kind: "http", url, ...patch };
+    expect(written).toEqual([
+      { "a-hub": { ...saved, managementKey: keys[0], enabled: false } },
+      { "b-hub": { ...saved, managementKey: keys[1], enabled: true } },
+    ]);
+  });
+
+  // fork: these have no web address to check, and a row shows their target instead of the saved URL.
+  it.each([
+    { kind: "omp", url: OMP_DEFAULT_SOURCE_URL, managementKey: "" },
+    { kind: "kimi", url: defaultUsageLimitSourceUrl("kimi", "global"), managementKey: "marker" },
+    { kind: "openrouter", url: defaultUsageLimitSourceUrl("openrouter"), managementKey: "marker" },
+  ] as const)("renames a $kind source without changing what it reads", async (held) => {
+    const source = { ...held, ...(held.kind === "kimi" ? { region: "global" as const } : {}) };
+    const base = environment("a", "", true);
+    const other = { ...source, label: "Other account" };
+    const usageLimitSources = {
+      [UsageLimitSourceId.make("first")]: { ...source, enabled: true },
+      ...(held.kind === "omp"
+        ? {}
+        : { [UsageLimitSourceId.make("second")]: { ...other, enabled: true } }),
+    };
+    const only = {
+      ...base,
+      config: { ...base.config, settings: { ...DEFAULT_SERVER_SETTINGS, usageLimitSources } },
+    } as unknown as ProvidersEnvironment;
+    const edited = buildUsageSourceRows([only]).find(({ cells }) => cells[0]!.id === "first")!;
+    const form = { ...usageSourceForm([only], edited), label: "Work" };
+    const view = usageSourceView(form, [only]);
+    expect([...view.problems]).toEqual([]);
+    const written: unknown[] = [];
+    await saveUsageSource(
+      view.targets.chosen,
+      form,
+      view.source!,
+      () => usageLimitSources,
+      async (_, patch) => {
+        written.push(patch.usageLimitSources);
+        return AsyncResult.success(null);
+      },
+    );
+    expect(written).toEqual([{ first: { ...source, label: "Work", enabled: true } }]);
   });
 });

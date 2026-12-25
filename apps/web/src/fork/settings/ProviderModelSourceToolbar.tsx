@@ -54,10 +54,7 @@ export function ProviderModelSourceToolbar({
   const allSourcesLabel = gt`All sources (${{ count: sources.length }})`;
 
   return (
-    <div
-      data-testid="provider-model-source-toolbar"
-      className="mt-2 flex flex-wrap items-center gap-2"
-    >
+    <div data-testid="provider-model-source-toolbar" className="flex flex-wrap items-center gap-2">
       <ToggleGroup
         aria-label={gt`Model status`}
         variant="segmented"

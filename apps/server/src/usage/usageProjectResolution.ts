@@ -166,7 +166,10 @@ export const makeUsageProjectResolver = Effect.gen(function* () {
 
   return Effect.fn("UsageService.prepareProjectResolution")(function* (
     metadata: UsageMetadataSnapshot,
-    filesByDir: readonly (readonly { readonly records: readonly UsageRecord[] }[])[],
+    filesByDir: readonly (readonly {
+      readonly records: readonly UsageRecord[];
+      readonly cached?: { readonly sessionId?: string };
+    }[])[],
   ) {
     const normalizedPaths = new Map<string, string | undefined>();
     const normalize = (raw: string | null | undefined) => {
@@ -223,7 +226,7 @@ export const makeUsageProjectResolver = Effect.gen(function* () {
     const symlinkStatusCache = new Map<string, boolean>();
     const rootsToRead = new Set<string>();
     for (const files of filesByDir) {
-      for (const { records } of files) {
+      for (const { records, cached } of files) {
         for (const record of records) {
           const cwd = normalize(record.cwd);
           if (cwd === undefined || rootsToRead.has(cwd)) continue;
@@ -233,7 +236,11 @@ export const makeUsageProjectResolver = Effect.gen(function* () {
           ) {
             continue;
           }
-          const thread = findThread(record);
+          const thread = findThread({
+            provider: record.provider,
+            // Claude forks can share records; the file's own session decides its thread.
+            sessionId: cached?.sessionId ?? record.sessionId,
+          });
           if (thread === undefined || !projectsById.has(thread.projectId)) rootsToRead.add(cwd);
         }
       }

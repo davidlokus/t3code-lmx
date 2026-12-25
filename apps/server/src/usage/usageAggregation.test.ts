@@ -98,7 +98,12 @@ describe("UsageAggregator", () => {
     const copy = record({ dedupeKey: "copied" });
     expect(aggregator.add(copy, "/claude")).toBe(false);
     expect(aggregator.add({ ...copy, cwd: worktree }, "/claude")).toBe(false);
-    aggregator.add(record({ cwd: worktree, reportedCostUsd: 2 }), "/claude", "Native title");
+    aggregator.add(
+      record({ cwd: worktree, reportedCostUsd: 2 }),
+      "/claude",
+      undefined,
+      "Native title",
+    );
     aggregator.add(record({ cwd: worktree }), "/claude");
 
     const { buckets, projects, topSessions } = aggregator.finish();
@@ -434,7 +439,7 @@ describe("UsageAggregator", () => {
       modelFilter,
       resolveProject,
     });
-    for (const row of rows) direct.add(row, "/claude", titles.get(row.sessionId));
+    for (const row of rows) direct.add(row, "/claude", undefined, titles.get(row.sessionId));
 
     const rollup = preAggregateFileRecords(rows, {
       timeZone: "UTC",

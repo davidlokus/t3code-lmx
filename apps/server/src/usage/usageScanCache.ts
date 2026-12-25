@@ -11,9 +11,9 @@ import { CLAUDE_SYNTHETIC_MODEL } from "../provider/Drivers/claudeUsage.ts";
 import { mergeUsageCopies } from "./usageAggregation.ts";
 import { GUARD_LENGTH, type TranscriptParsePosition } from "./usageTranscriptReader.ts";
 
-// fork: bump to v23. Upstream v22 (faux Pi rows and path ranges, no cwd) reuses the number fork v22
+// fork: bump to v24. Upstream v22 and v23 (shared Claude rows, no cwd) reuse numbers the fork
 // (cwd, session titles) already saved under, so neither may be read as the other.
-const USAGE_SCAN_CACHE_VERSION = 23 as const;
+const USAGE_SCAN_CACHE_VERSION = 24 as const;
 const SPEED_COMPATIBLE_SINCE_VERSION = 4;
 
 /**
@@ -21,9 +21,10 @@ const SPEED_COMPATIBLE_SINCE_VERSION = 4;
  * replace it, dropping saved usage for deleted transcripts. Separate files keep
  * the newer one; older files are removed once it is saved.
  */
-export const SCAN_CACHE_FILE_NAME = "usage-scan-cache-v23.json";
+export const SCAN_CACHE_FILE_NAME = "usage-scan-cache-v24.json";
 /** Older versions that saved a `.changes` file next to their snapshot. */
 export const LEGACY_SCAN_CACHE_FILE_NAMES_WITH_CHANGES = [
+  "usage-scan-cache-v23.json",
   "usage-scan-cache-v22.json",
   "usage-scan-cache-v21.json",
   "usage-scan-cache-v20.json",
@@ -54,6 +55,8 @@ export interface CachedFile {
   readonly size: number;
   readonly mtimeMs: number;
   readonly provider: UsageProviderKind;
+  /** The owning session when Claude forks share the same immutable request records. */
+  readonly sessionId?: string;
   readonly records: readonly UsageRecord[];
   /** Unterminated tail records stay separate because incremental parsing rereads them. */
   readonly tailRecords: readonly UsageRecord[];
@@ -64,6 +67,63 @@ export interface CachedFile {
 }
 
 export type ScanCache = Map<string, CachedFile>;
+
+function singleSession(records: readonly UsageRecord[], tail: readonly UsageRecord[]) {
+  const id = records[0]?.sessionId;
+  return records.every((r) => r.sessionId === id) && tail.every((r) => r.sessionId === id)
+    ? id
+    : undefined;
+}
+
+// Claude rewrites the session id when it forks a transcript. A matching request
+// key alone is insufficient: streaming copies can still have different usage.
+export function shareClaudeRecords(
+  records: readonly UsageRecord[],
+  tail: readonly UsageRecord[],
+  pool: Pick<Map<string, UsageRecord>, "get" | "set">,
+  owner?: string,
+): Pick<CachedFile, "records" | "sessionId"> {
+  const sessionId = owner ?? singleSession(records, tail);
+  if (sessionId === undefined) return { records };
+  let shared = owner !== undefined;
+  const pooled = records.map((record) => {
+    const key = record.dedupeKey;
+    if (key === null) return record;
+    const saved = pool.get(key);
+    if (saved === record) return record;
+    if (
+      saved !== undefined &&
+      saved.timestampMs === record.timestampMs &&
+      saved.model === record.model &&
+      // fork: usage is attributed by cwd, so a copy made in another checkout keeps its own record.
+      saved.cwd === record.cwd &&
+      saved.speed === record.speed &&
+      saved.rateModel === record.rateModel &&
+      saved.modelCalls === record.modelCalls &&
+      saved.unresolvedServiceTierTurnId === record.unresolvedServiceTierTurnId &&
+      saved.cacheCreation1hTokens === record.cacheCreation1hTokens &&
+      saved.reportedCostUsd === record.reportedCostUsd &&
+      saved.totals.uncachedInputTokens === record.totals.uncachedInputTokens &&
+      saved.totals.cachedInputTokens === record.totals.cachedInputTokens &&
+      saved.totals.cacheCreationTokens === record.totals.cacheCreationTokens &&
+      saved.totals.outputTokens === record.totals.outputTokens &&
+      saved.totals.reasoningTokens === record.totals.reasoningTokens
+    ) {
+      shared = true;
+      return saved;
+    }
+    pool.set(key, record);
+    return record;
+  });
+  return shared ? { records: pooled, sessionId } : { records };
+}
+
+export function ownRecords(file: CachedFile): readonly UsageRecord[] {
+  const sessionId = file.sessionId;
+  return sessionId === undefined ? file.records : file.records.map((r) => ({ ...r, sessionId }));
+}
+
+type CopyRange = [path: string, start: number, count: number];
 
 type SerializedRecord = readonly [
   timestampMs: number,
@@ -88,7 +148,8 @@ interface SerializedFile {
   readonly s: number;
   readonly m: number;
   readonly p: UsageProviderKind;
-  readonly r: readonly SerializedRecord[];
+  readonly r: readonly (SerializedRecord | CopyRange)[];
+  readonly session?: number;
   readonly t: readonly SerializedRecord[];
   readonly mr: number;
   readonly mt?: readonly number[];
@@ -139,11 +200,16 @@ function intern(table: string[], index: Map<string, number>, value: string): num
   return next;
 }
 
-function serializeFile(entry: CachedFile, tables: InternTables): SerializedFile {
+function serializeFile(
+  entry: CachedFile,
+  tables: InternTables,
+  path: string,
+  locations: Map<UsageRecord, CopyRange> | undefined,
+): SerializedFile {
   const serializeRecord = (record: UsageRecord): SerializedRecord => [
     record.timestampMs,
     intern(tables.models, tables.modelIndex, record.model),
-    intern(tables.sessions, tables.sessionIndex, record.sessionId),
+    intern(tables.sessions, tables.sessionIndex, entry.sessionId ?? record.sessionId),
     record.totals.uncachedInputTokens,
     record.totals.cachedInputTokens,
     record.totals.cacheCreationTokens,
@@ -174,11 +240,40 @@ function serializeFile(entry: CachedFile, tables: InternTables): SerializedFile 
             ? ([record.unresolvedServiceTierTurnId] as const)
             : ([] as const)),
   ];
+  // Only reference earlier files in this document. A .changes file must stand alone.
+  const rows: (SerializedRecord | CopyRange)[] = [];
+  // The original can follow its fork in walk order. Only a single-session
+  // file can use one session id for all its references.
+  const owner =
+    locations && entry.provider === "claude"
+      ? (entry.sessionId ?? singleSession(entry.records, entry.tailRecords))
+      : undefined;
+  let range: CopyRange | undefined;
+  let session: number | undefined;
+  for (const [index, record] of entry.records.entries()) {
+    if (locations && owner !== undefined && record.dedupeKey !== null) {
+      const location = locations.get(record);
+      if (location !== undefined && location[0] !== path) {
+        session ??= intern(tables.sessions, tables.sessionIndex, owner);
+        if (range && range[0] === location[0] && range[1] + range[2] === location[1]) {
+          range[2]++;
+        } else {
+          range = [...location];
+          rows.push(range);
+        }
+        continue;
+      }
+      locations.set(record, [path, index, 1]);
+    }
+    range = undefined;
+    rows.push(serializeRecord(record));
+  }
   return {
     s: entry.size,
     m: entry.mtimeMs,
     p: entry.provider,
-    r: entry.records.map(serializeRecord),
+    r: rows,
+    ...(session === undefined ? {} : { session }),
     t: entry.tailRecords.map(serializeRecord),
     mr: entry.malformedRecords.length,
     ...(entry.malformedRecords.length === 0 ? {} : { mt: entry.malformedRecords }),
@@ -198,9 +293,12 @@ export function makeScanCacheWriter(): (
 ) => Iterable<string> {
   const tables = makeInternTables();
   function* encode(entries: readonly (readonly [string, CachedFile])[], extra: object) {
+    const locations = entries.some(([, entry]) => entry.sessionId !== undefined)
+      ? new Map<UsageRecord, CopyRange>()
+      : undefined;
     yield '{"files":{';
     for (const [index, [path, entry]] of entries.entries()) {
-      yield `${index === 0 ? "" : ","}${JSON.stringify(path)}:${JSON.stringify(serializeFile(entry, tables))}`;
+      yield `${index === 0 ? "" : ","}${JSON.stringify(path)}:${JSON.stringify(serializeFile(entry, tables, path, locations))}`;
     }
     // Encoded after the files, which may have added to the intern tables.
     const tail = JSON.stringify({
@@ -291,6 +389,7 @@ function isRecordArray(value: unknown): value is readonly unknown[] {
 export function decodeScanCache(
   document: unknown,
   formats: ReadonlyMap<UsageProviderKind, TranscriptUsageFormat<unknown>>,
+  pool = new Map<string, UsageRecord>(),
 ): ScanCache {
   const cache: ScanCache = new Map();
   const isValidState = makeStateValidators(formats);
@@ -326,6 +425,7 @@ export function decodeScanCache(
   const decodeRecords = (
     rows: readonly unknown[],
     provider: UsageProviderKind,
+    sessionId?: string,
   ): UsageRecord[] | null => {
     const records: UsageRecord[] = [];
     const isClaude = provider === "claude";
@@ -334,7 +434,25 @@ export function decodeScanCache(
     const supportsUnresolvedTier = version >= 7;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      if (!Array.isArray(row) || row.length < 11) return null;
+      if (!Array.isArray(row)) return null;
+      if (sessionId !== undefined && row.length === 3) {
+        // Rejecting a source also invalidates forks that reference it. Only a live
+        // transcript can restore usage unique to a rejected fork.
+        const [path, start, count] = row;
+        const source = cache.get(path);
+        if (
+          source?.provider !== "claude" ||
+          !Number.isSafeInteger(start) ||
+          start < 0 ||
+          !Number.isSafeInteger(count) ||
+          count < 1 ||
+          start + count > source.records.length
+        )
+          return null;
+        for (let j = start; j < start + count; j++) records.push(source.records[j]!);
+        continue;
+      }
+      if (row.length < 11) return null;
       const timestampMs = row[0];
       const modelIndex = row[1];
       const sessionIndex = row[2];
@@ -486,12 +604,12 @@ export function decodeScanCache(
       continue;
     }
     // Keep deleted-rollout history, but re-parse incompatible reducer or cwd state:
-    // v14-v15 Codex, v17-v18 Grok, v18-v22 fork/upstream cwd splits (only fork caches have `cwds`),
-    // v21 `grokTurnFallback`, v23 unified,
+    // v14-v15 Codex, v17-v18 Grok, v18-v23 fork/upstream cwd splits (only fork caches have `cwds`),
+    // v21 `grokTurnFallback`, v24 unified,
     // `piCacheWrite1h` Pi one-hour cache writes.
     const legacy =
-      (entry.p === "claude" && (version < 20 || (version <= 22 && cwds === undefined))) ||
-      ((version < 18 || (version <= 22 && cwds === undefined)) &&
+      (entry.p === "claude" && (version < 20 || (version <= 23 && cwds === undefined))) ||
+      ((version < 18 || (version <= 23 && cwds === undefined)) &&
         (entry.p === "codex" || entry.p === "omp" || entry.p === "pi")) ||
       (entry.p === "grok" && (version < 21 || isLegacyForkV18 || root.grokTurnFallback !== true)) ||
       (entry.p === "pi" && root.piCacheWrite1h !== true) ||
@@ -504,7 +622,13 @@ export function decodeScanCache(
     const resumable = !legacy && !undated;
 
     const provider = entry.p;
-    const records = decodeRecords(entry.r, provider);
+    const sessionId = typeof entry.session === "number" ? sessions[entry.session] : undefined;
+    if (
+      entry.session !== undefined &&
+      (provider !== "claude" || version < 23 || sessionId === undefined)
+    )
+      continue;
+    const records = decodeRecords(entry.r, provider, sessionId);
     const tailRecords = decodeRecords(entry.t, provider);
     if (records === null || tailRecords === null) continue;
     const sessionTitles =
@@ -521,7 +645,9 @@ export function decodeScanCache(
       size: legacy || undated ? -1 : entry.s,
       mtimeMs: entry.m,
       provider,
-      records,
+      ...(provider === "claude"
+        ? shareClaudeRecords(records, tailRecords, pool, sessionId)
+        : { records }),
       tailRecords,
       malformedRecords: malformedRecords ?? [],
       ...(sessionTitles?.size ? { sessionTitles } : {}),

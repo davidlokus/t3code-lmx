@@ -8,6 +8,7 @@ import { sourceControlClients } from "./sourceControlClients.ts";
 import { mSource, type M, type Msg } from "gt-i18n";
 
 import { providerClients } from "./providerClients.ts";
+import { signInKeyText } from "./providerInstanceSettings.ts";
 import {
   deriveProviderSettingsFields,
   nextProviderConfigWithFieldValue,
@@ -178,6 +179,24 @@ describe("ProviderSettingsForm helpers", () => {
     expect(maxTime?.placeholder?.startsWith("t:")).toBe(true);
     expect(nextProviderConfigWithFieldValue({ maxTime: "30m" }, maxTime!, "")).toBeUndefined();
     expect(translated.length).toBeGreaterThan(20);
+  });
+
+  // An upstream sync can drop or reword a shared string that only the fork's providers still use.
+  it.each(["omp", "mcode"])("translates every field and sign-in text of %s", (driver) => {
+    const definition = providerClients.get(ProviderDriverKind.make(driver))!;
+    const untranslated = (text: string) => !text.startsWith("t:");
+    const resolve = ((message: string | Msg) => `t:${mSource(message)}`) as M;
+    const { signInKey } = definition;
+    const key = signInKey && signInKeyText(signInKey, resolve);
+    const texts = [
+      ...deriveProviderSettingsFields(definition, undefined, resolve).flatMap((field) => [
+        field.label,
+        field.description ?? [],
+        (field.options ?? []).map((option) => option.label),
+      ]),
+      key === undefined ? [] : [key.label, key.description ?? [], key.action, key.choice],
+    ].flat(2);
+    expect(texts.filter(untranslated)).toEqual([]);
   });
 });
 

@@ -13,7 +13,7 @@ It is a separate provider from [Pi](./providers-pi.md).
    add your model provider's API key to omp's **Environment variables** in T3 Lab.
 3. Refresh **omp** to load its available models (signing in through T3 Lab refreshes automatically).
 
-If the server cannot find `omp` on its `PATH`, set **Binary path** to the executable. For a separate
+If the server cannot find `omp` on its `PATH`, set **Command** to the executable. For a separate
 account or configuration, add another omp instance and set **Profile** (which maps to
 `~/.omp/profiles/<name>/agent` and takes precedence over **Agent directory**) or set **Agent
 directory** (passed as `PI_CODING_AGENT_DIR` only to that omp instance, never shared with Pi). Add
@@ -89,7 +89,7 @@ cannot tell what an omp approval would grant, it denies the request.
 - When provider update checks are enabled, T3 Lab checks newer releases with `omp update --check`.
   One-click in-app updates via `omp update` are offered only for writable standalone installations;
   package-managed or read-only installs (such as Nix, Homebrew, MacPorts, or mise) stay manual-only.
-- If the provider is unavailable, check **Binary path** and run `omp --version` on the server.
+- If the provider is unavailable, check **Command** and run `omp --version` on the server.
   Update omp with `omp update` (or the package manager that installed it), then refresh the provider.
 - If models are missing, open `omp` directly to verify sign-in and model configuration, or trigger
   **Refresh models**.

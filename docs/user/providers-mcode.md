@@ -11,7 +11,7 @@ Run the MiniMax Code CLI (`mcode`) natively in T3 Lab (Extend) over ACP with pro
 
 ## Profiles and launch options
 
-- **Binary path**: Defaults to `mcode`. When left at the default, T3 resolves `mcode` from `PATH` and falls back to `~/.minimax-code/bin/mcode` on macOS and Linux.
+- **Command**: Defaults to `mcode`. When left at the default, T3 resolves `mcode` from `PATH` and falls back to `~/.minimax-code/bin/mcode` on macOS and Linux.
 - **Profile**: Maps to `mcode acp --profile <name>` and isolates data under `~/.minimax-<name>`. Leave empty or set `default` to use `~/.minimax`.
 - **Programmatic tool calling**: Choose **Follow config**, **Enabled (`--ptc`)**, or **Disabled (`--no-ptc`)** per instance.
 - **API key region**: Leave **Disabled (CLI login)** when using `mcode login`. Select **Mainland China** or **Global** together with `MCODE_PROVIDER_API_KEY` to authenticate and save the key into this instance's profile on first Refresh or thread start.
