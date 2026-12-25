@@ -1,11 +1,11 @@
 import { T, Var, useGT, useMessages } from "gt-react";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
-  EnvironmentId,
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2TurnItem,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import {
   fileReadExcerpt,
   fileSearchFailureText,
@@ -41,7 +41,11 @@ import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { FileReadResult } from "./FileReadResult";
 import { FileSearchResults } from "./FileSearchResults";
-import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
+import {
+  CommandOutputNotice,
+  CommandOutputPanel,
+  useCommandOutputStreaming,
+} from "./CommandOutputPanel";
 import { resolveExternalWebLinkHref } from "./externalLinkContextMenu";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { ShellCommandBlock } from "./ShellCommandBlock";
@@ -164,7 +168,6 @@ function useFetchedTurnItem(
   source: TurnItemSource | undefined,
   skip = false,
 ) {
-  const gt = useGT();
   const wireItem = projectedItem.item;
   const fetches = !skip && turnItemNeedsDetailFetch(wireItem);
   const detail = useTurnItemDetail(
@@ -187,12 +190,8 @@ function useFetchedTurnItem(
       images: turnItemOutputImages(item),
       environmentId,
       pending: item === wireItem && detail.isPending,
-      error:
-        item !== wireItem
-          ? null
-          : detail.data?.item === null
-            ? gt`Output is no longer available.`
-            : detail.error,
+      unavailable: item === wireItem && detail.data?.item === null,
+      error: item === wireItem ? detail.error : null,
       empty: fetches && item !== wireItem,
     },
   };
@@ -203,6 +202,7 @@ interface ToolOutputState {
   readonly images: ReturnType<typeof turnItemOutputImages>;
   readonly environmentId: EnvironmentId;
   readonly pending: boolean;
+  readonly unavailable: boolean;
   readonly error: string | null;
   readonly empty: boolean;
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
@@ -255,12 +255,15 @@ export function TurnItemDetailStatus(props: {
 }
 
 function ToolOutput(props: ToolOutputState) {
+  const gt = useGT();
   return props.output ? (
     <StructuredValue value={props.output} highlightJson />
   ) : props.pending ? (
     <div className="text-muted-foreground italic">
       <T>Loading output…</T>
     </div>
+  ) : props.unavailable ? (
+    <div className="text-muted-foreground italic">{gt`Output is no longer available.`}</div>
   ) : props.error ? (
     <div className="text-destructive">
       <T>
@@ -377,6 +380,8 @@ function ToolCallBody(
     readonly tool?: Extract<OrchestrationV2TurnItem, { type: "dynamic_tool" }>;
     readonly exitCode?: number | undefined;
     readonly failed?: boolean;
+    /** Set when the provider cut the output: where the whole log is, or null when it kept none. */
+    readonly savedOutputPath?: string | null | undefined;
     /** Replaces fetched output and owns its own scroller. */
     readonly outputSlot?: ReactNode;
   },
@@ -388,8 +393,10 @@ function ToolCallBody(
     props.outputSlot !== undefined ||
     Boolean(props.output) ||
     props.pending ||
+    props.unavailable ||
     props.error !== null ||
     props.empty ||
+    props.savedOutputPath !== undefined ||
     props.images.length > 0 ||
     (props.exitCode !== undefined && props.exitCode !== 0);
   return (
@@ -451,7 +458,14 @@ function ToolCallBody(
           className="space-y-1.5"
         >
           <ToolOutputImages {...props} />
-          {props.outputSlot ?? <ToolOutput {...props} />}
+          {props.outputSlot ?? (
+            <>
+              <ToolOutput {...props} />
+              {props.savedOutputPath !== undefined ? (
+                <CommandOutputNotice path={props.savedOutputPath} />
+              ) : null}
+            </>
+          )}
         </ToolDetailSection>
       ) : null}
     </ToolDetailCard>
@@ -536,12 +550,14 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       resizable="full"
     />
   ) : undefined;
+  const showsOutputStatus =
+    outputState.pending || outputState.unavailable || outputState.error !== null;
   return (
     <div
       className={cn("space-y-2 text-xs", item.type === "command_execution" && "pt-1")}
       data-v2-item-inspector={item.type}
     >
-      {item.type === "reasoning" && (item.text || outputState.pending || outputState.error) ? (
+      {item.type === "reasoning" && (item.text || showsOutputStatus) ? (
         <div className="space-y-1.5">
           {item.text ? (
             // fork: the neutral rail keeps the trace below the assistant reply.
@@ -557,9 +573,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
               />
             </ReasoningTraceRail>
           ) : null}
-          {outputState.pending || outputState.error ? (
-            <ToolOutput {...outputState} output={null} empty={false} />
-          ) : null}
+          {showsOutputStatus ? <ToolOutput {...outputState} output={null} empty={false} /> : null}
         </div>
       ) : null}
 
@@ -581,6 +595,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
               failed={item.status === "failed"}
               {...outputState}
               onImageExpand={props.onImageExpand}
+              savedOutputPath={item.savedOutputPath}
               outputSlot={commandOutputPanel}
             />
           }
@@ -592,6 +607,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
           failed={item.status === "failed"}
           {...outputState}
           onImageExpand={props.onImageExpand}
+          savedOutputPath={item.savedOutputPath}
           outputSlot={commandOutputPanel}
         />
       ) : null}

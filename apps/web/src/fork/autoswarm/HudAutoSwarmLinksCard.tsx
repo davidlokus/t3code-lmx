@@ -1,5 +1,6 @@
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
-import type { AutoswarmCallId, EnvironmentId } from "@t3tools/contracts";
+import type { AutoswarmCallId } from "@t3tools/contracts/autoswarm";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ArrowUpRightIcon } from "lucide-react";

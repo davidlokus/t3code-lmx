@@ -1,4 +1,4 @@
-import type { ServerProviderUsageBalance } from "@t3tools/contracts";
+import type { ServerProviderUsageBalance } from "@t3tools/contracts/providerUsageLimits";
 import type {
   NormalizedLimitAccount,
   NormalizedLimitWindow,

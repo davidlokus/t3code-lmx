@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   decodeScanCache,
   makeScanCacheWriter,
+  scanCacheBase,
   type CachedFile,
   type ScanCache,
 } from "./usageScanCache.ts";
@@ -61,7 +62,48 @@ function cacheWith(entries: readonly [string, number, readonly UsageRecord[]][])
 }
 
 describe("scan cache round trip", () => {
-  it("restores cached history unchanged except for Claude local placeholders", () => {
+  it("compacts when removals reach a quarter of the snapshot rows", () => {
+    const files = cacheWith([
+      ["/small", 100, []],
+      ["/large", 100, [record(), record()]],
+      ["/kept", 100, Array.from({ length: 11 }, () => record())],
+    ]);
+    const base = scanCacheBase("base", files);
+    files.delete("/small");
+    expect(base.changes(files)?.files.size).toBe(0);
+    const large = files.get("/large")!;
+    files.delete("/large");
+    files.set("/new", { ...large });
+    files.set("/large", large);
+    const delta = base.changes(files);
+    expect([...delta!.files.keys()]).toEqual(["/new"]);
+    expect(delta!.order).toEqual([
+      [2, 2],
+      [1, 1],
+    ]);
+    files.delete("/large");
+    expect(base.changes(files)).toBeUndefined();
+  });
+
+  it("restores the saved file order and rejects one that does not fit the base", () => {
+    const files = cacheWith([
+      ["/a", 100, [record(), record()]],
+      ["/b", 100, []],
+      ["/c", 100, [record(), record()]],
+    ]);
+    const base = scanCacheBase("base", files);
+    const added = cacheWith([["/new", 200, []]]);
+    const overlaid = new Map([...files, ...added]);
+    const current = new Map([...added, ["/c", files.get("/c")!], ["/a", files.get("/a")!]]);
+    const delta = base.changes(current)!;
+    const paths = [...delta.files.keys()];
+    expect([...base.restoreOrder(overlaid, { ...delta, paths })!]).toEqual([...current]);
+    expect(base.changes(overlaid)!.order).toBeUndefined();
+    expect(base.restoreOrder(overlaid, { paths, order: [[3, 2]] })).toBeUndefined();
+    expect(base.restoreOrder(overlaid, { paths, order: "damaged" })).toBeUndefined();
+  });
+
+  it("restores cached history unchanged except for synthetic rows", () => {
     const original = cacheWith([
       [
         "/a.jsonl",
@@ -160,8 +202,20 @@ describe("scan cache round trip", () => {
       sessionTitles: new Map([["session-a", "Renamed conversation"]]),
       position: position({ fileId: "2049:99" }),
     });
+    original.set("/pi.jsonl", {
+      ...original.get("/a.jsonl")!,
+      provider: "pi",
+      records: [record({ provider: "pi", model: "Tools/summaries" })],
+      tailRecords: [],
+      position: position({ state: { sessionId: "session-a" } }),
+    });
     const claude = original.get("/a.jsonl")!;
+    const pi = original.get("/pi.jsonl")!;
     const cached = new Map(original);
+    cached.set("/pi.jsonl", {
+      ...pi,
+      records: [...pi.records, record({ provider: "pi", model: "faux/faux-1" })],
+    });
     cached.set("/a.jsonl", {
       ...claude,
       records: [...claude.records, record({ model: "<synthetic>" })],
@@ -172,7 +226,7 @@ describe("scan cache round trip", () => {
     });
     const restored = decodeScanCache(parse(makeScanCacheWriter()(cached, {})), TEST_FORMAT_MAP);
 
-    expect(restored.size).toBe(4);
+    expect(restored.size).toBe(5);
     expect(restored).toEqual(original);
     const encoded = parse(makeScanCacheWriter()(original, {}));
     expect(encoded.cwds).toEqual(["/work/repo"]);
@@ -506,7 +560,7 @@ describe("scan cache round trip", () => {
     expect(restoredUpstream.get("/codex.jsonl")?.position.resumeOffset).toBe(0);
   });
 
-  it("migrates fork v20 caches to v22 while re-parsing upstream v20 caches that lack cwd", () => {
+  it("migrates fork v20 caches to v23 while re-parsing upstream v20 caches that lack cwd", () => {
     const forkV20 = {
       version: 20,
       models: ["claude-fable-5", "gpt-6-astra"],
@@ -584,7 +638,7 @@ describe("scan cache round trip", () => {
     expect(restoredUpstream.get("/codex.jsonl")?.position.resumeOffset).toBe(0);
   });
 
-  it("migrates fork v21 caches to v22 (keeping cwd-bearing Claude/Codex warm while re-parsing Grok without grokTurnFallback and upstream v21 without cwd)", () => {
+  it("migrates fork v21 caches to v23 (keeping cwd-bearing Claude/Codex warm while re-parsing Grok without grokTurnFallback and upstream v21 without cwd)", () => {
     const forkV21 = {
       version: 21,
       models: ["claude-fable-5", "gpt-6-astra", "grok-4.5"],
@@ -700,6 +754,102 @@ describe("scan cache round trip", () => {
       ]),
     );
     expect(decodeScanCache(encoded, TEST_FORMAT_MAP)).toEqual(original);
+  });
+
+  it("tells fork v22 caches from upstream v22 caches by their cwd table", () => {
+    const states: Partial<Record<string, unknown>> = {
+      codex: { ...initialCodexScanState(), model: "gpt-6-astra" },
+      omp: { sessionId: "session-a" },
+      pi: { sessionId: "session-a" },
+    };
+    const entry = (provider: string, modelIndex: number, cwdIndex?: number) => ({
+      s: 400,
+      m: 200,
+      p: provider,
+      r: [
+        [
+          1_786_000_000_000,
+          modelIndex,
+          0,
+          2,
+          3,
+          4,
+          5,
+          1,
+          null,
+          0.02,
+          0,
+          null,
+          null,
+          0,
+          1,
+          ...(cwdIndex === undefined ? [] : [cwdIndex]),
+        ],
+      ],
+      t: [],
+      mr: 0,
+      ...(cwdIndex === undefined ? {} : { st: { "session-a": "Renamed conversation" } }),
+      o: 200,
+      gl: 64,
+      gh: 0xdeadbeef,
+      cs: states[provider] ?? null,
+    });
+    const v22 = (cwdIndex?: number) => ({
+      version: 22,
+      grokTurnFallback: true,
+      piCacheWrite1h: true,
+      models: [
+        "claude-fable-5",
+        "gpt-6-astra",
+        "anthropic/claude-fable-5",
+        "faux/faux-1",
+        "grok-4.5",
+      ],
+      sessions: ["session-a"],
+      ...(cwdIndex === undefined ? {} : { cwds: ["/work/repo"] }),
+      files: {
+        "/claude.jsonl": entry("claude", 0, cwdIndex),
+        "/codex.jsonl": entry("codex", 1, cwdIndex),
+        "/omp.jsonl": entry("omp", 2, cwdIndex),
+        "/pi.jsonl": entry("pi", 2, cwdIndex),
+        "/pi-faux.jsonl": entry("pi", 3, cwdIndex),
+        "/grok.jsonl": entry("grok", 4),
+      },
+    });
+    const formats = new Map(TEST_FORMAT_MAP);
+    const reader = OmpDriver.usage;
+    if (reader?.kind !== "transcripts") throw new Error("Expected the omp transcript reader");
+    formats.set("omp", reader.format);
+    const metadataPaths = ["/claude.jsonl", "/codex.jsonl", "/omp.jsonl", "/pi.jsonl"];
+
+    const fork = decodeScanCache(v22(0), formats);
+    for (const path of metadataPaths) {
+      expect(fork.get(path)).toMatchObject({ size: 400, position: { resumeOffset: 200 } });
+      expect(fork.get(path)?.records[0]?.cwd).toBe("/work/repo");
+      expect(fork.get(path)?.sessionTitles?.get("session-a")).toBe("Renamed conversation");
+    }
+
+    // Upstream saved no cwd, so those files re-parse; a deleted transcript keeps its saved usage.
+    const upstream = decodeScanCache(v22(), formats);
+    for (const path of metadataPaths) {
+      expect(upstream.get(path)).toMatchObject({ size: -1, position: { resumeOffset: 0 } });
+      expect(upstream.get(path)?.records[0]?.totals.outputTokens).toBe(5);
+      expect(upstream.get(path)?.records[0]?.cwd).toBeUndefined();
+    }
+
+    for (const restored of [fork, upstream]) {
+      expect(restored.get("/pi-faux.jsonl")?.records).toEqual([]);
+      expect(restored.get("/grok.jsonl")?.size).toBe(400);
+      // Saved again as v23, a cache without any cwd no longer counts as upstream's.
+      const saved = parse(makeScanCacheWriter()(restored, {}));
+      expect(saved.version).toBe(23);
+      expect(decodeScanCache(saved, formats).get("/grok.jsonl")?.size).toBe(400);
+    }
+    const withoutCwd = parse(
+      makeScanCacheWriter()(cacheWith([["/claude.jsonl", 100, [record()]]]), {}),
+    );
+    expect(withoutCwd.cwds).toBeUndefined();
+    expect(decodeScanCache(withoutCwd, formats).get("/claude.jsonl")?.size).toBe(10);
   });
 
   it("re-parses Pi in v22 fork caches saved before one-hour cache writes, keeping others warm", () => {

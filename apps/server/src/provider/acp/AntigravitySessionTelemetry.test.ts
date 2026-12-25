@@ -2,12 +2,9 @@ import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  AntigravitySessionTelemetryResult,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-} from "@t3tools/contracts";
+import { AntigravitySessionTelemetryResult } from "@t3tools/contracts/antigravityTelemetry";
+import { ProviderThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";

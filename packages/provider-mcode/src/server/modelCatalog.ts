@@ -1,11 +1,13 @@
-import {
-  type CustomModelSetting,
-  type ModelCapabilities,
-  type ProviderOptionDescriptor,
-  type ServerProviderModel,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+import type {
+  CustomModelSetting,
+  ModelCapabilities,
+  ProviderOptionDescriptor,
+} from "@t3tools/contracts/model";
+import type {
+  ServerProviderModel,
+  ServerProviderSkill,
+  ServerProviderSlashCommand,
+} from "@t3tools/contracts/server";
 import { unknownRecord } from "@t3tools/provider-acp/server/clientPolicy";
 import { findModelConfigOption } from "@t3tools/provider-acp/server/runtimeModel";
 import { flattenSelectChoices } from "@t3tools/provider-acp/server/sessionConfig";

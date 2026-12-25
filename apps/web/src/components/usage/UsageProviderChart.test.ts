@@ -44,6 +44,7 @@ describe("buildPeriodColumns", () => {
       // fork: omp and mcode are registered between pi and muse in PROVIDER_ORDER.
       { provider: "omp", value: 0 },
       { provider: "mcode", value: 0 },
+      { provider: "githubCopilot", value: 0 },
       { provider: "muse", value: 7 },
       // fork: opt-in local history providers.
       { provider: "kimi", value: 0 },

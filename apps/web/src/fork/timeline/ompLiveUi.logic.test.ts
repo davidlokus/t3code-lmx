@@ -2,8 +2,8 @@ import type {
   OmpBtwRecord,
   OmpGoal,
   OmpSubagentMessageEntry,
-  OrchestrationV2PlanStep,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ompLiveControls";
+import type { OrchestrationV2PlanStep } from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

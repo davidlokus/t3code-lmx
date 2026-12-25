@@ -8,8 +8,8 @@ import type {
   OmpTodoItem,
   OmpTodoPhase,
   OmpTodoStatus,
-  OrchestrationV2PlanStep,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ompLiveControls";
+import type { OrchestrationV2PlanStep } from "@t3tools/contracts/orchestrationV2";
 
 import { parseTodoPhasePrefix } from "./ompPayloads";
 

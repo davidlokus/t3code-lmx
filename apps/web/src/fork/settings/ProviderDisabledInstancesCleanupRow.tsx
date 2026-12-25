@@ -1,5 +1,8 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import type { ProviderInstanceConfig, ProviderInstanceId } from "@t3tools/contracts";
+import type {
+  ProviderInstanceConfig,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
 import { T, useGT, Var, plural, part } from "gt-react";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";

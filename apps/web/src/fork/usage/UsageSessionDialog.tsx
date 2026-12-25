@@ -1,4 +1,4 @@
-import { UNATTRIBUTED_USAGE_PROJECT_KEY } from "@t3tools/contracts";
+import { UNATTRIBUTED_USAGE_PROJECT_KEY } from "@t3tools/contracts/usage";
 import {
   formatDateTimeShort,
   formatPercent,

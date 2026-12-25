@@ -1,4 +1,4 @@
-import { type ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { resolveModelSourceLabel } from "@t3tools/client-runtime/provider-clients";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -9,6 +9,7 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -33,6 +34,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   providerBadgeText?: string | undefined;
   showNewBadge?: boolean;
   unavailable?: boolean;
+  notice?: string | undefined;
   jumpLabel?: string | null;
   disabledReason?: string | null;
   /** fork: set when another row in view shares this name; the full route then gets its own line. */
@@ -118,6 +120,14 @@ export const ModelListRow = memo(function ModelListRow(props: {
               <span className="font-medium text-foreground/80">{props.identityInstance} </span>
             ) : null}
             {routeLabel}
+          </div>
+        ) : null}
+        {props.notice ? (
+          <div
+            className="mt-1 text-xs font-normal leading-snug text-muted-foreground wrap-break-word"
+            dir={textDirection(props.notice)}
+          >
+            {props.notice}
           </div>
         ) : null}
       </div>

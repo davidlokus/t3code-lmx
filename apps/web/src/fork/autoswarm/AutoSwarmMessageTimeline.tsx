@@ -1,4 +1,7 @@
-import type { AutoswarmMessageDeliveryState, AutoswarmMessageSummary } from "@t3tools/contracts";
+import type {
+  AutoswarmMessageDeliveryState,
+  AutoswarmMessageSummary,
+} from "@t3tools/contracts/autoswarm";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
   AlertCircleIcon,

@@ -1,11 +1,15 @@
-import type {
-  EnvironmentId,
-  SecretReference,
-  UnifiedSettings,
-  UsageLimitSourceKind,
-  UsageLimitSourceRegion,
-} from "@t3tools/contracts";
-import { parseUrl } from "@t3tools/shared/url";
+import {
+  OLLAMA_DEFAULT_SOURCE_URL,
+  OMP_DEFAULT_SOURCE_URL,
+  defaultUsageLimitSourceRegion,
+  defaultUsageLimitSourceUrl,
+  isUsageSourceUrl,
+  usageSourceId,
+} from "@t3tools/client-runtime/usage-sources";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { UsageLimitSourceKind } from "@t3tools/contracts/providerUsageLimits";
+import type { SecretReference } from "@t3tools/contracts/secretReference";
+import type { UnifiedSettings, UsageLimitSourceRegion } from "@t3tools/contracts/settings";
 import { T, useGT, Var } from "gt-react";
 import { useId, useState } from "react";
 
@@ -23,13 +27,6 @@ import {
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import {
-  OLLAMA_DEFAULT_SOURCE_URL,
-  OMP_DEFAULT_SOURCE_URL,
-  defaultUsageLimitSourceRegion,
-  defaultUsageLimitSourceUrl,
-  sourceIdFromUrl,
-} from "./AddUsageLimitSourceDialog.logic";
 import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 
 const LEGACY_SOURCE_KINDS: ReadonlyArray<UsageLimitSourceKind> = ["cliproxy", "http"];
@@ -111,19 +108,15 @@ function AddUsageLimitSourceDialogInner({
   const hasFixedEndpoint = isOpenRouter || isCopilot || isOpenAiApi;
   const hasUrlInput = isCliproxy || isHttp || isOmp || isOllama;
   const hasSecret = !isOmp && !isOllama;
-  const endpoint = parseUrl(trimmedUrl);
   const canSave =
     isSelectedKindSupported &&
     (isOmp || isOllama
       ? true
       : keyValid &&
         (isHttp
-          ? endpoint !== null &&
-            /^https?:$/.test(endpoint.protocol) &&
-            !endpoint.username &&
-            !endpoint.password
+          ? isUsageSourceUrl(selectedKind, trimmedUrl)
           : isCliproxy
-            ? trimmedUrl.length > 0 && managementKey !== ""
+            ? isUsageSourceUrl(selectedKind, trimmedUrl) && managementKey !== ""
             : managementKey !== ""));
 
   const reset = () => {
@@ -157,7 +150,7 @@ function AddUsageLimitSourceDialogInner({
           : hasFixedEndpoint
             ? defaultUsageLimitSourceUrl(selectedKind)
             : trimmedUrl;
-    const id = sourceIdFromUrl(resolvedUrl, sources, selectedKind, hasRegion ? region : undefined);
+    const id = usageSourceId(resolvedUrl, sources, selectedKind, hasRegion ? region : undefined);
     updateSettings({
       usageLimitSources: {
         [id]: {

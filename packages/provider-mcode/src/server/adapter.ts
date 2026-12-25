@@ -1,12 +1,11 @@
-import {
-  type ModelSelection,
-  type OrchestrationV2ProviderCapabilities,
-  type OrchestrationV2ProviderTurn,
-  ProviderDriverKind,
-  type ProviderInstanceId,
-  TrimmedNonEmptyString,
-  type TurnTokenUsage,
-} from "@t3tools/contracts";
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2ProviderCapabilities,
+  OrchestrationV2ProviderTurn,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
 import {
   AcpProviderCapabilities,
   type AcpAdapterFlavor,

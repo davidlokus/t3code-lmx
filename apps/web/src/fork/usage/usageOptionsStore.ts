@@ -1,4 +1,4 @@
-import { UsageProviderKind } from "@t3tools/contracts";
+import { UsageProviderKind } from "@t3tools/contracts/usage";
 import type { ManualSubscriptionOverride } from "@t3tools/shared/usageLimitsIntelligence";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";

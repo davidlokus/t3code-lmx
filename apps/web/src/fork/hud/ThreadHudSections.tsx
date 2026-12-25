@@ -1,8 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { threadErrorText } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentId, ScopedThreadRef, ServerProvider, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { forkIdentity } from "@t3tools/shared/forkIdentity";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 

@@ -1,11 +1,11 @@
-import {
-  ProviderDriverKind,
-  type ServerProvider,
-  type ServerProviderAuth,
-  type ServerProviderModel,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type {
+  ServerProvider,
+  ServerProviderAuth,
+  ServerProviderModel,
+  ServerProviderSkill,
+  ServerProviderSlashCommand,
+} from "@t3tools/contracts/server";
 import {
   AUTH_PROBE_TIMEOUT_MS,
   buildServerProvider,
@@ -29,7 +29,8 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { ChildProcess, type ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type { McodeApiKeyRegion, McodeSettings } from "../settings.ts";
 import { makeMcodeAcpRuntime, MCODE_SUPPORTED_RUNTIME_MODES } from "./acpSupport.ts";

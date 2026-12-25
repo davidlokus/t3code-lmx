@@ -1,5 +1,11 @@
-import type { EnvironmentId, UnifiedSettings, UsageLimitSourceKind } from "@t3tools/contracts";
-import { T, useGT, Var } from "gt-react";
+import {
+  displayUsageLimitSourceTarget,
+  usageSourceKindLabel,
+} from "@t3tools/client-runtime/usage-sources";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { UsageLimitSourceKind } from "@t3tools/contracts/providerUsageLimits";
+import type { UnifiedSettings } from "@t3tools/contracts/settings";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -16,11 +22,8 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
-import { displayUsageLimitSourceTarget } from "./AddUsageLimitSourceDialog.logic";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
-
-const CLI_PROXY_NAME = "CLI Proxy";
 
 export function UsageProviderSettings({
   environmentId,
@@ -38,33 +41,11 @@ export function UsageProviderSettings({
   readonly supportsExternalSources?: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const searchableSetting = useSearchableSetting();
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const [adding, setAdding] = useState<UsageLimitSourceKind | null>(null);
   const entries = Object.entries(sources);
-
-  const kindLabel = (kind: UsageLimitSourceKind) => {
-    switch (kind) {
-      case "cliproxy":
-        return CLI_PROXY_NAME;
-      case "http":
-        return gt`HTTP quota source`;
-      case "omp":
-        return gt`OMP local cache`;
-      case "kimi":
-        return gt`Kimi Code`;
-      case "zai":
-        return gt`Z.ai / BigModel`;
-      case "openrouter":
-        return gt`OpenRouter`;
-      case "copilot":
-        return gt`GitHub Copilot`;
-      case "ollama":
-        return gt`Ollama Cloud`;
-      case "openaiApi":
-        return gt`OpenAI API`;
-    }
-  };
 
   return (
     <>
@@ -101,7 +82,7 @@ export function UsageProviderSettings({
           <SettingsRow title={gt`No usage sources configured.`} />
         ) : (
           entries.map(([id, source]) => {
-            const typeLabel = kindLabel(source.kind);
+            const typeLabel = usageSourceKindLabel(source.kind, m);
             const target = displayUsageLimitSourceTarget(source);
             const label =
               source.label?.trim() ||

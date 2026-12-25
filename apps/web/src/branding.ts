@@ -1,4 +1,4 @@
-import type { DesktopAppBranding } from "@t3tools/contracts";
+import type { DesktopAppBranding } from "@t3tools/contracts/ipc";
 import { forkIdentity } from "@t3tools/shared/forkIdentity";
 import {
   formatAppDisplayName,

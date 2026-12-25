@@ -1,11 +1,12 @@
 // fork: the OMP driver shares the Pi adapter without sharing Pi's CLI or wire format.
-import type { OrchestrationV2ProviderCapabilities, ProviderDriverKind } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { McpProviderSessionConfig } from "@t3tools/provider-core/server/mcpSession";
 import type * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
-import type { PlatformError } from "effect/PlatformError";
-import type { Scope } from "effect/Scope";
-import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
+import type * as PlatformError from "effect/PlatformError";
+import type * as Scope from "effect/Scope";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type { PiLaunchArgsResolution } from "./mcpInjection.ts";
 import type { PiRpcConnection, PiRpcError, PiRpcRecord, PiRpcSpawnOptions } from "./rpc.ts";
@@ -48,12 +49,16 @@ export interface PiDialect {
   readonly readSessionCwd?: (headerLines: ReadonlyArray<string>) => string | undefined;
   readonly materializeExtension: (
     cacheDir: string,
-  ) => Effect.Effect<string | undefined, PlatformError, FileSystem.FileSystem>;
+  ) => Effect.Effect<string | undefined, PlatformError.PlatformError, FileSystem.FileSystem>;
   readonly resolveLaunchArgs: (launchArgs: string) => PiLaunchArgsResolution;
   readonly buildLaunch: (input: PiDialectLaunchInput) => PiDialectLaunch;
   readonly connect: (
     options: PiDialectConnectOptions,
-  ) => Effect.Effect<PiRpcConnection, PiRpcError, ChildProcessSpawner | Scope>;
+  ) => Effect.Effect<
+    PiRpcConnection,
+    PiRpcError,
+    ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
+  >;
   // fork: dialects without T3's injected Pi extension apply serviceTier via native RPC or commands.
   readonly applyServiceTier?: <ERequest, EProtocol>(input: {
     readonly model: string;

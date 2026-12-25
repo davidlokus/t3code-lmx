@@ -10,7 +10,7 @@ import type {
   AutoswarmSessionSummary,
   AutoswarmSessionsSnapshot,
   AutoswarmToolKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/autoswarm";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 
 import { resolveAutoswarmProviderMeta } from "./autoswarmProviders";

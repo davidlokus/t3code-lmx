@@ -8,7 +8,7 @@ import type {
   HttpQuotaAccount,
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { clampPercent } from "@t3tools/provider-core/server/usageLimits";
 import * as Clock from "effect/Clock";

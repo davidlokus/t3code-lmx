@@ -1,4 +1,4 @@
-import type { UsageModelPriceOverride } from "@t3tools/contracts";
+import type { UsageModelPriceOverride } from "@t3tools/contracts/settings";
 
 export interface ReferenceCostTokenCounts {
   readonly inputTokens: number;

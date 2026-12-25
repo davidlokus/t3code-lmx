@@ -204,7 +204,7 @@
 ### #14b 配额源随机 ID 与 `key` 重挂
 
 - 规则：共享固定端点的独立账号源须分配不复用的随机 ID（防双标签页并发覆盖、删后重加继承旧覆写）；切换带 `SecretSourceInput` 的类型时用 `key` 重挂组件，清空未提交的 picker 状态。
-- 守卫：`apps/web/src/components/settings/AddUsageLimitSourceDialog.logic.test.ts`、`apps/web/src/components/settings/AddUsageLimitSourceDialog.browser.test.tsx`
+- 守卫：`packages/client-runtime/src/usageSources.test.ts`、`apps/web/src/components/settings/AddUsageLimitSourceDialog.browser.test.tsx`
 - Seen：1（PR #23）
 
 ### #17 来源筛选身份包含来源类型

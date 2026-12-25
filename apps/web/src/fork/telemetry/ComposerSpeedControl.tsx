@@ -1,4 +1,4 @@
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
 import type { ReactNode } from "react";
 import { useGT, useLocale } from "gt-react";
 

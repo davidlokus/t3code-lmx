@@ -1,8 +1,5 @@
-import {
-  UNATTRIBUTED_USAGE_PROJECT_KEY,
-  type EnvironmentId,
-  type UsageProviderKind,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { UNATTRIBUTED_USAGE_PROJECT_KEY, type UsageProviderKind } from "@t3tools/contracts/usage";
 import {
   formatCount,
   formatDateTimeShort,

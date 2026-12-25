@@ -1,8 +1,8 @@
-import {
-  type ProviderInstanceConfig,
-  type ProviderInstanceId,
-  resolveProviderInstanceEnabled,
-} from "@t3tools/contracts";
+import type {
+  ProviderInstanceConfig,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
+import { resolveProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import { foldSearchText } from "@t3tools/shared/path";
 
 import { type ModelSourceDescriptor, resolveModelSourceGroup } from "~/fork/models/modelSource";

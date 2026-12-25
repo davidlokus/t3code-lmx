@@ -2,7 +2,7 @@ import type {
   ServerProviderUsageBalance,
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 import { clampPercent } from "@t3tools/provider-core/server/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

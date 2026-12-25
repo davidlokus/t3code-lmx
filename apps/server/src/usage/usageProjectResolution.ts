@@ -1,4 +1,4 @@
-import { UNATTRIBUTED_USAGE_PROJECT_KEY, type UsageProjectBucket } from "@t3tools/contracts";
+import { UNATTRIBUTED_USAGE_PROJECT_KEY, type UsageProjectBucket } from "@t3tools/contracts/usage";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";

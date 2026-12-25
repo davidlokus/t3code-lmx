@@ -3,7 +3,7 @@ import type {
   OrchestrationV2Subagent,
   OrchestrationV2SubagentUsage,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import {
   piRecordField as recordField,
   piRecordNumber as recordNumber,

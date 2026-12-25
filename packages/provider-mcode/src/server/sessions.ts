@@ -3,8 +3,8 @@ import {
   ACP_REGISTRY_SESSION_CURSOR_MAX_LENGTH,
   AcpRegistryOperationError,
   type AcpRegistryListSessionsResult,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/acpRegistry";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import { providerProbeEnvironment } from "@t3tools/provider-core/server/snapshotProbe";
 import * as EffectAcpErrors from "effect-acp/errors";

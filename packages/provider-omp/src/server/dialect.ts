@@ -1,7 +1,8 @@
 import * as Effect from "effect/Effect";
 import type * as Path from "effect/Path";
 
-import { ProviderDriverKind, type OrchestrationV2ProviderCapabilities } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
 import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
 import type {

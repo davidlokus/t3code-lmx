@@ -1,5 +1,5 @@
 import { secondTick } from "@t3tools/client-runtime/clock";
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { T, useGT, useMessages } from "gt-react";

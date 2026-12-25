@@ -1,4 +1,4 @@
-import { UsageDay, type UsageSummaryInput, type UsageTokenTotals } from "@t3tools/contracts";
+import { UsageDay, type UsageSummaryInput, type UsageTokenTotals } from "@t3tools/contracts/usage";
 import {
   type CostQuality,
   type DailyTotals,

@@ -35,6 +35,7 @@ export const UsageProviderKind = Schema.Literals([
   "muse",
   ...LocalHistoryProviderKind.literals,
   ...ExtraUsageProviderKind.literals,
+  "githubCopilot",
 ]);
 export type UsageProviderKind = typeof UsageProviderKind.Type;
 

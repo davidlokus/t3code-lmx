@@ -1,4 +1,5 @@
-import type { ProviderInstanceId, ServerProviderSubProvider } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderSubProvider } from "@t3tools/contracts/server";
 
 import {
   modelPickerModelKey,

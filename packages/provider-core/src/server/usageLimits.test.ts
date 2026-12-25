@@ -1,4 +1,4 @@
-import { ServerProviderUsageLimits } from "@t3tools/contracts";
+import { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -59,6 +59,13 @@ describe("applyUsageLimitsUpdate", () => {
       },
     });
     expect(next).toBe(published);
+    expect(
+      applyUsageLimitsUpdate({
+        previous: published,
+        checkedAt,
+        update: { windows: [{ ...weekly, overageAllowed: true }] },
+      })?.windows.find((window) => window.id === weekly.id)?.overageAllowed,
+    ).toBe(true);
     const scoped = { checkedAt, windows: [{ ...weekly, modelIds: ["opencode/a"] }] };
     const providerScoped = { checkedAt, windows: [{ ...weekly, providerIds: ["opencode"] }] };
     expect(

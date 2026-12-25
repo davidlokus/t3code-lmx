@@ -1,4 +1,6 @@
-import { ProviderDriverKind, type ServerProvider, TextGenerationError } from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,

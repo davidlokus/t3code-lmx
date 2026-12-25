@@ -2,7 +2,8 @@ import {
   squashAtomCommandFailure,
   isAtomCommandInterrupted,
 } from "@t3tools/client-runtime/state/runtime";
-import type { AutoswarmCallId, AutoswarmNormalizedEvent, EnvironmentId } from "@t3tools/contracts";
+import type { AutoswarmCallId, AutoswarmNormalizedEvent } from "@t3tools/contracts/autoswarm";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   AlertTriangleIcon,
