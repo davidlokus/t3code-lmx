@@ -18,7 +18,7 @@ export function isSidebarUtilityPage(pathname: string) {
   return (
     pathname.startsWith("/projects/") ||
     // fork: include /swarm AutoSwarm observer utility page
-    /^\/(pull-requests|issues|workflows|swarm)\/?$/.test(pathname)
+    /^\/(pull-requests|issues|workflows|wrapped|swarm)\/?$/.test(pathname)
   );
 }
 
