@@ -1,4 +1,5 @@
 import { T, Var, useGT, useMessages } from "gt-react";
+import { systemNoticeLabel } from "@t3tools/client-runtime/contract-labels";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -800,7 +801,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
         />
       ) : null}
       {item.type === "system_notice" ? (
-        <StructuredValue value={translateForkNotice(item.message, m)} />
+        <StructuredValue value={translateForkNotice(systemNoticeLabel(item.message, m), m)} />
       ) : null}
       {item.type === "error" ? (
         <StructuredValue value={providerErrorPresentation(item, m, locale).detail} />

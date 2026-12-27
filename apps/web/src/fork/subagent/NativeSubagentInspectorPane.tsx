@@ -693,6 +693,7 @@ export function NativeSubagentInspectorPane({
             )}
             <span className="text-xs text-muted-foreground tabular-nums">
               <SubagentElapsed
+                environmentId={parentRef.environmentId}
                 agent={{
                   status: agent.status,
                   startedAt: agent.startedAt === null ? null : DateTime.formatIso(agent.startedAt),

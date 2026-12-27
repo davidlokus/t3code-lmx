@@ -113,8 +113,8 @@ it("opens native subagents in the scoped panel without replacing child thread na
     usage: { toolUses: 3, contextTokens: 10, contextWindow: 0 },
   };
   const agents = [native, local, remote, unnamed, rolePrefixed, withoutContextWindow];
-  using _threadAtom = vi
-    .spyOn(environmentThreadDetails, "threadAtom")
+  using _threadOutlineAtom = vi
+    .spyOn(environmentThreadDetails, "threadOutlineAtom")
     .mockReturnValue(
       Atom.make({ environmentId, projection: { ...projection, subagents: agents } }),
     );
