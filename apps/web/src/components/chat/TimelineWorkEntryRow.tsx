@@ -24,7 +24,6 @@ import {
   resolveViewedImageAsset,
   resolveWorkEntryToolPresentation,
   toolGroupAction,
-  translateForkNotice,
   workEntryViewedImageDimensions,
   workEntryViewedImagePath,
 } from "@t3tools/client-runtime/work-log/presentation";
@@ -584,14 +583,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const thoughtPreview =
     isReasoning && !expanded ? sliceThoughtPreviewSource(workEntry.detail ?? previewText) : null;
   const item = workEntry.projectedItem?.item;
-  let labelOnly = false;
-  if (item?.type === "system_notice") {
-    // fork: the inspector and the row both translate notices before rendering.
-    const label = previewText.trim();
-    labelOnly = label !== "" && translateForkNotice(item.message, m).trim() === label;
-  } else if (item !== undefined) {
-    labelOnly = inspectorRepeatsLabel(item, previewText);
-  }
+  const labelOnly = item !== undefined && inspectorRepeatsLabel(item, previewText);
   // An opened edit row wraps a cut-off file name, since its panel no longer repeats the path.
   const opensFileName = expanded && item?.type === "file_change";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only layout knows whether the label fits on one line

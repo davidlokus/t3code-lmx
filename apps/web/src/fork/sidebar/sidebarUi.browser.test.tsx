@@ -4,6 +4,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 
 import { act, render } from "../../../test/render";
@@ -26,6 +27,7 @@ import {
   useThreadShell,
 } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
+import { vcsEnvironment } from "../../state/vcs";
 import { makeThreadFixture } from "../../test-fixtures";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { Project } from "../../types";
@@ -278,8 +280,19 @@ describe("T3 Lab sidebar redesign", () => {
     expect("activityOnly" in saved).toBe(false);
   });
 
-  it("renders a compact worktree folder label when branch is null", async () => {
+  it.each([
+    { status: null, label: "hotfix-wt" },
+    { status: { refName: null }, label: "hotfix-wt" },
+    { status: { refName: null, isRepo: true }, label: "Detached HEAD" },
+  ])("labels a worktree without a branch $label for git status $status", async (input) => {
     using stack = new DisposableStack();
+    using _branch = vi
+      .spyOn(vcsEnvironment, "branch")
+      .mockReturnValue(
+        Atom.make(
+          input.status === null ? AsyncResult.initial(true) : AsyncResult.success(input.status),
+        ),
+      );
     stack.defer(() => {
       useSidebarOptionsStore.getState().resetSidebarOptions();
       window.localStorage.removeItem(SIDEBAR_OPTIONS_STORAGE_KEY);
@@ -318,7 +331,8 @@ describe("T3 Lab sidebar redesign", () => {
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
     );
-    await expect.element(screen.getByText("hotfix-wt")).toBeInTheDocument();
+    await expect.element(screen.getByText(input.label, { exact: true })).toBeInTheDocument();
+    await expect.element(screen.getByTestId("thread-worktree-thread-detached")).toBeInTheDocument();
   });
   it("shows one draft mark per row and keeps settled drafts quiet with their project name", async () => {
     using stack = new DisposableStack();

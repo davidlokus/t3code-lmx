@@ -1785,9 +1785,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     interactionMode: thread.interactionMode,
     runtimeMode: thread.runtimeMode,
   });
+  const worktreePath = props.project?.isScratch
+    ? null
+    : checkoutThread.worktreePath?.trim() || null;
+  const isWorktree = worktreePath !== null;
+  // fork: the folder name stays until a live status confirms a repository with no branch out.
   const branchOrWorktreeLabel =
-    checkoutThread.branch ?? formatCompactWorktreeLabel(checkoutThread.worktreePath);
-  const isWorktree = checkoutThread.worktreePath !== null;
+    checkoutThread.branch ||
+    (isWorktree && visibleGitStatus?.isRepo && visibleGitStatus.refName === null
+      ? gt`Detached HEAD`
+      : formatCompactWorktreeLabel(worktreePath));
   // fork: a mismatched or worktree branch stays on the row even when the folder header lifts it.
   const visibleBranch = !showBranch
     ? null
