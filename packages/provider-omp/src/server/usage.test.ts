@@ -154,6 +154,17 @@ describe("ompUsageFormat", () => {
   });
 });
 
+it("matches a stored omp session file to the session id its transcript records", () => {
+  const id = "01a23a38-42c7-7146-8135-b54f0dcbaea4";
+  assert.equal(
+    ompUsageReader.sessionIdOf(
+      `/home/me/.omp/agent/sessions/--work_dir--/2026-12-03T04-44-55-367Z_${id}.jsonl`,
+    ),
+    id,
+  );
+  assert.isUndefined(ompUsageReader.sessionIdOf("/home/me/.omp/agent/sessions/-/changes.jsonl"));
+});
+
 describe("ompUsageReader directories", () => {
   const testLayer = Layer.mergeAll(
     NodeServices.layer,

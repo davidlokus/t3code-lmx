@@ -159,6 +159,8 @@ export const ompUsageReader = {
   kind: "transcripts",
   provider: "omp",
   format: ompUsageFormat,
+  // T3 Code stores an omp thread by its file, which omp names `<timestamp>_<session id>.jsonl`.
+  sessionIdOf: (file) => /(?:^|[\\/])[^\\/_]*_([^\\/]+)\.jsonl$/u.exec(file)?.[1],
   rateModel: (model) => model.slice(model.indexOf("/") + 1),
   directories: Effect.fn("ompUsageReader.directories")(function* ({
     config,

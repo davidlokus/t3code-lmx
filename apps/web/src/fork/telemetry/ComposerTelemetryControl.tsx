@@ -63,6 +63,8 @@ export interface ComposerTelemetryControlProps {
   readonly providerInstanceId?: ProviderInstanceId | null;
   readonly requestedModel: string | null | undefined;
   readonly contextWindow: ContextWindowSnapshot | null;
+  /** After a provider switch, the window and the last turn still describe the previous provider. */
+  readonly contextWindowStale?: boolean | undefined;
   readonly compactContext?: ThreadHudCompactContext | undefined;
   readonly size?: ComposerControlSize;
   readonly hidden?: boolean;
@@ -616,6 +618,7 @@ function ComposerTelemetryPopoverContent(props: {
   readonly latestTurn: OrchestrationV2ProviderTurn | null;
   readonly requestedModel: string | null | undefined;
   readonly contextWindow: ContextWindowSnapshot | null;
+  readonly contextWindowStale?: boolean | undefined;
   readonly richTelemetry: AntigravitySessionTelemetryResult | null;
   readonly session: ReturnType<typeof deriveSessionTelemetryMetrics>;
   readonly pricingSettings: Parameters<typeof deriveSessionTelemetryMetrics>[0]["settings"];
@@ -631,11 +634,13 @@ function ComposerTelemetryPopoverContent(props: {
     props.projection?.providerTurns ?? [],
     props.projection,
   );
-  const contextBreakdown = deriveComposerContextBreakdown({
-    projection: props.projection,
-    contextWindow: props.contextWindow,
-    liveTokenUsage,
-  });
+  const contextBreakdown = props.contextWindowStale
+    ? null
+    : deriveComposerContextBreakdown({
+        projection: props.projection,
+        contextWindow: props.contextWindow,
+        liveTokenUsage,
+      });
 
   const richContext = props.richTelemetry?.available ? props.richTelemetry.context : null;
   const richTotalTokens =
@@ -822,13 +827,12 @@ function ComposerTelemetryControlInner(props: ComposerTelemetryControlProps) {
   });
 
   const richContext = richTelemetry?.context ?? null;
+  const contextWindow = props.contextWindowStale ? null : props.contextWindow;
+  const contextTurnUsage = props.contextWindowStale ? null : liveTokenUsage;
   const usedTokens =
-    richContext?.usedTokens ??
-    props.contextWindow?.usedTokens ??
-    liveTokenUsage?.usedTokens ??
-    null;
+    richContext?.usedTokens ?? contextWindow?.usedTokens ?? contextTurnUsage?.usedTokens ?? null;
   const maxTokens =
-    richContext?.maxTokens ?? props.contextWindow?.maxTokens ?? liveTokenUsage?.maxTokens ?? null;
+    richContext?.maxTokens ?? contextWindow?.maxTokens ?? contextTurnUsage?.maxTokens ?? null;
   const usedPercentage =
     richContext?.usedPercent !== undefined && richContext?.usedPercent !== null
       ? richContext.usedPercent
@@ -921,6 +925,7 @@ function ComposerTelemetryControlInner(props: ComposerTelemetryControlProps) {
               latestTurn={latestTurn}
               requestedModel={props.requestedModel}
               contextWindow={props.contextWindow}
+              contextWindowStale={props.contextWindowStale}
               richTelemetry={richTelemetry}
               session={session}
               pricingSettings={environmentId === null ? undefined : (serverSettings ?? undefined)}

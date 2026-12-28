@@ -514,6 +514,32 @@ describe("ComposerTelemetryControl", () => {
     expect(openSideThread).toHaveBeenCalledTimes(1);
   });
 
+  it("drops the previous provider's context after a provider switch but keeps session stats", async () => {
+    using _env = setupTelemetryTestEnv();
+    vi.mocked(useQuietThreadProjection).mockReturnValue(makeRichStructure());
+
+    await using screen = await render(
+      <AppAtomRegistryProvider>
+        <ComposerTelemetryControl
+          threadRef={THREAD_REF}
+          requestedModel="gpt-5.4"
+          contextWindow={makeContextWindow()}
+          contextWindowStale
+        />
+      </AppAtomRegistryProvider>,
+    );
+
+    const trigger = screen.getByTestId("composer-telemetry-trigger");
+    await expect.element(trigger).toMatchTextContent(/^\d+ turns$/);
+    await userEvent.click(trigger);
+    await expect.element(page.getByTestId("composer-telemetry-context-panel")).toBeVisible();
+    await expect.element(page.getByTestId("composer-context-used")).not.toBeInTheDocument();
+    await userEvent.click(page.getByTestId("composer-telemetry-tab-session"));
+    await expect
+      .element(page.getByTestId("composer-session-stat-cost"))
+      .toMatchTextContent(/\$0\.67/);
+  });
+
   it("hides immediately via popover toggle, persists preference, and restores when re-enabled", async () => {
     using _env = setupTelemetryTestEnv();
     vi.mocked(useQuietThreadProjection).mockReturnValue(makeRichStructure());
