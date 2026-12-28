@@ -158,6 +158,7 @@ const startTurn = Effect.fnUntraced(function* (
   providerThread: OrchestrationV2ProviderThread,
   runtimeMode: RuntimeMode,
   selection = modelSelection(),
+  inlineContextLength?: number,
 ) {
   const now = yield* DateTime.now;
   const appThread = {
@@ -202,6 +203,7 @@ const startTurn = Effect.fnUntraced(function* (
     },
     modelSelection: selection,
     runtimePolicy: runtimePolicy(runtimeMode),
+    ...(inlineContextLength === undefined ? {} : { inlineContextLength }),
   });
 });
 
@@ -321,6 +323,16 @@ describe("OmpAdapterV2", () => {
         outputTokens: 3,
         cachedInputTokens: 128,
       });
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("sends handed-off history as the prompt alone, without Pi's extension command", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakeOmp();
+      const { runtime, providerThread } = yield* openRuntime(fake, "full-access");
+      yield* startTurn(runtime, providerThread, "full-access", undefined, 5);
+      const prompt = yield* fake.takeRequest("prompt");
+      assert.equal(prompt["message"], "Reply with exactly the single word: pong");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 

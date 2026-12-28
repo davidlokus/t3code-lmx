@@ -150,6 +150,37 @@ describe("mobile model options", () => {
     expect(groups.map((group) => group.models[0]?.providerBadge?.showBadge)).toEqual([true, true]);
   });
 
+  // fork: a local command that names an official registry agent keeps that agent's identity.
+  it("shows no badge on local ACP commands for different registry agents", () => {
+    const agents = ["devin", "factory-droid"];
+    const config = {
+      providers: agents.map((instanceId) => ({
+        instanceId,
+        driver: "acpRegistry",
+        enabled: true,
+        installed: true,
+        availability: "available",
+        auth: { status: "authenticated" },
+        models: [{ slug: "default", name: "Default", capabilities: null }],
+      })),
+      settings: {
+        ...DEFAULT_SERVER_SETTINGS,
+        providerInstances: Object.fromEntries(
+          agents.map((agentId) => [
+            agentId,
+            { driver: "acpRegistry", enabled: true, config: { source: "local", agentId } },
+          ]),
+        ),
+      },
+    } as unknown as ServerConfig;
+
+    expect(
+      buildModelOptions(config, null, undefined, null).map(
+        (option) => option.providerBadge?.showBadge,
+      ),
+    ).toEqual([false, false]);
+  });
+
   it("keeps accounts in the continuation group and excludes other providers", () => {
     const config = {
       providers: [
